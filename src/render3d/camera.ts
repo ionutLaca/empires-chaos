@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { HALF } from './coords';
 
 const PITCH = THREE.MathUtils.degToRad(56);
-const MIN_DIST = 220;
-const MAX_DIST = 1750;
-const DEFAULT = { x: 0, z: 70, distance: 1480, yaw: 0 };
+const MIN_DIST = 110;
+const MAX_DIST = 2600;
+const DEFAULT = { x: 0, z: 100, distance: 2200, yaw: 0 };
 const EDGE = 14;
 
 /**
@@ -87,7 +87,7 @@ export class RtsCamera {
     const cos = Math.cos(this.yaw);
     this.tx += right * cos - forward * sin;
     this.tz += -right * sin - forward * cos;
-    const lim = HALF + 120;
+    const lim = HALF + 160;
     this.tx = THREE.MathUtils.clamp(this.tx, -lim, lim);
     this.tz = THREE.MathUtils.clamp(this.tz, -lim, lim);
   }

@@ -1,4 +1,4 @@
-import { MAP_MARGIN, WORLD_SIZE } from './config';
+import { BASE, LANE_WIDTH, MAP_MARGIN, PLAZA_RADIUS, TOWER, WORLD_SIZE } from './config';
 
 export interface Vec {
   x: number;
@@ -125,4 +125,70 @@ export function pathLength(nodes: number[]): number {
   let total = 0;
   for (let i = 1; i < nodes.length; i++) total += dist(NODES[nodes[i - 1]], NODES[nodes[i]]);
   return total;
+}
+
+// ---------------------------------------------------------------- cetățile: porți și turnuri
+
+export interface GateLayout {
+  /** Direcția culoarului care iese pe poartă (vector unitar, dinspre castel). */
+  dir: Vec;
+  /** Pozițiile celor două turnuri care păzesc poarta, de o parte și de alta a culoarului. */
+  towers: [Vec, Vec];
+}
+
+/**
+ * Porțile cetății unei baze: câte una pentru fiecare culoar care pleacă din castel
+ * (două pe margini, spre colțuri, și una spre centru).
+ */
+export function baseGates(slot: number): GateLayout[] {
+  const c = CASTLE_POS[slot];
+  return LANE_EDGES.filter(([a, b]) => a === slot || b === slot).map(([a, b]) => {
+    const o = NODES[a === slot ? b : a];
+    const len = Math.hypot(o.x - c.x, o.y - c.y);
+    const dir = { x: (o.x - c.x) / len, y: (o.y - c.y) / len };
+    const ahead = BASE.wallRadius + BASE.towerAhead;
+    const side = LANE_WIDTH / 2 + TOWER.radius * 0.3;
+    const at = (s: number): Vec => ({ x: c.x + dir.x * ahead - dir.y * side * s, y: c.y + dir.y * ahead + dir.x * side * s });
+    return { dir, towers: [at(-1), at(1)] };
+  });
+}
+
+// ---------------------------------------------------------------- unde se poate merge
+
+/**
+ * True dacă un cerc de rază `r` cu centrul în p stă în întregime pe teren de mers:
+ * pe un culoar, în piața din centru sau pe terenul din jurul unei cetăți. Iarba dintre culoare nu se poate călca.
+ */
+export function onWalkableGround(p: Vec, r = 0): boolean {
+  if (dist(p, CENTER) <= PLAZA_RADIUS - r) return true;
+  for (const c of CASTLE_POS) if (dist(p, c) <= BASE.groundRadius - r) return true;
+  for (const [a, b] of LANE_EDGES) if (distToSegment(p, NODES[a], NODES[b]) <= LANE_WIDTH / 2 - r) return true;
+  return false;
+}
+
+/** Cel mai apropiat punct de p unde un cerc de rază r stă pe teren de mers (p însuși, dacă e deja acolo). */
+export function clampToWalkable(p: Vec, r = 0): Vec {
+  if (onWalkableGround(p, r)) return p;
+  let best = p;
+  let bestD = Infinity;
+  const tryCircle = (c: Vec, radius: number) => {
+    const d = dist(p, c) || 1;
+    const q = { x: c.x + ((p.x - c.x) / d) * (radius - r), y: c.y + ((p.y - c.y) / d) * (radius - r) };
+    const dq = dist(p, q);
+    if (dq < bestD) {
+      bestD = dq;
+      best = q;
+    }
+  };
+  tryCircle(CENTER, PLAZA_RADIUS);
+  for (const c of CASTLE_POS) tryCircle(c, BASE.groundRadius);
+  for (const [a, b] of LANE_EDGES) {
+    const A = NODES[a];
+    const B = NODES[b];
+    const abx = B.x - A.x;
+    const aby = B.y - A.y;
+    const t = Math.max(0, Math.min(1, ((p.x - A.x) * abx + (p.y - A.y) * aby) / (abx * abx + aby * aby)));
+    tryCircle({ x: A.x + abx * t, y: A.y + aby * t }, LANE_WIDTH / 2);
+  }
+  return best;
 }

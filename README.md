@@ -34,7 +34,15 @@ la fiecare push pe `main`, la adresa https://ionutlaca.github.io/empires-chaos/
 - Alegi o civilizație; celelalte trei sunt controlate de calculator.
 - La fiecare 18 secunde, fiecare castel trimite un val de unități pe cele 3 culoare ale sale:
   două pe marginile hărții, prin colțuri (spre vecini), și unul prin centru (spre baza opusă).
-- Castelele se apără singure, trăgând în cea mai apropiată unitate inamică.
+- Fiecare castel stă într-o **cetate**: un zid rotund cu câte o poartă pentru fiecare culoar.
+  Fiecare poartă e păzită de **2 turnuri de apărare** (6 turnuri pe cetate), în fața zidului, de o parte și de alta a culoarului.
+- Inamicii trebuie să distrugă întâi turnurile: **castelul poate fi atacat abia după ce cad ambele turnuri ale unei porți**
+  (poarta e atunci deschisă). Zidul nu se poate dărâma și nu se poate trece prin el, doar pe porți
+  (porțile proprii sunt mereu deschise pentru unitățile tale).
+- Castelul și turnurile se apără singure, trăgând în cea mai apropiată unitate inamică (castelul cu pietre, turnurile cu săgeți).
+- Când un castel cade, se prăbușesc și turnurile lui.
+- **Unitățile nu calcă pe iarbă:** merg doar pe culoare, prin piața din centru și pe terenul din jurul cetăților.
+  Un inamic aflat pe alt culoar, peste iarbă, e ignorat (dacă nu e deja în raza de tragere a arcașilor).
 - Valurile cresc puțin cu timpul; diferența dintre imperii o fac upgrade-urile cumpărate cu aur.
 - Când un castel cade, armata lui dispare, iar unitățile care mergeau spre el pornesc spre următorul inamic.
 - Un singur nivel de dificultate: toți jucătorii, inclusiv calculatorul, au exact statisticile civilizației lor (x1),
@@ -44,7 +52,7 @@ la fiecare push pe `main`, la adresa https://ionutlaca.github.io/empires-chaos/
 
 În ordinea priorităților:
 
-1. **Cel mai apropiat inamic** pe care îl vede (unitate sau castel): merge la el și îl atacă.
+1. **Cel mai apropiat inamic** pe care îl vede și la care poate ajunge pe culoare (unitate, turn sau castel): merge la el și îl atacă.
    Dacă mai mulți inamici sunt în rază, îl alege tot pe cel mai apropiat.
 2. Dacă urmărea deja pe cineva care nu a fugit prea departe, **continuă urmărirea**.
 3. Altfel **merge pe culoarul pe care a ieșit** și atacă primul inamic care îi iese în cale.
@@ -54,7 +62,8 @@ la fiecare push pe `main`, la adresa https://ionutlaca.github.io/empires-chaos/
   unde a ajuns, spre cea mai apropiată bază inamică. Nu se mai întoarce pe culoarul ei.
 - **Culoarul din mijloc după ce cade baza opusă:** din centru, valurile o iau pe rând, un val la stânga, următorul
   la dreapta. Regula cu cel mai apropiat inamic rămâne valabilă.
-- **Excepție:** mașinile de asediu trag întâi în castele, dacă au unul în rază.
+- **Excepție:** mașinile de asediu trag întâi în clădiri (turnuri, apoi castelul), dacă au una în rază.
+- **Zidul:** o unitate ajunsă lângă o cetate inamică ocolește zidul spre cea mai apropiată poartă (una deschisă, dacă există).
 
 ### Counter-e (cine bate pe cine)
 
@@ -76,7 +85,7 @@ Deocamdată e o versiune de bază; mai târziu vom adăuga tipuri de armură (li
 
 - Începi cu **200 de aur** și primești **3 aur pe secundă**.
 - Fiecare unitate inamică ucisă (de unitățile sau de castelul tău) aduce aur: 5–6 pentru soldați și arcași,
-  12 pentru unitățile grele, 15 pentru mașinile de asediu. Distrugerea unui castel aduce 250.
+  12 pentru unitățile grele, 15 pentru mașinile de asediu. Un turn distrus aduce 80, un castel 250.
 - Aurul se cheltuie în magazinul din panoul lateral:
 
 | Upgrade | Efect | Cost | Nivel maxim |
@@ -85,7 +94,7 @@ Deocamdată e o versiune de bază; mai târziu vom adăuga tipuri de armură (li
 | Forged Weapons | +10% daune pentru toate unitățile tale (și cele deja pe hartă) | 100 + 70 × nivel | 10 |
 | Tempered Armor | +1 armură pentru toate unitățile tale (și cele deja pe hartă) | 100 + 70 × nivel | 10 |
 | Conscription | +1 pedestraș **sau** +1 arcaș pe fiecare culoar la fiecare val; alegi la fiecare nivel (de ex. 2 pedestrași, apoi un arcaș) | 150 + 120 × nivel (comun) | 5 în total |
-| Fortify Castle | +25% viață pentru castel (se și repară cu atât) și +20% daune pentru castel | 200 + 120 × nivel | 5 |
+| Fortify Castle | +25% viață pentru castel și turnuri (se și repară cu atât) și +20% daune pentru castel și turnuri | 200 + 120 × nivel | 5 |
 | Trade Routes | +1,5 aur pe secundă | 120 + 90 × nivel | 5 |
 | Reinforcements | Un val în plus, trimis imediat, cu aceleași unități ca un val normal | 250 + 25 × numărul valului | fără limită |
 
@@ -100,8 +109,8 @@ controlat de el are o personalitate (agresiv, defensiv, economic sau echilibrat)
   De exemplu, cel economic începe cu Trade Routes, cel agresiv cu Forged Weapons și Conscription.
 - **Jocul târziu:** după deschidere, cumpără pe rând dintr-o listă, la nesfârșit. Când upgrade-urile ajung la
   maxim, își cheltuie aurul pe valuri în plus.
-- **Apărare:** când baza e atacată (cel puțin 8 inamici lângă castel sau castelul pierde peste 5% din viață
-  în 10 secunde), cumpără întâi Fortify Castle sau Tempered Armor. La un atac mare (12+ inamici), trimite un val
+- **Apărare:** când baza e atacată (cel puțin 8 inamici lângă castel sau cetatea, adică castelul plus turnurile,
+  pierde peste 5% din viață în 10 secunde), cumpără întâi Fortify Castle sau Tempered Armor. La un atac mare (12+ inamici), trimite un val
   în plus, care iese chiar din castel. După o cumpărătură pentru apărare, revine la plan cel puțin 15 secunde.
 - **Conscription după counter-e:** recrutează ce bate armata inamicilor. De exemplu, pedestrași contra cavaleriei
   și arcași contra infanteriei. Fără un răspuns clar, păstrează un amestec de doi pedestrași la un arcaș.
@@ -110,6 +119,21 @@ controlat de el are o personalitate (agresiv, defensiv, economic sau echilibrat)
 
 Butonul **Watch AI match** din meniu pornește un meci între patru calculatoare. În panoul lateral vezi, pentru
 fiecare, personalitatea, aurul și ce vrea să cumpere sau dacă se apără. E util ca să verifici cum joacă.
+
+## Scara hărții
+
+Harta, unitățile și clădirile au proporții apropiate de realitate: un om are cam 15 unități înălțime (≈ 1,8 m),
+deci o unitate ≈ 12 cm.
+
+| Ce | Mărime în joc | ≈ în realitate |
+|---|---|---|
+| Pedestraș | 15 înălțime | 1,8 m |
+| Culoar | 80 lățime | 10 m |
+| Copac | 50–80 înălțime | 6–10 m |
+| Zidul cetății | 34 înălțime, raza 120 | 4 m înălțime, 30 m diametru |
+| Turn de apărare | 58 înălțime (fără acoperiș) | 7 m |
+| Donjonul castelului | 120 înălțime (fără acoperiș) | 15 m |
+| Harta | 1800 × 1800 | 215 m × 215 m |
 
 ## Controale
 
@@ -152,18 +176,18 @@ ca să poți verifica rapid finalul meciului. O poți alege doar tu; calculatoru
 ```
 src/
   game/        logica jocului, fără grafică (se poate testa și rula mai repede decât timpul real)
-    config.ts  constante: dimensiunea hărții, valuri, castel
+    config.ts  constante: dimensiunea hărții, valuri, castel, cetate (zid, porți) și turnuri
     civs.ts    civilizațiile și statisticile unităților
     economy.ts aurul și upgrade-urile (costuri, efecte, texte din magazin)
     counters.ts clasele unităților și tabelul de counter-e
     ai.ts      calculatorul: planul de joc al fiecărei personalități, apărarea, alegerea după counter-e
-    map.ts     pozițiile castelelor și graful de culoare
-    sim.ts     simularea: valuri, alegerea țintei și a culoarului, luptă, aur, upgrade-uri, eliminare
+    map.ts     pozițiile castelelor, graful de culoare, porțile cetăților și unde se poate merge
+    sim.ts     simularea: valuri, alegerea țintei și a culoarului, zid și turnuri, luptă, aur, upgrade-uri, eliminare
   render3d/    desenarea 3D cu Three.js (nu conține logică de joc)
     Renderer3D.ts  scena, luminile, umbrele și bucla de desenare
     camera.ts      camera de tip RTS (mutare, zoom, rotire)
-    terrain.ts     terenul, dealurile, culoarele, copacii și pietrele
-    castles.ts     castelele (cu ruine când cad), barele de viață și numele
+    terrain.ts     terenul, dealurile, culoarele, terenul cetăților, copacii și pietrele
+    castles.ts     cetățile: castelul, zidul cu porți, turnurile (cu ruine când cad), barele de viață și numele
     units.ts       unitățile, animațiile lor, barele de viață și proiectilele
   match.ts     pauză, viteză și pașii ficși ai simulării
   main.ts      meniul, panoul lateral și magazinul (HTML)
@@ -180,4 +204,6 @@ tests/         teste (Vitest) și scriptul de echilibrare
    - mai târziu: formații și marș în grup (ca upgrade), tactici de luptă, tipuri de armură (light / heavy),
      sulițași / spadasini, cumpărarea de unități (ca upgrade)
 4. **Eroii și turnurile**
+   - **Cetăți:** zid cu porți și câte 2 turnuri de apărare pe culoar *(gata)*
+   - eroii
 5. **Finisare:** grafică, sunete, echilibrare

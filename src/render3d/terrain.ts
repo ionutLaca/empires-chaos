@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { CASTLE, LANE_WIDTH, WORLD_SIZE } from '../game/config';
-import { CENTER, LANE_EDGES, NODES } from '../game/map';
+import { BASE, LANE_WIDTH, PLAZA_RADIUS, WORLD_SIZE } from '../game/config';
+import { CASTLE_POS, CENTER, LANE_EDGES, NODES } from '../game/map';
 import { Rng } from '../game/rng';
 import { HALF, wx, wz } from './coords';
 import { merge, paint, place } from './materials';
@@ -16,7 +16,7 @@ const COLORS = {
   rock: 0x8a8a80,
 };
 
-const PLAZA_R = 88;
+const PLAZA_R = PLAZA_RADIUS;
 /** Cât se întinde terenul dincolo de marginea hărții (dealuri decorative). */
 const OUTSIDE = 420;
 
@@ -52,7 +52,7 @@ function laneDistance(x: number, y: number): number {
 }
 
 function nearCastle(x: number, y: number, margin: number): boolean {
-  return NODES.slice(0, 4).some((n) => Math.hypot(x - n.x, y - n.y) < CASTLE.radius + margin);
+  return CASTLE_POS.some((n) => Math.hypot(x - n.x, y - n.y) < BASE.groundRadius + margin);
 }
 
 export function buildTerrain(): THREE.Group {
@@ -63,7 +63,7 @@ export function buildTerrain(): THREE.Group {
 
 function buildGround(): THREE.Mesh {
   const size = WORLD_SIZE + OUTSIDE * 2;
-  const geo = new THREE.PlaneGeometry(size, size, 120, 120);
+  const geo = new THREE.PlaneGeometry(size, size, 160, 160);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.getAttribute('position');
   const colors = new Float32Array(pos.count * 3);
@@ -110,6 +110,9 @@ function buildLanes(): THREE.Group {
     for (const n of NODES) parts.push(place(new THREE.CircleGeometry(width / 2, 32), wx(n.x), y, wz(n.y), -Math.PI / 2));
     const plazaR = i === 0 ? PLAZA_R + 8 : PLAZA_R;
     parts.push(place(new THREE.CircleGeometry(plazaR, 48), wx(CENTER.x), y + 0.05, wz(CENTER.y), -Math.PI / 2));
+    // terenul bătătorit din jurul fiecărei cetăți
+    const baseR = i === 0 ? BASE.groundRadius + 8 : BASE.groundRadius;
+    for (const c of CASTLE_POS) parts.push(place(new THREE.CircleGeometry(baseR, 64), wx(c.x), y + 0.05, wz(c.y), -Math.PI / 2));
     const mesh = new THREE.Mesh(
       merge(parts.map((p) => p.toNonIndexed())),
       new THREE.MeshLambertMaterial({ color, polygonOffset: true, polygonOffsetFactor: -1 - i, polygonOffsetUnits: -1 - i }),
@@ -139,11 +142,12 @@ function decorPositions(count: number, seed: number, clearance: number): { x: nu
 }
 
 function buildTrees(): THREE.Group {
-  const spots = decorPositions(1400, 7, 24);
-  const trunkGeo = new THREE.CylinderGeometry(1.6, 2.2, 9, 6).translate(0, 4.5, 0);
+  const spots = decorPositions(2600, 7, 30);
+  // Copacii au cam 50-80 de unități (6-10 m), adică de 3-5 ori cât un om.
+  const trunkGeo = new THREE.CylinderGeometry(2.4, 3.3, 14, 6).translate(0, 7, 0);
   const foliageGeo = merge([
-    paint(new THREE.ConeGeometry(10, 18, 7).translate(0, 15, 0), 0xffffff),
-    paint(new THREE.ConeGeometry(7.5, 14, 7).translate(0, 23, 0), 0xe8ffe8),
+    paint(new THREE.ConeGeometry(15, 27, 7).translate(0, 23, 0), 0xffffff),
+    paint(new THREE.ConeGeometry(11, 21, 7).translate(0, 35, 0), 0xe8ffe8),
   ]);
   const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshLambertMaterial({ color: COLORS.trunk }), spots.length);
   const foliage = new THREE.InstancedMesh(foliageGeo, new THREE.MeshLambertMaterial({ vertexColors: true }), spots.length);
@@ -168,7 +172,7 @@ function buildTrees(): THREE.Group {
 }
 
 function buildRocks(): THREE.InstancedMesh {
-  const spots = decorPositions(220, 11, 14);
+  const spots = decorPositions(380, 11, 14);
   const rocks = new THREE.InstancedMesh(
     new THREE.DodecahedronGeometry(5, 0),
     new THREE.MeshLambertMaterial({ color: COLORS.rock, flatShading: true }),
