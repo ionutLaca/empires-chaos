@@ -68,8 +68,11 @@ export function laneRoute(slot: number, target: number): number[] {
   throw new Error(`No lane from base ${slot} to base ${target}`);
 }
 
-/** Cel mai scurt drum (Dijkstra) între două noduri, ca listă de indici de noduri, inclusiv capetele. */
-export function shortestPath(from: number, to: number): number[] {
+/**
+ * Cel mai scurt drum (Dijkstra) între două noduri, ca listă de indici de noduri, inclusiv capetele.
+ * `avoid` scoate un culoar din calcul (de exemplu, cel pe care unitatea tocmai a venit).
+ */
+export function shortestPath(from: number, to: number, avoid?: [number, number]): number[] {
   const n = NODES.length;
   const best = new Array<number>(n).fill(Infinity);
   const prev = new Array<number>(n).fill(-1);
@@ -81,6 +84,7 @@ export function shortestPath(from: number, to: number): number[] {
     if (u === -1 || best[u] === Infinity) break;
     done[u] = true;
     for (const [a, b] of LANE_EDGES) {
+      if (avoid && ((a === avoid[0] && b === avoid[1]) || (a === avoid[1] && b === avoid[0]))) continue;
       const v = a === u ? b : b === u ? a : -1;
       if (v === -1) continue;
       const d = best[u] + dist(NODES[u], NODES[v]);

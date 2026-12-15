@@ -455,7 +455,9 @@ export class Simulation {
   /**
    * Alege un drum nou, de unde se află unitatea acum: pe culoarul cel mai apropiat de ea,
    * spre cea mai apropiată bază inamică încă în picioare (măsurat pe culoare).
-   * Așa, o unitate care a urmărit un inamic pe alt culoar continuă lupta acolo, în loc să se întoarcă.
+   * Așa, o unitate care a urmărit un inamic pe alt culoar continuă lupta acolo, în loc să se întoarcă:
+   * dacă a intrat pe culoar dintr-un nod al vechiului ei drum, merge mai departe spre capătul celălalt
+   * (chiar dacă acolo e o bază distrusă), fără să mai treacă înapoi pe același culoar.
    */
   private replan(u: Unit): void {
     let edge = LANE_EDGES[0];
@@ -467,12 +469,29 @@ export class Simulation {
         edge = e;
       }
     }
+    const oldNodes = [u.segmentStart, ...u.path].map((p) => NODES.indexOf(p)).filter((n) => n >= 0);
+    const cameFrom = edge.filter((n) => oldNodes.includes(n));
+    const ahead = edge.find((n) => !cameFrom.includes(n));
+    const forward = cameFrom.length === 1 && ahead !== undefined && ahead !== u.owner;
+    const best = (forward && this.bestRoute(u, [ahead], edge)) || this.bestRoute(u, edge);
+    u.waypoint = 0;
+    u.segmentStart = { x: u.x, y: u.y };
+    if (!best) {
+      u.path = [];
+      return;
+    }
+    u.targetBase = best[best.length - 1];
+    u.path = best.map((n) => NODES[n]);
+  }
+
+  /** Cel mai scurt drum de la unitate, prin unul din nodurile `starts`, spre o bază inamică încă în picioare. */
+  private bestRoute(u: Unit, starts: number[], avoid?: [number, number]): number[] | null {
     let best: number[] | null = null;
     let bestLen = Infinity;
-    for (const end of edge) {
+    for (const end of starts) {
       for (const p of this.players) {
         if (p.slot === u.owner || !p.castle.alive) continue;
-        const nodes = shortestPath(end, p.slot);
+        const nodes = shortestPath(end, p.slot, avoid);
         if (nodes.length === 0) continue;
         // La egalitate (de exemplu din centru, spre doi vecini la fel de departe), unitățile se împart după id.
         const len = dist(u, NODES[end]) + pathLength(nodes) + ((p.slot + u.id) % 4) * 0.01;
@@ -482,14 +501,7 @@ export class Simulation {
         }
       }
     }
-    u.waypoint = 0;
-    u.segmentStart = { x: u.x, y: u.y };
-    if (!best) {
-      u.path = [];
-      return;
-    }
-    u.targetBase = best[best.length - 1];
-    u.path = best.map((n) => NODES[n]);
+    return best;
   }
 
   /** Cea mai apropiată bază inamică încă în viață, măsurată pe culoare de la nodul dat. */

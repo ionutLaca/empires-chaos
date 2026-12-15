@@ -337,6 +337,27 @@ describe('mișcarea unităților', () => {
     expect(u.path[u.path.length - 1]).toBe(NODES[1]);
   });
 
+  it('o unitate trasă pe un culoar spre o bază distrusă merge mai departe pe el, nu se întoarce', () => {
+    const sim = newSim();
+    const castle = sim.players[0].castle;
+    castle.hp = 0;
+    castle.alive = false;
+    (sim as unknown as { destroyCastle(slot: number, by: number): void }).destroyCastle(0, 2);
+    // O unitate a bazei de jos (2), trecută de centru spre stânga (baza 3)...
+    const u = sim.spawnUnit(2, 'melee', 500, 600);
+    u.path = [NODES[CENTER_NODE], NODES[3]];
+    u.segmentStart = NODES[CENTER_NODE];
+    u.waypoint = 1;
+    u.targetBase = 3;
+    // ...a urmărit un inamic pe culoarul dintre centru și baza distrusă de sus (0).
+    u.x = 600;
+    u.y = 380;
+    run(sim, 0.3);
+    expect(u.path[0]).toBe(NODES[0]);
+    expect(u.path).not.toContain(NODES[CENTER_NODE]);
+    expect([1, 3]).toContain(u.targetBase);
+  });
+
   it('dacă baza opusă e distrusă, valurile de pe mijloc merg pe rând la stânga și la dreapta', () => {
     const sim = newSim();
     // Distrugem castelul de jos (opusul bazei de sus) înainte de primul val.
