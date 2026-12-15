@@ -2,7 +2,7 @@ import { AiPlayer, PERSONALITIES, type Personality } from './ai';
 import { BUILDING_DAMAGE_MULT, CASTLE, FIRST_WAVE_DELAY, PROJECTILE_SPEED, WAVE_INTERVAL, WORLD_SIZE, waveComposition } from './config';
 import { CIV_BY_ID, isRangedKind, type CivDef, type CivId, type UnitClass, type UnitKind, type UnitStats } from './civs';
 import { counterMultiplier } from './counters';
-import { ECONOMY, EFFECTS, UPGRADE_BY_ID, emptyLevels, type UpgradeId, type UpgradeLevels } from './economy';
+import { ECONOMY, EFFECTS, UPGRADE_BY_ID, emptyLevels, reinforcementCost, upgradeLevel, type UpgradeId, type UpgradeLevels } from './economy';
 import { CASTLE_POS, CENTER_NODE, LANE_EDGES, NODES, dist, distToSegment, laneRoute, laneTargets, pathLength, shortestPath, type Vec } from './map';
 import { Rng } from './rng';
 import { SpatialGrid } from './spatial';
@@ -82,6 +82,8 @@ export interface PlayerState {
   gold: number;
   /** Nivelul fiecărui upgrade cumpărat. */
   levels: UpgradeLevels;
+  /** De câte ori a cumpărat un val în plus. */
+  reinforcements: number;
   kills: number;
   unitsLost: number;
   eliminatedAt: number | null;
@@ -93,6 +95,7 @@ export type SimEvent =
   | { type: 'wave'; wave: number }
   | { type: 'castleDestroyed'; slot: number; by: number }
   | { type: 'upgrade'; slot: number; id: UpgradeId; level: number }
+  | { type: 'reinforcements'; slot: number }
   | { type: 'gameOver'; winner: number };
 
 export interface SimOptions {
@@ -101,6 +104,8 @@ export interface SimOptions {
   /** Poziția jucătorului uman; -1 înseamnă că toți patru sunt controlați de calculator. */
   humanSlot: number;
   seed?: number;
+  /** Personalitatea fiecărui calculator (pe poziții); implicit sunt amestecate la întâmplare. */
+  personalities?: Personality[];
 }
 
 const MELEE_AGGRO = 150;
@@ -133,7 +138,7 @@ export class Simulation {
     if (opts.civs.length !== 4) throw new Error('The simulation needs exactly 4 civilizations');
     const seed = opts.seed ?? Date.now();
     this.rng = new Rng(seed);
-    const personalities = this.rng.shuffle(PERSONALITIES);
+    const personalities = opts.personalities ?? this.rng.shuffle(PERSONALITIES);
     this.players = opts.civs.map((civId, slot) => ({
       slot,
       civ: CIV_BY_ID[civId],
@@ -141,6 +146,7 @@ export class Simulation {
       personality: slot === opts.humanSlot ? null : personalities[slot],
       gold: ECONOMY.startGold,
       levels: emptyLevels(),
+      reinforcements: 0,
       castle: {
         isCastle: true,
         owner: slot,
@@ -165,6 +171,11 @@ export class Simulation {
 
   get isOver(): boolean {
     return this.winner !== null;
+  }
+
+  /** Calculatorul care controlează o poziție (undefined pentru jucătorul uman). */
+  aiFor(slot: number): AiPlayer | undefined {
+    return this.ais.find((a) => a.slot === slot);
   }
 
   takeEvents(): SimEvent[] {
@@ -194,8 +205,9 @@ export class Simulation {
   upgradeCost(slot: number, id: UpgradeId): number | null {
     const p = this.players[slot];
     const def = UPGRADE_BY_ID[id];
-    if (!p.castle.alive || this.isOver || p.levels[id] >= def.maxLevel) return null;
-    return def.cost(p.levels[id]);
+    const level = upgradeLevel(p.levels, id);
+    if (!p.castle.alive || this.isOver || level >= def.maxLevel) return null;
+    return def.cost(level);
   }
 
   canBuy(slot: number, id: UpgradeId): boolean {
@@ -216,6 +228,24 @@ export class Simulation {
       p.castle.hp += extra;
     }
     this.events.push({ type: 'upgrade', slot, id, level: p.levels[id] });
+    return true;
+  }
+
+  /** Costul unui val în plus („Reinforcements”), sau null dacă nu se poate cumpăra. */
+  reinforcementCost(slot: number): number | null {
+    if (!this.players[slot].castle.alive || this.isOver) return null;
+    return reinforcementCost(this.wave);
+  }
+
+  /** Trimite imediat un val în plus, cu aceleași unități ca ultimul val normal. */
+  callReinforcements(slot: number): boolean {
+    const cost = this.reinforcementCost(slot);
+    const p = this.players[slot];
+    if (cost === null || p.gold < cost) return false;
+    p.gold -= cost;
+    p.reinforcements++;
+    this.spawnPlayerWave(p, waveComposition(Math.max(0, this.wave - 1)));
+    this.events.push({ type: 'reinforcements', slot });
     return true;
   }
 
@@ -264,12 +294,13 @@ export class Simulation {
 
   private spawnWave(): void {
     const comp = waveComposition(this.wave);
-    for (const player of this.players) {
-      if (!player.castle.alive) continue;
-      for (const laneTarget of laneTargets(player.slot)) {
-        const lane = this.laneFor(player.slot, laneTarget);
-        if (lane) this.spawnGroup(player, lane.route, lane.targetBase, this.waveKinds(player, comp));
-      }
+    for (const player of this.players) if (player.castle.alive) this.spawnPlayerWave(player, comp);
+  }
+
+  private spawnPlayerWave(player: PlayerState, comp: { melee: number; ranged: number }): void {
+    for (const laneTarget of laneTargets(player.slot)) {
+      const lane = this.laneFor(player.slot, laneTarget);
+      if (lane) this.spawnGroup(player, lane.route, lane.targetBase, this.waveKinds(player, comp));
     }
   }
 
@@ -292,11 +323,11 @@ export class Simulation {
 
   /** Unitățile unui grup de pe un culoar, de la cele din față la cele din spate. */
   private waveKinds(player: PlayerState, comp: { melee: number; ranged: number }): UnitKind[] {
-    const { tier, levy } = player.levels;
+    const { tier, levyMelee, levyRanged } = player.levels;
     return [
       ...Array<UnitKind>(tier >= 1 ? 1 : 0).fill('heavy'),
-      ...Array<UnitKind>(comp.melee + levy).fill('melee'),
-      ...Array<UnitKind>(comp.ranged).fill('ranged'),
+      ...Array<UnitKind>(comp.melee + levyMelee).fill('melee'),
+      ...Array<UnitKind>(comp.ranged + levyRanged).fill('ranged'),
       ...Array<UnitKind>(tier >= 2 ? 1 : 0).fill('siege'),
     ];
   }

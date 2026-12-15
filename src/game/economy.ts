@@ -11,7 +11,14 @@ export const ECONOMY = {
   incomePerTrade: 1.5,
   /** Aur pentru distrugerea unui castel. */
   castleBounty: 250,
+  /** „Reinforcements”: un val în plus, trimis imediat. Costul crește cu numărul valului (valurile cresc și ele). */
+  reinforcementBase: 250,
+  reinforcementPerWave: 25,
 };
+
+export function reinforcementCost(wave: number): number {
+  return ECONOMY.reinforcementBase + ECONOMY.reinforcementPerWave * wave;
+}
 
 /** Efectul fiecărui nivel de upgrade. */
 export const EFFECTS = {
@@ -21,12 +28,17 @@ export const EFFECTS = {
   fortifyDamagePerLevel: 0.2,
 };
 
-export type UpgradeId = 'attack' | 'armor' | 'tier' | 'levy' | 'fortify' | 'trade';
+export type UpgradeId = 'attack' | 'armor' | 'tier' | 'levyMelee' | 'levyRanged' | 'fortify' | 'trade';
+
+/** Upgrade-urile din același grup împart nivelul maxim și costul (de ex. Conscription: infanterie sau arcași). */
+export type UpgradePool = 'conscription';
 
 export interface UpgradeDef {
   id: UpgradeId;
   name: string;
+  /** Nivelul maxim; pentru un grup, e nivelul maxim al întregului grup. */
   maxLevel: number;
+  pool?: UpgradePool;
   /** Costul pentru a trece de la nivelul `level` la `level + 1`. */
   cost(level: number): number;
   /** Ce face următorul nivel (textul din magazin). */
@@ -58,12 +70,22 @@ export const UPGRADES: UpgradeDef[] = [
     cost: (l) => 100 + 70 * l,
     describe: () => `+${EFFECTS.armorPerLevel} armor for all your units`,
   },
+  // Conscription: la fiecare nivel alegi ce recrutezi (de ex. 2 niveluri de infanterie, apoi un arcaș).
   {
-    id: 'levy',
+    id: 'levyMelee',
     name: 'Conscription',
+    pool: 'conscription',
     maxLevel: 5,
     cost: (l) => 150 + 120 * l,
     describe: (_l, civ) => `+1 ${civ.units.melee.name} per lane each wave`,
+  },
+  {
+    id: 'levyRanged',
+    name: 'Conscription',
+    pool: 'conscription',
+    maxLevel: 5,
+    cost: (l) => 150 + 120 * l,
+    describe: (_l, civ) => `+1 ${civ.units.ranged.name} per lane each wave`,
   },
   {
     id: 'fortify',
@@ -90,5 +112,12 @@ export const UPGRADE_BY_ID: Record<UpgradeId, UpgradeDef> = Object.fromEntries(U
 export type UpgradeLevels = Record<UpgradeId, number>;
 
 export function emptyLevels(): UpgradeLevels {
-  return { attack: 0, armor: 0, tier: 0, levy: 0, fortify: 0, trade: 0 };
+  return { attack: 0, armor: 0, tier: 0, levyMelee: 0, levyRanged: 0, fortify: 0, trade: 0 };
+}
+
+/** Nivelul care contează pentru cost și pentru nivelul maxim: al grupului, dacă upgrade-ul face parte dintr-unul. */
+export function upgradeLevel(levels: UpgradeLevels, id: UpgradeId): number {
+  const pool = UPGRADE_BY_ID[id].pool;
+  if (!pool) return levels[id];
+  return UPGRADES.filter((u) => u.pool === pool).reduce((sum, u) => sum + levels[u.id], 0);
 }

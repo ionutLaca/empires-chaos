@@ -3,6 +3,7 @@ import { CIVS, PLAYABLE_CIVS, UNIT_KINDS, type CivId } from '../src/game/civs';
 import { COUNTERS, STRONG, WEAK, counterMultiplier, strongAgainst, weakAgainst } from '../src/game/counters';
 import { CASTLE, MAP_MARGIN, SIM_DT, WORLD_SIZE } from '../src/game/config';
 import { ECONOMY, UPGRADE_BY_ID } from '../src/game/economy';
+import type { Personality } from '../src/game/ai';
 import { CASTLE_POS, CENTER_NODE, LANE_EDGES, NODES, laneRoute, laneTargets, shortestPath } from '../src/game/map';
 import { Simulation } from '../src/game/sim';
 
@@ -66,7 +67,8 @@ describe('simularea', () => {
       const targets = new Set(sim.units.filter((u) => u.owner === slot).map((u) => u.targetBase));
       expect([...targets].sort()).toEqual(laneTargets(slot).sort());
       // Calculatorul poate cumpăra „Conscription” înainte de primul val (un soldat în plus pe culoar).
-      expect(sim.unitCount(slot)).toBe(3 * (5 + sim.players[slot].levels.levy));
+      const l = sim.players[slot].levels;
+      expect(sim.unitCount(slot)).toBe(3 * (5 + l.levyMelee + l.levyRanged) + 3 * 5 * sim.players[slot].reinforcements);
     }
     expect(sim.unitCount(3)).toBe(3 * 5);
   });
@@ -180,11 +182,38 @@ describe('economia', () => {
     expect(mine().filter((u) => u.kind === 'siege').length).toBeGreaterThan(0);
   });
 
-  it('Conscription adaugă un soldat pe fiecare culoar', () => {
+  it('Conscription: alegi la fiecare nivel ce recrutezi, cu nivel maxim și cost comune', () => {
     const sim = newSim();
-    sim.buy(HUMAN, 'levy');
+    const me = sim.players[HUMAN];
+    me.gold = 10_000;
+    expect(sim.buy(HUMAN, 'levyMelee')).toBe(true);
+    expect(sim.buy(HUMAN, 'levyMelee')).toBe(true);
+    // Al treilea nivel costă la fel, indiferent de tipul ales.
+    expect(sim.upgradeCost(HUMAN, 'levyRanged')).toBe(UPGRADE_BY_ID.levyRanged.cost(2));
+    expect(sim.buy(HUMAN, 'levyRanged')).toBe(true);
     run(sim, 4);
-    expect(sim.unitCount(HUMAN)).toBe(3 * 6);
+    const mine = sim.units.filter((u) => u.owner === HUMAN);
+    expect(mine.filter((u) => u.kind === 'melee')).toHaveLength(3 * (3 + 2));
+    expect(mine.filter((u) => u.kind === 'ranged')).toHaveLength(3 * (2 + 1));
+    sim.buy(HUMAN, 'levyRanged');
+    sim.buy(HUMAN, 'levyMelee');
+    expect(sim.upgradeCost(HUMAN, 'levyMelee')).toBeNull();
+    expect(sim.upgradeCost(HUMAN, 'levyRanged')).toBeNull();
+  });
+
+  it('Reinforcements trimite imediat un val în plus, contra cost', () => {
+    const sim = newSim();
+    const me = sim.players[HUMAN];
+    expect(sim.reinforcementCost(HUMAN)).toBe(ECONOMY.reinforcementBase);
+    expect(sim.callReinforcements(HUMAN)).toBe(false);
+    me.gold = 1000;
+    expect(sim.callReinforcements(HUMAN)).toBe(true);
+    expect(me.gold).toBe(1000 - ECONOMY.reinforcementBase);
+    expect(sim.unitCount(HUMAN)).toBe(3 * 5);
+    expect(sim.takeEvents()).toContainEqual({ type: 'reinforcements', slot: HUMAN });
+    run(sim, 4);
+    // Costul crește cu numărul valului.
+    expect(sim.reinforcementCost(HUMAN)).toBe(ECONOMY.reinforcementBase + ECONOMY.reinforcementPerWave);
   });
 
   it('uciderea unităților aduce aur', () => {
@@ -346,5 +375,66 @@ describe('mișcarea unităților', () => {
       expect(p.castle.maxHp).toBe(CASTLE.hp);
       expect(sim.income(p.slot)).toBe(ECONOMY.baseIncome + ECONOMY.incomePerTrade * p.levels.trade);
     }
+  });
+});
+
+describe('calculatorul', () => {
+  const allAi = (personality: Personality, seed = 21) =>
+    new Simulation({ civs: CIVS4, humanSlot: -1, seed, personalities: [personality, personality, personality, personality] });
+  const run = (sim: Simulation, seconds: number) => {
+    for (let i = 0; i < seconds / SIM_DT; i++) sim.step(SIM_DT);
+  };
+
+  it('urmează un plan: calculatorul economic începe cu Trade Routes, cel agresiv cu Forged Weapons', () => {
+    const eco = allAi('economic');
+    run(eco, 0.2);
+    for (const p of eco.players) expect(p.levels.trade, p.civ.name).toBe(1);
+    const aggro = allAi('aggressive', 22);
+    run(aggro, 0.2);
+    for (const p of aggro.players) expect(p.levels.attack + p.levels.levyMelee + p.levels.levyRanged, p.civ.name).toBe(1);
+  });
+
+  it('când baza e atacată, cumpără întâi pentru apărare', () => {
+    const sim = allAi('economic');
+    const me = sim.players[0];
+    me.gold = 5000;
+    me.castle.hp = me.castle.maxHp * 0.5;
+    for (let i = 0; i < 9; i++) sim.spawnUnit(1, 'melee', me.castle.x - 80 + i * 20, me.castle.y + 90);
+    run(sim, 0.1);
+    expect(sim.aiFor(0)!.defending).toBe(true);
+    expect(me.levels.fortify).toBe(1);
+    expect(me.levels.trade).toBe(0);
+  });
+
+  it('la un atac mare trimite un val în plus, dacă are aurul', () => {
+    const sim = allAi('balanced');
+    const me = sim.players[0];
+    me.gold = 5000;
+    for (let i = 0; i < 14; i++) sim.spawnUnit(1, 'melee', me.castle.x - 130 + i * 20, me.castle.y + 110);
+    run(sim, 0.1);
+    expect(me.reinforcements).toBe(1);
+  });
+
+  it('la Conscription recrutează ce bate armata inamicilor', () => {
+    const vsCavalry = allAi('balanced');
+    for (let i = 0; i < 6; i++) vsCavalry.spawnUnit(1, 'heavy', 600 + i * 25, 600);
+    // Romanii (poziția 0): infanteria bate cavaleria.
+    expect(vsCavalry.aiFor(0)!.chooseLevy(vsCavalry)).toBe('levyMelee');
+
+    const vsInfantry = allAi('balanced');
+    for (let i = 0; i < 6; i++) vsInfantry.spawnUnit(1, 'melee', 600 + i * 25, 600);
+    // Arcașii bat infanteria.
+    expect(vsInfantry.aiFor(0)!.chooseLevy(vsInfantry)).toBe('levyRanged');
+  });
+
+  it('vitezele sunt realiste: asediul e cel mai lent, cavaleria cea mai rapidă, armura grea încetinește', () => {
+    for (const civ of PLAYABLE_CIVS) {
+      const u = civ.units;
+      expect(u.siege.speed, civ.name).toBeLessThan(Math.min(u.melee.speed, u.ranged.speed, u.heavy.speed));
+      if (u.heavy.unitClass === 'cavalry') expect(u.heavy.speed, civ.name).toBeGreaterThan(Math.max(u.melee.speed, u.ranged.speed));
+    }
+    const byId = (id: CivId) => PLAYABLE_CIVS.find((c) => c.id === id)!.units;
+    expect(byId('romani').melee.speed).toBeLessThan(byId('daci').melee.speed);
+    expect(byId('vikingi').heavy.speed).toBeLessThan(byId('vikingi').melee.speed);
   });
 });
