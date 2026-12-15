@@ -426,8 +426,10 @@ button.active {
   border: 1px solid var(--border);
   border-radius: 10px;
   padding: 24px;
-  max-width: 420px;
+  max-width: 780px;
   width: 100%;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
   text-align: center;
 }
 
@@ -441,6 +443,200 @@ button.active {
   gap: 10px;
   justify-content: center;
   flex-wrap: wrap;
+}
+
+/* ---------------- statistici */
+
+.hud-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.hud-buttons button {
+  flex: 1;
+}
+
+.match-stats {
+  margin: 0 0 18px;
+  text-align: left;
+}
+
+.stats-tabs,
+.metric-buttons {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.stats-tabs button,
+.metric-buttons button {
+  padding: 0.35rem 0.8rem;
+  font-size: 0.9rem;
+}
+
+.stats-table-wrap {
+  overflow-x: auto;
+}
+
+.stats-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.stats-table th,
+.stats-table td {
+  padding: 5px 8px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.stats-table th[scope='row'] {
+  text-align: left;
+  font-weight: normal;
+  color: var(--muted);
+}
+
+.stats-table thead th {
+  border-bottom: 2px solid var(--border);
+  font-weight: 700;
+}
+
+.stats-table thead th small {
+  color: var(--muted);
+  font-weight: normal;
+}
+
+.stats-table tr.group th {
+  text-align: left;
+  padding-top: 12px;
+  color: var(--accent);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  border-bottom: 1px solid var(--border);
+}
+
+.stats-table tbody tr:not(.group):hover {
+  background: var(--panel-2);
+}
+
+.stats-table td.best {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.stats-table td.best::before {
+  content: '★ ';
+  font-size: 0.75em;
+}
+
+.stats-table td[title] {
+  cursor: help;
+  text-decoration: underline dotted var(--border);
+}
+
+.swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  margin-right: 6px;
+  background: var(--civ);
+  vertical-align: -1px;
+}
+
+.chart-unit {
+  color: var(--muted);
+  font-size: 0.8rem;
+  margin-bottom: 4px;
+}
+
+.chart-box {
+  position: relative;
+}
+
+.stats-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  touch-action: pan-y;
+}
+
+.stats-chart .grid {
+  stroke: var(--border);
+  stroke-width: 1;
+  opacity: 0.6;
+}
+
+.stats-chart .tick {
+  fill: var(--muted);
+  font-size: 11px;
+}
+
+.stats-chart .series {
+  fill: none;
+  stroke: var(--civ);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.stats-chart .end {
+  fill: var(--civ);
+  stroke: var(--panel);
+  stroke-width: 2;
+}
+
+.stats-chart .end-swatch {
+  fill: var(--civ);
+}
+
+.stats-chart .end-label {
+  fill: var(--text);
+  font-size: 12px;
+}
+
+.stats-chart .cursor {
+  stroke: var(--muted);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.stats-chart .hit {
+  fill: transparent;
+  cursor: crosshair;
+}
+
+.chart-tip {
+  position: absolute;
+  top: 8px;
+  min-width: 150px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-size: 0.8rem;
+  pointer-events: none;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.4);
+}
+
+.chart-tip .tip-time {
+  color: var(--muted);
+  margin-bottom: 3px;
+}
+
+.chart-tip div:not(.tip-time) {
+  display: flex;
+  align-items: center;
+}
+
+.chart-tip b {
+  margin-left: auto;
+  padding-left: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
 /* ---------------- telefon */

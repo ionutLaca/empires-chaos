@@ -602,3 +602,45 @@ describe('cetățile: zid, porți și turnuri', () => {
     expect(sim.towersAlive(0)).toBe(0);
   });
 });
+
+describe('statisticile meciului', () => {
+  // Un singur meci întreg, folosit de ambele teste (durează câteva secunde).
+  let played: Simulation | null = null;
+  const match = () => (played ??= runToEnd(CIVS4, 7));
+
+  it('se adună corect pe parcursul unui meci întreg', () => {
+    const sim = match();
+    expect(sim.isOver).toBe(true);
+    for (const p of sim.players) {
+      const st = p.stats;
+      const trained = st.unitsTrained.melee + st.unitsTrained.ranged + st.unitsTrained.heavy + st.unitsTrained.siege;
+      expect(trained).toBeGreaterThan(0);
+      expect(p.unitsLost).toBeLessThanOrEqual(trained);
+      // Aurul de acum = aurul de start + ce a câștigat - ce a cheltuit.
+      expect(p.gold).toBeCloseTo(ECONOMY.startGold + st.goldEarned - st.goldOnUpgrades - st.goldOnReinforcements, 3);
+      expect(st.peakArmy).toBeGreaterThan(0);
+    }
+    // Fiecare unitate pierdută a fost ucisă de cineva; fiecare castel distrus, la fel.
+    const sum = (f: (p: (typeof sim.players)[number]) => number) => sim.players.reduce((s, p) => s + f(p), 0);
+    expect(sum((p) => p.kills)).toBe(sum((p) => p.unitsLost));
+    expect(sum((p) => p.stats.castlesDestroyed)).toBe(3);
+    expect(sim.players[sim.winner!].stats.damageToBuildings).toBeGreaterThan(0);
+  }, 120_000);
+
+  it('istoricul are o fotografie la câteva secunde și una la fiecare castel distrus', () => {
+    const sim = match();
+    const h = sim.history;
+    expect(h[0].time).toBe(0);
+    for (let i = 1; i < h.length; i++) expect(h[i].time).toBeGreaterThanOrEqual(h[i - 1].time);
+    expect(h[h.length - 1].time).toBeCloseTo(sim.time, 5);
+    // Ultima fotografie: câștigătorul are încă apărarea, ceilalți au zero.
+    const last = h[h.length - 1];
+    for (const p of sim.players) {
+      if (p.slot === sim.winner) expect(last.players[p.slot].defenses).toBeGreaterThan(0);
+      else expect(last.players[p.slot].defenses).toBe(0);
+      // Fiecare jucător eliminat are o fotografie exact în momentul eliminării.
+      if (p.eliminatedAt !== null) expect(h.some((s) => s.time === p.eliminatedAt && s.players[p.slot].defenses === 0)).toBe(true);
+    }
+    expect(h.length).toBeGreaterThan(sim.time / 5);
+  }, 120_000);
+});

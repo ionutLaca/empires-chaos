@@ -120,10 +120,57 @@ export interface PlayerState {
   reinforcements: number;
   kills: number;
   unitsLost: number;
+  /** Statisticile meciului, pentru ecranul de la final. */
+  stats: PlayerStats;
   eliminatedAt: number | null;
   /** Locul final (1 = câștigător), setat la eliminare sau la final. */
   place: number | null;
 }
+
+/** Ce s-a întâmplat cu un jucător pe parcursul meciului (pentru ecranul de statistici). */
+export interface PlayerStats {
+  /** Unități trimise pe hartă, pe tipuri (valuri normale și valuri cumpărate). */
+  unitsTrained: Record<UnitKind, number>;
+  /** Daune făcute unităților inamice (după armură și counter-e). */
+  damageToUnits: number;
+  /** Daune făcute turnurilor și castelelor inamice. */
+  damageToBuildings: number;
+  towersDestroyed: number;
+  castlesDestroyed: number;
+  /** Tot aurul primit: venitul pe secundă și recompensele pentru ucideri și clădiri. */
+  goldEarned: number;
+  goldOnUpgrades: number;
+  goldOnReinforcements: number;
+  /** Cea mai mare armată avută pe hartă în același timp. */
+  peakArmy: number;
+}
+
+/** O „fotografie” a meciului, luată la intervale regulate (pentru graficele de la final). */
+export interface StatsSample {
+  time: number;
+  players: {
+    army: number;
+    kills: number;
+    goldEarned: number;
+    /** Viața castelului și a turnurilor, în procente din maxim. */
+    defenses: number;
+  }[];
+}
+
+/** La câte secunde de joc se ia o „fotografie” pentru grafice. */
+export const STATS_SAMPLE_INTERVAL = 5;
+
+const emptyStats = (): PlayerStats => ({
+  unitsTrained: { melee: 0, ranged: 0, heavy: 0, siege: 0 },
+  damageToUnits: 0,
+  damageToBuildings: 0,
+  towersDestroyed: 0,
+  castlesDestroyed: 0,
+  goldEarned: 0,
+  goldOnUpgrades: 0,
+  goldOnReinforcements: 0,
+  peakArmy: 0,
+});
 
 export type SimEvent =
   | { type: 'wave'; wave: number }
@@ -158,6 +205,9 @@ export class Simulation {
   nextWaveAt = FIRST_WAVE_DELAY;
   winner: number | null = null;
   readonly players: PlayerState[];
+  /** Evoluția meciului în timp, câte o „fotografie” la fiecare STATS_SAMPLE_INTERVAL secunde și una la final. */
+  readonly history: StatsSample[] = [];
+  private nextSampleAt = 0;
   units: Unit[] = [];
   projectiles: Projectile[] = [];
   /** Evenimente noi de la ultima citire; interfața le golește cu takeEvents(). */
@@ -216,12 +266,14 @@ export class Simulation {
       ),
       kills: 0,
       unitsLost: 0,
+      stats: emptyStats(),
       eliminatedAt: null,
       place: null,
     }));
     for (const p of this.players) {
       if (p.personality) this.ais.push(new AiPlayer(p.slot, p.personality, new Rng(seed * 31 + p.slot * 7919 + 1)));
     }
+    this.recordSample();
   }
 
   get isOver(): boolean {
@@ -291,6 +343,7 @@ export class Simulation {
     const p = this.players[slot];
     if (cost === null || p.gold < cost) return false;
     p.gold -= cost;
+    p.stats.goldOnUpgrades += cost;
     p.levels[id]++;
     if (id === 'fortify') {
       const extra = CASTLE.hp * EFFECTS.fortifyHpPerLevel;
@@ -318,6 +371,7 @@ export class Simulation {
     const p = this.players[slot];
     if (cost === null || p.gold < cost) return false;
     p.gold -= cost;
+    p.stats.goldOnReinforcements += cost;
     p.reinforcements++;
     this.spawnPlayerWave(p, waveComposition(Math.max(0, this.wave - 1)));
     this.events.push({ type: 'reinforcements', slot });
@@ -348,7 +402,7 @@ export class Simulation {
     if (this.isOver) return;
     this.time += dt;
 
-    for (const p of this.players) if (p.castle.alive) p.gold += this.income(p.slot) * dt;
+    for (const p of this.players) if (p.castle.alive) this.earn(p, this.income(p.slot) * dt);
     for (const ai of this.ais) ai.update(this);
 
     if (this.time >= this.nextWaveAt) {
@@ -373,6 +427,44 @@ export class Simulation {
 
     this.units = this.units.filter((u) => u.alive);
     this.projectiles = this.projectiles.filter((p) => p.alive);
+
+    const army = this.armySizes();
+    for (const p of this.players) p.stats.peakArmy = Math.max(p.stats.peakArmy, army[p.slot]);
+    // La fiecare castel distrus se ia o „fotografie” în plus, chiar atunci (în destroyCastle).
+    if (!this.isOver && this.time >= this.nextSampleAt) this.recordSample();
+  }
+
+  // ---------------------------------------------------------------- statistici
+
+  private earn(p: PlayerState, amount: number): void {
+    p.gold += amount;
+    p.stats.goldEarned += amount;
+  }
+
+  /** Câte unități vii are fiecare jucător pe hartă. */
+  private armySizes(): number[] {
+    const count = [0, 0, 0, 0];
+    for (const u of this.units) if (u.alive) count[u.owner]++;
+    return count;
+  }
+
+  private recordSample(): void {
+    this.history.push(this.snapshot());
+    this.nextSampleAt = Math.max(this.nextSampleAt, Math.floor(this.time / STATS_SAMPLE_INTERVAL + 1) * STATS_SAMPLE_INTERVAL);
+  }
+
+  /** Starea de acum a meciului, în aceeași formă ca „fotografiile” din `history`. */
+  snapshot(): StatsSample {
+    const army = this.armySizes();
+    return {
+      time: this.time,
+      players: this.players.map((p) => {
+        const buildings = [p.castle, ...p.towers];
+        const hp = buildings.reduce((sum, b) => sum + (b.alive ? b.hp : 0), 0);
+        const max = buildings.reduce((sum, b) => sum + b.maxHp, 0);
+        return { army: army[p.slot], kills: p.kills, goldEarned: p.stats.goldEarned, defenses: (hp / max) * 100 };
+      }),
+    };
   }
 
   // ---------------------------------------------------------------- valuri
@@ -471,6 +563,7 @@ export class Simulation {
       laneOffset: 0,
       attackFlash: 0,
     };
+    this.players[slot].stats.unitsTrained[kind]++;
     this.units.push(u);
     return u;
   }
@@ -814,19 +907,26 @@ export class Simulation {
 
   private dealDamage(t: Target, amount: number, by: number, buildingMult: number, attackerClass: UnitClass | null): void {
     if (!t.alive) return;
-    t.hp -= amount * Simulation.armorMultiplier(this.armorOf(t)) * Simulation.damageMultiplier(attackerClass, t, buildingMult);
+    const dealt = amount * Simulation.armorMultiplier(this.armorOf(t)) * Simulation.damageMultiplier(attackerClass, t, buildingMult);
+    const attacker = this.players[by];
+    // La statistici numărăm doar viața luată efectiv (nu și ce trece de zero).
+    if (t.isBuilding) attacker.stats.damageToBuildings += Math.min(dealt, t.hp);
+    else attacker.stats.damageToUnits += Math.min(dealt, t.hp);
+    t.hp -= dealt;
     if (t.hp > 0) return;
     t.hp = 0;
     t.alive = false;
     if (t.isBuilding && t.type === 'tower') {
-      if (this.players[by].castle.alive) this.players[by].gold += ECONOMY.towerBounty;
+      if (attacker.castle.alive) this.earn(attacker, ECONOMY.towerBounty);
+      attacker.stats.towersDestroyed++;
       this.events.push({ type: 'towerDestroyed', slot: t.owner, by });
     } else if (t.isBuilding) {
-      if (this.players[by].castle.alive) this.players[by].gold += ECONOMY.castleBounty;
+      if (attacker.castle.alive) this.earn(attacker, ECONOMY.castleBounty);
+      attacker.stats.castlesDestroyed++;
       this.destroyCastle(t.owner, by);
     } else {
-      this.players[by].kills++;
-      this.players[by].gold += t.stats.bounty;
+      attacker.kills++;
+      this.earn(attacker, t.stats.bounty);
       this.players[t.owner].unitsLost++;
     }
   }
@@ -843,6 +943,7 @@ export class Simulation {
       t.hp = 0;
     }
     this.events.push({ type: 'castleDestroyed', slot, by });
+    this.recordSample();
 
     if (remaining <= 1) {
       const winner = this.aliveSlots()[0] ?? by;

@@ -120,6 +120,18 @@ controlat de el are o personalitate (agresiv, defensiv, economic sau echilibrat)
 Butonul **Watch AI match** din meniu pornește un meci între patru calculatoare. În panoul lateral vezi, pentru
 fiecare, personalitatea, aurul și ce vrea să cumpere sau dacă se apără. E util ca să verifici cum joacă.
 
+### Statistici
+
+La finalul meciului (și când ești eliminat) apare ecranul de statistici, pentru toți cei patru jucători. Îl poți
+deschide oricând în timpul meciului cu butonul **Statistics** sau tasta **T**; cât e deschis, jocul stă pe pauză.
+
+- **Summary:** un tabel cu locul și cât a rezistat fiecare; armata (unități trimise, pierdute, ucideri, raportul
+  ucideri / pierderi, cea mai mare armată); lupta (daune făcute unităților și clădirilor, turnuri și castele
+  distruse); economia (aur câștigat, cheltuit pe upgrade-uri și pe valuri în plus, aur rămas, upgrade-uri). Cel mai
+  bun la fiecare rând e marcat cu ★. Ținând mouse-ul pe „Units trained” vezi câte unități de fiecare tip.
+- **Over time:** grafic cu evoluția în timp (o „fotografie” la fiecare 5 secunde): mărimea armatei, ucideri,
+  aur câștigat și cât a mai rămas din castel și turnuri. Cu mouse-ul pe grafic vezi valorile exacte.
+
 ## Scara hărții
 
 Harta, unitățile și clădirile au proporții apropiate de realitate: un om are cam 15 unități înălțime (≈ 1,8 m),
@@ -144,6 +156,7 @@ deci o unitate ≈ 12 cm.
 | Rotirea camerei | **Q / E** sau tragi cu click dreapta |
 | Vederea inițială | **H** |
 | Pauză / viteză | **Space** = pauză, **1 / 2 / 3** = viteză 1x / 2x / 4x |
+| Statistici | **T** sau butonul **Statistics** (T / Escape le închid) |
 
 ## Civilizații
 
@@ -182,7 +195,8 @@ src/
     counters.ts clasele unităților și tabelul de counter-e
     ai.ts      calculatorul: planul de joc al fiecărei personalități, apărarea, alegerea după counter-e
     map.ts     pozițiile castelelor, graful de culoare, porțile cetăților și unde se poate merge
-    sim.ts     simularea: valuri, alegerea țintei și a culoarului, zid și turnuri, luptă, aur, upgrade-uri, eliminare
+    sim.ts     simularea: valuri, alegerea țintei și a culoarului, zid și turnuri, luptă, aur, upgrade-uri, eliminare,
+               statisticile meciului
   render3d/    desenarea 3D cu Three.js (nu conține logică de joc)
     Renderer3D.ts  scena, luminile, umbrele și bucla de desenare
     camera.ts      camera de tip RTS (mutare, zoom, rotire)
@@ -191,6 +205,7 @@ src/
     units.ts       unitățile, animațiile lor, barele de viață și proiectilele
   match.ts     pauză, viteză și pașii ficși ai simulării
   main.ts      meniul, panoul lateral și magazinul (HTML)
+  stats.ts     ecranul de statistici: tabelul și graficul în timp (SVG)
 tests/         teste (Vitest) și scriptul de echilibrare
 ```
 
