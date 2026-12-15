@@ -87,8 +87,14 @@ Deocamdată e o versiune de bază; mai târziu vom adăuga tipuri de armură (li
 | Conscription | +1 pedestraș **sau** +1 arcaș pe fiecare culoar la fiecare val; alegi la fiecare nivel (de ex. 2 pedestrași, apoi un arcaș) | 150 + 120 × nivel (comun) | 5 în total |
 | Fortify Castle | +25% viață pentru castel (se și repară cu atât) și +20% daune pentru castel | 200 + 120 × nivel | 5 |
 | Trade Routes | +1,5 aur pe secundă | 120 + 90 × nivel | 5 |
+| Battle Formations | Grupul de pe fiecare culoar merge în formație (vezi mai jos) | 300 *(provizoriu)* | 1 |
 | Reinforcements | Un val în plus, trimis imediat, cu aceleași unități ca un val normal | 250 + 25 × numărul valului | fără limită |
 
+- **Battle Formations**: fără acest upgrade, fiecare unitate merge cu viteza ei, iar grupul se întinde pe culoar
+  (cavaleria ajunge prima, singură). Cu el, grupul de pe fiecare culoar merge în rânduri de câte 3: unitățile grele și
+  pedestrașii în față, arcașii în spate, cu pasul celui mai lent soldat. Dacă cineva rămâne în urmă, formația îl așteaptă,
+  iar când cineva din grup intră în luptă, toată formația se oprește și luptă împreună. Mașinile de asediu merg la urmă,
+  în ritmul lor (formația nu le așteaptă). Un soldat care fuge prea departe după inamici iese din formație și continuă singur.
 - Mașinile de asediu sunt lente, dar au rază mare, trag întâi în castele și fac daune de 4 ori mai mari clădirilor.
 
 ### Calculatorul

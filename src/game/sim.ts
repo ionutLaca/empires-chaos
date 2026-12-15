@@ -49,6 +49,40 @@ export interface Unit {
   laneOffset: number;
   /** Timpul rămas din animația de atac (pentru grafică). */
   attackFlash: number;
+  /** Formația din care face parte (doar cu upgrade-ul „Battle Formations”); null = merge pe cont propriu. */
+  formation: Formation | null;
+  /** Locul unității în formație, față de punctul de conducere: câți pași în spate și câți în lateral. */
+  rank: { back: number; side: number };
+}
+
+/** Ce are nevoie cineva ca să meargă pe culoare: o unitate sau punctul de conducere al unei formații. */
+interface Walker {
+  id: number;
+  /** Raza (0 pentru punctul de conducere al unei formații). */
+  radius: number;
+  owner: number;
+  x: number;
+  y: number;
+  targetBase: number;
+  path: Vec[];
+  waypoint: number;
+  segmentStart: Vec;
+  laneOffset: number;
+}
+
+/**
+ * O formație de luptă: grupul trimis pe un culoar într-un val, cu upgrade-ul „Battle Formations”.
+ * Un punct de conducere (invizibil) merge pe mijlocul culoarului, cu pasul celui mai lent soldat,
+ * iar fiecare soldat își ține locul în rânduri față de el: grele și pedestrași în față, arcașii în spate,
+ * mașinile de asediu la urmă. Când cineva din grup luptă, toată formația se oprește și luptă împreună.
+ */
+export interface Formation extends Walker {
+  /** Direcția de mers (radiani), rotită lin la cotituri ca rândurile să nu se rupă. */
+  heading: number;
+  members: Unit[];
+  /** Câte secunde a așteptat formația (până acum) după cei rămași în urmă; 0 = nu așteaptă. */
+  regroupTime: number;
+  alive: boolean;
 }
 
 export type Target = Unit | Castle;
@@ -117,6 +151,23 @@ const SPAWN_SPACING = 18;
 /** Cât de departe de drumul ei poate ajunge o unitate (urmărind inamici) până își alege alt culoar. */
 const OFF_ROUTE = 80;
 
+// Formații de luptă
+/** Câte unități încap pe un rând al formației (culoarul e îngust). */
+const RANK_WIDTH = 3;
+const RANK_SPACING = 20;
+/** Dacă un soldat (nu mașinile de asediu) e mai departe de atât de locul lui, formația îl așteaptă... */
+const REGROUP_LAG = 40;
+/** ...până ajunge la mai puțin de atât. */
+const REGROUP_DONE = 15;
+/** Un soldat care a ajuns mai departe de atât de formație (urmărind inamici) iese din ea. */
+const LEAVE_FORMATION = 260;
+/** Cât de repede se rotește formația la cotituri (radiani pe secundă). */
+const TURN_RATE = 1.5;
+/** Formația nu așteaptă la nesfârșit un soldat blocat (de exemplu în îmbulzeala unei lupte): după atâtea secunde pleacă. */
+const REGROUP_MAX_WAIT = 3;
+/** Ajunsă la atâta distanță de castelul țintă, formația se desface și toți atacă. */
+const ASSAULT_DISTANCE = CASTLE.radius + 60;
+
 export class Simulation {
   time = 0;
   wave = 0;
@@ -125,6 +176,7 @@ export class Simulation {
   readonly players: PlayerState[];
   units: Unit[] = [];
   projectiles: Projectile[] = [];
+  formations: Formation[] = [];
   /** Evenimente noi de la ultima citire; interfața le golește cu takeEvents(). */
   private events: SimEvent[] = [];
   private nextUnitId = 1;
@@ -280,6 +332,7 @@ export class Simulation {
     this.grid.clear();
     for (const u of this.units) if (u.alive) this.grid.insert(u);
 
+    for (const f of this.formations) if (f.alive) this.updateFormation(f, dt);
     for (const u of this.units) if (u.alive) this.updateUnit(u, dt);
     for (const p of this.players) if (p.castle.alive) this.updateCastle(p.castle, dt);
     for (const pr of this.projectiles) if (pr.alive) this.updateProjectile(pr, dt);
@@ -288,6 +341,7 @@ export class Simulation {
 
     this.units = this.units.filter((u) => u.alive);
     this.projectiles = this.projectiles.filter((p) => p.alive);
+    this.formations = this.formations.filter((f) => f.alive);
   }
 
   // ---------------------------------------------------------------- valuri
@@ -338,6 +392,10 @@ export class Simulation {
     const len = Math.hypot(first.x - origin.x, first.y - origin.y);
     const dir = { x: (first.x - origin.x) / len, y: (first.y - origin.y) / len };
     const start = CASTLE.radius + 16;
+    if (player.levels.formation > 0 && kinds.length > 1) {
+      this.spawnFormation(player, route, targetBase, kinds, origin, dir, start);
+      return;
+    }
     kinds.forEach((kind, i) => {
       // Unitățile grele și cei de corp la corp merg în față, arcașii și mașinile de asediu în spate.
       const row = Math.floor(i / 2);
@@ -349,6 +407,63 @@ export class Simulation {
       u.segmentStart = origin;
       u.laneOffset = offset;
     });
+  }
+
+  /** Un grup care pleacă în formație: rânduri de câte RANK_WIDTH, cu un rând nou la fiecare tip de luptător. */
+  private spawnFormation(player: PlayerState, route: number[], targetBase: number, kinds: UnitKind[], origin: Vec, dir: Vec, start: number): void {
+    // Grele și pedestrași în față, arcașii în spate, mașinile de asediu la urmă (ordinea din waveKinds).
+    const line = (k: UnitKind) => (k === 'siege' ? 2 : isRangedKind(k) ? 1 : 0);
+    const ranks: { back: number; side: number }[] = [];
+    let row = -1;
+    let col = RANK_WIDTH;
+    let rowSize = 0;
+    kinds.forEach((kind, i) => {
+      if (col >= RANK_WIDTH || (i > 0 && line(kind) !== line(kinds[i - 1]))) {
+        row++;
+        col = 0;
+        // Câte unități are rândul ăsta (ultimul rând al unui tip poate fi incomplet: rămâne centrat).
+        let same = 0;
+        while (i + same < kinds.length && line(kinds[i + same]) === line(kind)) same++;
+        rowSize = Math.min(RANK_WIDTH, same);
+      }
+      ranks.push({ back: row * RANK_SPACING, side: (col - (rowSize - 1) / 2) * RANK_SPACING });
+      col++;
+    });
+    const depth = row * RANK_SPACING;
+    const f: Formation = {
+      id: this.nextUnitId++,
+      owner: player.slot,
+      x: origin.x + dir.x * (start + depth),
+      y: origin.y + dir.y * (start + depth),
+      radius: 0,
+      targetBase,
+      path: route.slice(1).map((n) => NODES[n]),
+      waypoint: 0,
+      segmentStart: origin,
+      laneOffset: 0,
+      heading: Math.atan2(dir.y, dir.x),
+      members: [],
+      regroupTime: 0,
+      alive: true,
+    };
+    kinds.forEach((kind, i) => {
+      const pos = this.rankPosition(f, ranks[i]);
+      const u = this.createUnit(player.slot, kind, pos.x, pos.y);
+      u.targetBase = targetBase;
+      u.path = f.path;
+      u.segmentStart = origin;
+      u.formation = f;
+      u.rank = ranks[i];
+      f.members.push(u);
+    });
+    this.formations.push(f);
+  }
+
+  /** Locul unui soldat în formație, pe hartă. */
+  private rankPosition(f: Formation, rank: { back: number; side: number }): Vec {
+    const fx = Math.cos(f.heading);
+    const fy = Math.sin(f.heading);
+    return { x: f.x - fx * rank.back - fy * rank.side, y: f.y - fy * rank.back + fx * rank.side };
   }
 
   /**
@@ -385,6 +500,8 @@ export class Simulation {
       segmentStart: { x, y },
       laneOffset: 0,
       attackFlash: 0,
+      formation: null,
+      rank: { back: 0, side: 0 },
     };
     this.units.push(u);
     return u;
@@ -416,15 +533,81 @@ export class Simulation {
       if (gap <= u.stats.range) {
         if (u.cooldown <= 0) this.attack(u, t);
       } else {
-        this.moveToward(u, t.x, t.y, dt);
+        this.moveToward(u, t.x, t.y, u.stats.speed, dt);
       }
       return;
     }
 
-    this.followPath(u, dt);
+    if (u.formation) {
+      // În formație: își ține locul în rânduri (merge cu viteza lui până acolo).
+      const pos = this.rankPosition(u.formation, u.rank);
+      this.moveToward(u, pos.x, pos.y, u.stats.speed, dt);
+      return;
+    }
+    this.followPath(u, u.stats.speed, dt);
   }
 
-  private followPath(u: Unit, dt: number): void {
+  // ---------------------------------------------------------------- formații
+
+  private updateFormation(f: Formation, dt: number): void {
+    f.members = f.members.filter((m) => m.alive && m.formation === f);
+    // Cine a fugit prea departe (urmărind inamici) iese din formație și își continuă singur drumul.
+    for (const m of f.members) {
+      if (Math.hypot(m.x - f.x, m.y - f.y) > LEAVE_FORMATION) this.leaveFormation(m);
+    }
+    f.members = f.members.filter((m) => m.formation === f);
+    // Mașinile de asediu merg la urmă, în ritmul lor: formația nu le așteaptă.
+    const marchers = f.members.filter((m) => m.kind !== 'siege');
+    // Formația se desface când au rămas prea puțini sau când a ajuns la castelul inamic (asaltul se dă liber).
+    const last = f.path[f.path.length - 1];
+    const atCastle = f.waypoint === f.path.length - 1 && last && Math.hypot(last.x - f.x, last.y - f.y) < ASSAULT_DISTANCE;
+    if (marchers.length < 2 || atCastle) {
+      for (const m of f.members) this.leaveFormation(m);
+      f.alive = false;
+      return;
+    }
+
+    const fighting = f.members.some((m) => m.target !== null);
+    let lag = 0;
+    let speed = Infinity;
+    for (const m of marchers) {
+      const pos = this.rankPosition(f, m.rank);
+      lag = Math.max(lag, Math.hypot(pos.x - m.x, pos.y - m.y));
+      speed = Math.min(speed, m.stats.speed);
+    }
+    // Așteaptă soldații rămași în urmă (cu histerezis), dar nu la nesfârșit.
+    if (fighting || lag < REGROUP_DONE) f.regroupTime = 0;
+    else if (lag > REGROUP_LAG || f.regroupTime > 0) f.regroupTime += dt;
+    const regrouping = f.regroupTime > 0 && f.regroupTime < REGROUP_MAX_WAIT;
+
+    if (!fighting && !regrouping) {
+      const before = { x: f.x, y: f.y };
+      this.followPath(f, speed, dt);
+      // Formația se întoarce lin spre direcția în care merge.
+      const wp = f.path[f.waypoint];
+      const aim = wp && Math.hypot(wp.x - f.x, wp.y - f.y) > 1 ? wp : null;
+      if (aim && (f.x !== before.x || f.y !== before.y)) {
+        const want = Math.atan2(aim.y - f.y, aim.x - f.x);
+        let diff = want - f.heading;
+        diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+        f.heading += Math.sign(diff) * Math.min(Math.abs(diff), TURN_RATE * dt);
+      }
+    }
+    for (const m of f.members) {
+      m.targetBase = f.targetBase;
+      m.path = f.path;
+      m.waypoint = f.waypoint;
+    }
+  }
+
+  /** Unitatea iese din formație și merge mai departe pe cont propriu. */
+  private leaveFormation(u: Unit): void {
+    u.formation = null;
+    u.laneOffset = 0;
+    this.replan(u);
+  }
+
+  private followPath(u: Walker, speed: number, dt: number): void {
     if (!this.players[u.targetBase].castle.alive || this.isOffRoute(u)) this.replan(u);
     const wp = u.path[u.waypoint];
     if (!wp) return;
@@ -443,11 +626,11 @@ export class Simulation {
       u.waypoint++;
       return;
     }
-    this.moveToward(u, tx, ty, dt);
+    this.moveToward(u, tx, ty, speed, dt);
   }
 
   /** True dacă unitatea a ajuns departe de drumul ei (de exemplu, urmărind un inamic pe alt culoar). */
-  private isOffRoute(u: Unit): boolean {
+  private isOffRoute(u: Walker): boolean {
     const wp = u.path[u.waypoint];
     return wp !== undefined && distToSegment(u, u.segmentStart, wp) > OFF_ROUTE;
   }
@@ -457,7 +640,7 @@ export class Simulation {
    * spre cea mai apropiată bază inamică încă în picioare (măsurat pe culoare).
    * Așa, o unitate care a urmărit un inamic pe alt culoar continuă lupta acolo, în loc să se întoarcă.
    */
-  private replan(u: Unit): void {
+  private replan(u: Walker): void {
     let edge = LANE_EDGES[0];
     let edgeDist = Infinity;
     for (const e of LANE_EDGES) {
@@ -542,12 +725,12 @@ export class Simulation {
     return best;
   }
 
-  private moveToward(u: Unit, tx: number, ty: number, dt: number): void {
+  private moveToward(u: { x: number; y: number }, tx: number, ty: number, speed: number, dt: number): void {
     const dx = tx - u.x;
     const dy = ty - u.y;
     const d = Math.hypot(dx, dy);
     if (d < 0.001) return;
-    const stepLen = Math.min(d, u.stats.speed * dt);
+    const stepLen = Math.min(d, speed * dt);
     u.x += (dx / d) * stepLen;
     u.y += (dy / d) * stepLen;
   }

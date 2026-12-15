@@ -163,7 +163,7 @@ function aiDetails(slot: number): string {
   const l = p.levels;
   const plan = ai.goal ? `${ai.defending ? 'Defending: ' : 'Next: '}${ACTION_NAMES[ai.goal]}` : '';
   const personality = ai.personality[0].toUpperCase() + ai.personality.slice(1);
-  return `<br>Conscription ${l.levyMelee} + ${l.levyRanged} · Fortify ${l.fortify} · Trade ${l.trade} · Extra waves ${p.reinforcements}
+  return `<br>Conscription ${l.levyMelee} + ${l.levyRanged} · Fortify ${l.fortify} · Trade ${l.trade} · Extra waves ${p.reinforcements}${l.formation ? ' · Formations' : ''}
     <br><span class="ai">${personality} AI · ${Math.floor(p.gold)} g${plan ? ' · ' + plan : ''}</span>`;
 }
 

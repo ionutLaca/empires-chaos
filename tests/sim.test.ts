@@ -236,6 +236,84 @@ describe('economia', () => {
   });
 });
 
+describe('formațiile de luptă', () => {
+  const HUMAN = 3;
+  // Romanii în stânga (3): Equites (cavalerie) sunt mult mai rapizi decât legionarii.
+  const newSim = () => new Simulation({ civs: ['vikingi', 'daci', 'egipteni', 'romani'], humanSlot: HUMAN, seed: 21 });
+  const run = (sim: Simulation, seconds: number) => {
+    for (let i = 0; i < seconds / SIM_DT; i++) sim.step(SIM_DT);
+  };
+  /** Un val al jucătorului uman, cu unități grele (cavaleria e mai rapidă decât pedestrașii). */
+  const waveWithFormations = (formation: boolean) => {
+    const sim = newSim();
+    const me = sim.players[HUMAN];
+    me.gold = 10_000;
+    sim.buy(HUMAN, 'tier');
+    if (formation) sim.buy(HUMAN, 'formation');
+    sim.callReinforcements(HUMAN);
+    return { sim, mine: sim.units.filter((u) => u.owner === HUMAN) };
+  };
+
+  it('fără upgrade, fiecare unitate merge cu viteza ei și grupul se întinde', () => {
+    const { sim, mine } = waveWithFormations(false);
+    expect(mine.every((u) => u.formation === null)).toBe(true);
+    expect(sim.formations).toHaveLength(0);
+    const heavy = mine.find((u) => u.kind === 'heavy')!;
+    const start = { x: heavy.x, y: heavy.y };
+    run(sim, 3);
+    expect(Math.hypot(heavy.x - start.x, heavy.y - start.y)).toBeGreaterThan(heavy.stats.speed * 2.5);
+  });
+
+  it('cu upgrade, fiecare culoar pleacă într-o formație, cu pedestrașii în față și arcașii în spate', () => {
+    const { sim, mine } = waveWithFormations(true);
+    expect(sim.formations).toHaveLength(3);
+    expect(mine.every((u) => u.formation !== null)).toBe(true);
+    for (const f of sim.formations) {
+      const back = (k: string) => f.members.filter((m) => m.kind === k).map((m) => m.rank.back);
+      expect(Math.max(...back('melee'))).toBeLessThan(Math.min(...back('ranged')));
+      expect(Math.max(...back('heavy'))).toBeLessThanOrEqual(Math.min(...back('melee')));
+    }
+  });
+
+  it('formația merge cu pasul celui mai lent soldat, iar cavaleria nu fuge înainte', () => {
+    const { sim, mine } = waveWithFormations(true);
+    const f = sim.formations[0];
+    const slowest = Math.min(...f.members.map((m) => m.stats.speed));
+    const heavy = f.members.find((m) => m.kind === 'heavy')!;
+    const start = { x: f.x, y: f.y };
+    const heavyStart = { x: heavy.x, y: heavy.y };
+    run(sim, 3);
+    expect(Math.hypot(f.x - start.x, f.y - start.y)).toBeLessThanOrEqual(slowest * 3 + 1);
+    expect(Math.hypot(heavy.x - heavyStart.x, heavy.y - heavyStart.y)).toBeLessThanOrEqual(slowest * 3 + 25);
+    expect(mine.length).toBeGreaterThan(0);
+  });
+
+  it('când cineva din formație luptă, formația se oprește', () => {
+    const { sim } = waveWithFormations(true);
+    const f = sim.formations[0];
+    run(sim, 1);
+    const enemy = sim.spawnUnit(0, 'melee', f.x, f.y);
+    enemy.hp = 1e9;
+    run(sim, 1);
+    expect(f.members.some((m) => m.target === enemy)).toBe(true);
+    const pos = { x: f.x, y: f.y };
+    run(sim, 1);
+    expect(Math.hypot(f.x - pos.x, f.y - pos.y)).toBeLessThan(0.01);
+  });
+
+  it('cine fuge prea departe iese din formație și merge singur pe culoar', () => {
+    const { sim } = waveWithFormations(true);
+    const f = sim.formations[0];
+    const u = f.members[0];
+    u.x = 600;
+    u.y = 600;
+    sim.step(SIM_DT);
+    expect(u.formation).toBeNull();
+    expect(f.members).not.toContain(u);
+    expect(u.path.length).toBeGreaterThan(0);
+  });
+});
+
 describe('counter-e', () => {
   it('triunghiul clasic: infanteria bate cavaleria, cavaleria bate arcașii, arcașii bat infanteria', () => {
     expect(counterMultiplier('infantry', 'cavalry')).toBe(STRONG);

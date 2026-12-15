@@ -26,12 +26,15 @@ const OPENINGS: Record<Personality, AiAction[]> = {
   balanced: ['attack', 'armor', 'trade', 'tier', 'levy', 'attack', 'armor', 'trade', 'levy', 'tier', 'attack', 'armor'],
 };
 
-/** După deschidere, cumpără pe rând din lista asta, la nesfârșit (sare peste ce e deja la nivel maxim). */
+/**
+ * După deschidere, cumpără pe rând din lista asta, la nesfârșit (sare peste ce e deja la nivel maxim).
+ * Formațiile de luptă au un singur nivel: le cumpără o dată, imediat după deschidere.
+ */
 const LATE_GAME: Record<Personality, AiAction[]> = {
-  aggressive: ['attack', 'levy', 'reinforcements', 'armor', 'attack', 'fortify'],
-  defensive: ['armor', 'fortify', 'attack', 'levy', 'armor', 'reinforcements'],
-  economic: ['trade', 'attack', 'armor', 'levy', 'fortify', 'reinforcements'],
-  balanced: ['attack', 'armor', 'levy', 'fortify', 'reinforcements'],
+  aggressive: ['formation', 'attack', 'levy', 'reinforcements', 'armor', 'attack', 'fortify'],
+  defensive: ['formation', 'armor', 'fortify', 'attack', 'levy', 'armor', 'reinforcements'],
+  economic: ['formation', 'trade', 'attack', 'armor', 'levy', 'fortify', 'reinforcements'],
+  balanced: ['formation', 'attack', 'armor', 'levy', 'fortify', 'reinforcements'],
 };
 
 const THINK_INTERVAL = 1;
@@ -56,6 +59,7 @@ export const ACTION_NAMES: Record<AiAction, string> = {
   levy: UPGRADE_BY_ID.levyMelee.name,
   fortify: UPGRADE_BY_ID.fortify.name,
   trade: UPGRADE_BY_ID.trade.name,
+  formation: UPGRADE_BY_ID.formation.name,
   reinforcements: 'Reinforcements',
 };
 

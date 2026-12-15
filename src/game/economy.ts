@@ -28,7 +28,7 @@ export const EFFECTS = {
   fortifyDamagePerLevel: 0.2,
 };
 
-export type UpgradeId = 'attack' | 'armor' | 'tier' | 'levyMelee' | 'levyRanged' | 'fortify' | 'trade';
+export type UpgradeId = 'attack' | 'armor' | 'tier' | 'levyMelee' | 'levyRanged' | 'fortify' | 'trade' | 'formation';
 
 /** Upgrade-urile din același grup împart nivelul maxim și costul (de ex. Conscription: infanterie sau arcași). */
 export type UpgradePool = 'conscription';
@@ -95,6 +95,16 @@ export const UPGRADES: UpgradeDef[] = [
     describe: () =>
       `+${Math.round(EFFECTS.fortifyHpPerLevel * 100)}% castle health, +${Math.round(EFFECTS.fortifyDamagePerLevel * 100)}% castle damage`,
   },
+  // Formațiile de luptă: fără ele, fiecare soldat merge cu viteza lui și grupul se întinde pe culoar.
+  // Costul e provizoriu (fără balansare deocamdată).
+  {
+    id: 'formation',
+    name: 'Battle Formations',
+    maxLevel: 1,
+    cost: () => 300,
+    describe: () =>
+      'Each lane group marches in ranks (melee in front, archers behind) at the pace of its slowest soldier, and halts to fight together',
+  },
   {
     id: 'trade',
     name: 'Trade Routes',
@@ -112,7 +122,7 @@ export const UPGRADE_BY_ID: Record<UpgradeId, UpgradeDef> = Object.fromEntries(U
 export type UpgradeLevels = Record<UpgradeId, number>;
 
 export function emptyLevels(): UpgradeLevels {
-  return { attack: 0, armor: 0, tier: 0, levyMelee: 0, levyRanged: 0, fortify: 0, trade: 0 };
+  return { attack: 0, armor: 0, tier: 0, levyMelee: 0, levyRanged: 0, fortify: 0, trade: 0, formation: 0 };
 }
 
 /** Nivelul care contează pentru cost și pentru nivelul maxim: al grupului, dacă upgrade-ul face parte dintr-unul. */
