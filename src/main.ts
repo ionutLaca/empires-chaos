@@ -7,6 +7,7 @@ import { UPGRADES, UPGRADE_BY_ID, upgradeLevel, type UpgradeId } from './game/ec
 import { Rng } from './game/rng';
 import { Simulation, type SimEvent } from './game/sim';
 import { MatchController } from './match';
+import { fmtTime, renderStats } from './stats';
 import { Renderer3D } from './render3d/Renderer3D';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -91,6 +92,7 @@ function startMatch(civId: CivId | null): void {
 function stopMatch(): void {
   if (hudTimer !== undefined) window.clearInterval(hudTimer);
   hudTimer = undefined;
+  statsPause = null;
   renderer?.dispose();
   renderer = null;
   match = null;
@@ -104,6 +106,11 @@ function setSpeed(speed: number): void {
     match.paused = false;
     match.speed = speed;
   }
+  updateSpeedButtons();
+}
+
+function updateSpeedButtons(): void {
+  if (!match) return;
   document.querySelectorAll<HTMLButtonElement>('.speed button').forEach((b) => {
     const s = Number(b.dataset.speed);
     b.classList.toggle('active', s === 0 ? match!.paused : !match!.paused && s === match!.speed);
@@ -114,11 +121,6 @@ function setSpeed(speed: number): void {
 
 function ordinal(n: number): string {
   return `${n}${['th', 'st', 'nd', 'rd'][n] ?? 'th'}`;
-}
-
-function fmtTime(sec: number): string {
-  const s = Math.floor(sec);
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
 function updateHud(): void {
@@ -299,12 +301,45 @@ function pushLog(line: string): void {
   log = [line, ...log].slice(0, 6);
 }
 
+/** Fereastra de la final (sau de la eliminare), cu statisticile meciului de până acum. */
 function showOverlay(title: string, text: string, canSpectate: boolean): void {
   if (spectating && canSpectate) return;
+  statsPause = null;
   $('overlay-title').textContent = title;
   $('overlay-text').textContent = text;
   $('btn-spectate').classList.toggle('hidden', !canSpectate);
+  $('btn-again').classList.remove('hidden');
+  $('btn-close-stats').classList.add('hidden');
+  renderStats($('overlay-stats'), match!.sim);
   $('overlay').classList.remove('hidden');
+}
+
+/**
+ * Statisticile în timpul meciului (butonul „Statistics” sau tasta T). Jocul stă pe pauză cât sunt deschise;
+ * `statsPause` ține minte dacă era deja pe pauză, ca la închidere să revenim exact cum era.
+ */
+let statsPause: boolean | null = null;
+
+function openLiveStats(): void {
+  if (!match || !$('overlay').classList.contains('hidden')) return;
+  const sim = match.sim;
+  statsPause = match.paused;
+  match.paused = true;
+  $('overlay-title').textContent = 'Statistics';
+  $('overlay-text').textContent = `Match in progress · ${fmtTime(sim.time)} · Wave ${sim.wave}`;
+  $('btn-spectate').classList.add('hidden');
+  $('btn-again').classList.add('hidden');
+  $('btn-close-stats').classList.remove('hidden');
+  renderStats($('overlay-stats'), sim);
+  $('overlay').classList.remove('hidden');
+}
+
+function closeLiveStats(): void {
+  if (statsPause === null) return;
+  $('overlay').classList.add('hidden');
+  if (match) match.paused = statsPause;
+  statsPause = null;
+  updateSpeedButtons();
 }
 
 // ------------------------------------------------------------------ inițializare
@@ -319,6 +354,8 @@ $('btn-start').addEventListener('click', () => selectedCiv && startMatch(selecte
 $('btn-watch').addEventListener('click', () => startMatch(null));
 $('btn-menu').addEventListener('click', showMenu);
 $('btn-again').addEventListener('click', showMenu);
+$('btn-stats').addEventListener('click', openLiveStats);
+$('btn-close-stats').addEventListener('click', closeLiveStats);
 $('btn-spectate').addEventListener('click', () => {
   spectating = true;
   $('overlay').classList.add('hidden');
@@ -329,7 +366,13 @@ document.querySelectorAll<HTMLButtonElement>('.speed button').forEach((b) =>
 
 document.addEventListener('keydown', (e) => {
   if (!match || $('play').classList.contains('hidden')) return;
-  if (e.code === 'Space') {
+  if (statsPause !== null) {
+    // Cât sunt deschise statisticile, T sau Escape le închid; restul tastelor nu fac nimic.
+    if (e.key === 't' || e.key === 'T' || e.key === 'Escape') closeLiveStats();
+    return;
+  }
+  if (e.key === 't' || e.key === 'T') openLiveStats();
+  else if (e.code === 'Space') {
     e.preventDefault();
     setSpeed(0);
   } else if (e.key === '1') setSpeed(1);

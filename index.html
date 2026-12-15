@@ -49,10 +49,13 @@
           <button data-speed="4" title="Key 3">4x</button>
         </div>
         <ul id="hud-log"></ul>
-        <button id="btn-menu">Main menu</button>
+        <div class="hud-buttons">
+          <button id="btn-stats" title="Key T">Statistics</button>
+          <button id="btn-menu">Main menu</button>
+        </div>
         <p class="hint">
           <b>Camera:</b> drag or WASD / arrows to move, mouse wheel to zoom, Q / E or right-drag to rotate, H to reset.<br />
-          <b>Game:</b> Space = pause, 1 / 2 / 3 = speed.<br />
+          <b>Game:</b> Space = pause, 1 / 2 / 3 = speed, T = statistics.<br />
           <b>Counters:</b> <span class="counter-rules"></span>
         </p>
       </aside>
@@ -62,7 +65,9 @@
       <div class="overlay-box">
         <h2 id="overlay-title"></h2>
         <p id="overlay-text"></p>
+        <div id="overlay-stats" class="match-stats"></div>
         <div class="overlay-buttons">
+          <button id="btn-close-stats" class="hidden">Back to game</button>
           <button id="btn-spectate">Keep watching</button>
           <button id="btn-again" class="primary">New game</button>
         </div>
