@@ -11,6 +11,8 @@ export const ECONOMY = {
   incomePerTrade: 1.5,
   /** Aur pentru distrugerea unui castel. */
   castleBounty: 250,
+  /** Aur pentru distrugerea unui turn de apărare. */
+  towerBounty: 80,
   /** „Reinforcements”: un val în plus, trimis imediat. Costul crește cu numărul valului (valurile cresc și ele). */
   reinforcementBase: 250,
   reinforcementPerWave: 25,
@@ -93,7 +95,7 @@ export const UPGRADES: UpgradeDef[] = [
     maxLevel: 5,
     cost: (l) => 200 + 120 * l,
     describe: () =>
-      `+${Math.round(EFFECTS.fortifyHpPerLevel * 100)}% castle health, +${Math.round(EFFECTS.fortifyDamagePerLevel * 100)}% castle damage`,
+      `+${Math.round(EFFECTS.fortifyHpPerLevel * 100)}% health and +${Math.round(EFFECTS.fortifyDamagePerLevel * 100)}% damage for your castle and towers`,
   },
   {
     id: 'trade',

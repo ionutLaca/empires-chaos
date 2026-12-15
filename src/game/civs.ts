@@ -54,7 +54,8 @@ export function isRangedKind(kind: UnitKind): boolean {
   return kind === 'ranged' || kind === 'siege';
 }
 
-const R = { infantry: 7, archer: 6, rider: 9, brute: 9, catapult: 10 } as const;
+/** Raza fiecărui model (pentru coliziuni), la scara hărții: un om are cam 15 unități înălțime. */
+const R = { infantry: 4, archer: 3.5, rider: 5.5, brute: 5, catapult: 6.5 } as const;
 
 /** Clasa fiecărui model: călăreții (și carele) sunt cavalerie, Huscarl-ul e infanterie grea. */
 const CLASS_OF: Record<UnitModel, UnitClass> = { infantry: 'infantry', archer: 'archer', rider: 'cavalry', brute: 'infantry', catapult: 'siege' };
@@ -123,7 +124,7 @@ export const CIVS: CivDef[] = [
     bonus: 'Falx: devastating melee damage',
     description: 'Fierce warriors whose curved blades cut through shields.',
     units: {
-      melee: melee({ name: 'Falx Warrior', model: 'infantry', hp: 205, damage: 25, armor: 1, attackCooldown: 1.0, range: 6, speed: SPEED.lightInfantry }),
+      melee: melee({ name: 'Falx Warrior', model: 'infantry', hp: 215, damage: 25, armor: 1, attackCooldown: 1.0, range: 6, speed: SPEED.lightInfantry }),
       ranged: ranged({ name: 'Dacian Archer', model: 'archer', hp: 130, damage: 16, armor: 0, attackCooldown: 1.3, range: 150, speed: SPEED.archer }),
       heavy: heavy({ name: 'Dacian Rider', model: 'rider', hp: 380, damage: 30, armor: 2, attackCooldown: 1.1, range: 6, speed: SPEED.lightCavalry }),
       siege: siege('Wolf Catapult'),

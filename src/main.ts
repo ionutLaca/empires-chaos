@@ -146,7 +146,7 @@ function updateHud(): void {
         <div class="player ${c.alive ? '' : 'dead'} ${p.isHuman ? 'me' : ''}" style="--civ:${p.civ.css}">
           <div class="top"><span>${p.civ.name}${p.isHuman ? ' (You)' : ''}</span><span>${c.alive ? hp + '%' : '✖'}</span></div>
           <div class="hpbar"><i style="width:${hp}%"></i></div>
-          <div class="meta">Castle: ${status}<br>Units: ${sim.unitCount(p.slot)} · Kills: ${p.kills}<br>Tier ${p.levels.tier + 1} · Attack ${p.levels.attack} · Armor ${p.levels.armor}${watchOnly ? aiDetails(p.slot) : ''}</div>
+          <div class="meta">Castle: ${status}${c.alive ? `<br>Towers: ${sim.towersAlive(p.slot)} / ${p.towers.length} · ${sim.castleExposed(p.slot) ? 'Gate breached' : 'Gates holding'}` : ''}<br>Units: ${sim.unitCount(p.slot)} · Kills: ${p.kills}<br>Tier ${p.levels.tier + 1} · Attack ${p.levels.attack} · Armor ${p.levels.armor}${watchOnly ? aiDetails(p.slot) : ''}</div>
         </div>`;
     })
     .join('');
@@ -259,6 +259,10 @@ function handleEvents(events: SimEvent[]): void {
   if (!match || events.length === 0) return;
   const sim = match.sim;
   for (const e of events) {
+    if (e.type === 'towerDestroyed') {
+      const breached = sim.castleExposed(e.slot) ? ' The castle is open to attack!' : '';
+      pushLog(`${fmtTime(sim.time)} – The ${civOf(e.by).name} destroyed a ${civOf(e.slot).name} tower.${breached}`);
+    }
     if (e.type === 'castleDestroyed') {
       pushLog(`${fmtTime(sim.time)} – The ${civOf(e.by).name} destroyed the ${civOf(e.slot).name}' castle.`);
       if (sim.players[e.slot].isHuman && !sim.isOver) {

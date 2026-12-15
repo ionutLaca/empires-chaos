@@ -135,10 +135,14 @@ export class AiPlayer {
     for (const u of sim.units) {
       if (u.owner !== this.slot && u.alive && Math.hypot(u.x - c.x, u.y - c.y) < DANGER_RADIUS) enemiesNear++;
     }
-    this.hpHistory.push({ t: sim.time, hp: c.hp });
+    // Viața cetății: castelul plus turnurile (inamicii lovesc întâi turnurile).
+    const towers = sim.players[this.slot].towers;
+    const hp = c.hp + towers.reduce((s, t) => s + Math.max(0, t.hp), 0);
+    const maxHp = c.maxHp + towers.reduce((s, t) => s + t.maxHp, 0);
+    this.hpHistory.push({ t: sim.time, hp });
     while (this.hpHistory.length > 0 && this.hpHistory[0].t < sim.time - HP_WINDOW) this.hpHistory.shift();
     const peak = Math.max(...this.hpHistory.map((h) => h.hp));
-    const hpLost = Math.max(0, peak - c.hp) / c.maxHp;
+    const hpLost = Math.max(0, peak - hp) / maxHp;
     return { underAttack: enemiesNear >= DANGER_UNITS || hpLost >= HP_LOSS_ALARM, enemiesNear, hpLost };
   }
 

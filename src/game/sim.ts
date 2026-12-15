@@ -1,17 +1,35 @@
 import { AiPlayer, PERSONALITIES, type Personality } from './ai';
-import { BUILDING_DAMAGE_MULT, CASTLE, FIRST_WAVE_DELAY, PROJECTILE_SPEED, WAVE_INTERVAL, WORLD_SIZE, waveComposition } from './config';
+import { BASE, BUILDING_DAMAGE_MULT, CASTLE, FIRST_WAVE_DELAY, LANE_WIDTH, PROJECTILE_SPEED, TOWER, WAVE_INTERVAL, WORLD_SIZE, waveComposition } from './config';
 import { CIV_BY_ID, isRangedKind, type CivDef, type CivId, type UnitClass, type UnitKind, type UnitStats } from './civs';
 import { counterMultiplier } from './counters';
 import { ECONOMY, EFFECTS, UPGRADE_BY_ID, emptyLevels, reinforcementCost, upgradeLevel, type UpgradeId, type UpgradeLevels } from './economy';
-import { CASTLE_POS, CENTER_NODE, LANE_EDGES, NODES, dist, distToSegment, laneRoute, laneTargets, pathLength, shortestPath, type Vec } from './map';
+import {
+  CASTLE_POS,
+  CENTER_NODE,
+  LANE_EDGES,
+  NODES,
+  baseGates,
+  clampToWalkable,
+  dist,
+  distToSegment,
+  laneRoute,
+  laneTargets,
+  onWalkableGround,
+  pathLength,
+  shortestPath,
+  type GateLayout,
+  type Vec,
+} from './map';
 import { Rng } from './rng';
 import { SpatialGrid } from './spatial';
 
 // Simularea jocului, fără nicio legătură cu grafica. Partea 3D (Three.js) doar desenează starea de aici,
 // așa că logica poate fi testată și rulată mai repede decât timpul real.
 
-export interface Castle {
-  isCastle: true;
+/** O clădire: castelul sau un turn de apărare. Amândouă trag singure în inamicii din rază. */
+export interface Building {
+  isBuilding: true;
+  type: 'castle' | 'tower';
   owner: number;
   x: number;
   y: number;
@@ -23,8 +41,19 @@ export interface Castle {
   cooldown: number;
 }
 
+export interface Castle extends Building {
+  type: 'castle';
+}
+
+/** Un turn de apărare, care păzește una din porțile cetății. */
+export interface Tower extends Building {
+  type: 'tower';
+  /** Indicele porții pe care o păzește (în `PlayerState.gates`). */
+  gate: number;
+}
+
 export interface Unit {
-  isCastle: false;
+  isBuilding: false;
   id: number;
   owner: number;
   kind: UnitKind;
@@ -51,7 +80,7 @@ export interface Unit {
   attackFlash: number;
 }
 
-export type Target = Unit | Castle;
+export type Target = Unit | Building;
 
 export interface Projectile {
   owner: number;
@@ -62,11 +91,12 @@ export interface Projectile {
   originY: number;
   target: Target;
   damage: number;
-  /** Clasa unității care a tras (pentru counter-e); null pentru castele. */
+  /** Clasa unității care a tras (pentru counter-e); null pentru clădiri. */
   attackerClass: UnitClass | null;
-  /** Multiplicatorul de daune dacă ținta e un castel. */
+  /** Multiplicatorul de daune dacă ținta e o clădire. */
   buildingMult: number;
-  fromCastle: boolean;
+  /** Cine a tras: o unitate, castelul sau un turn (pentru grafică: de la ce înălțime pleacă). */
+  source: 'unit' | 'castle' | 'tower';
   /** Cum arată proiectilul: săgeată sau piatră (castelele și mașinile de asediu aruncă pietre). */
   visual: 'arrow' | 'stone';
   alive: boolean;
@@ -77,6 +107,10 @@ export interface PlayerState {
   civ: CivDef;
   isHuman: boolean;
   castle: Castle;
+  /** Turnurile de apărare ale cetății, câte două la fiecare poartă. */
+  towers: Tower[];
+  /** Porțile cetății, câte una pentru fiecare culoar care pleacă din castel. */
+  gates: GateLayout[];
   /** Personalitatea calculatorului (null pentru jucătorul uman). */
   personality: Personality | null;
   gold: number;
@@ -94,6 +128,7 @@ export interface PlayerState {
 export type SimEvent =
   | { type: 'wave'; wave: number }
   | { type: 'castleDestroyed'; slot: number; by: number }
+  | { type: 'towerDestroyed'; slot: number; by: number }
   | { type: 'upgrade'; slot: number; id: UpgradeId; level: number }
   | { type: 'reinforcements'; slot: number }
   | { type: 'gameOver'; winner: number };
@@ -113,7 +148,7 @@ const RANGED_AGGRO_EXTRA = 60;
 const LEASH_FACTOR = 1.6;
 const RETARGET_INTERVAL = 0.4;
 const WAYPOINT_REACHED = 14;
-const SPAWN_SPACING = 18;
+const SPAWN_SPACING = 11;
 /** Cât de departe de drumul ei poate ajunge o unitate (urmărind inamici) până își alege alt culoar. */
 const OFF_ROUTE = 80;
 
@@ -148,7 +183,8 @@ export class Simulation {
       levels: emptyLevels(),
       reinforcements: 0,
       castle: {
-        isCastle: true,
+        isBuilding: true,
+        type: 'castle',
         owner: slot,
         x: CASTLE_POS[slot].x,
         y: CASTLE_POS[slot].y,
@@ -159,6 +195,25 @@ export class Simulation {
         alive: true,
         cooldown: 0,
       },
+      gates: baseGates(slot),
+      towers: baseGates(slot).flatMap((g, gate) =>
+        g.towers.map(
+          (pos): Tower => ({
+            isBuilding: true,
+            type: 'tower',
+            gate,
+            owner: slot,
+            x: pos.x,
+            y: pos.y,
+            hp: TOWER.hp,
+            maxHp: TOWER.hp,
+            armor: TOWER.armor,
+            radius: TOWER.radius,
+            alive: true,
+            cooldown: 0,
+          }),
+        ),
+      ),
       kills: 0,
       unitsLost: 0,
       eliminatedAt: null,
@@ -186,6 +241,21 @@ export class Simulation {
 
   aliveSlots(): number[] {
     return this.players.filter((p) => p.castle.alive).map((p) => p.slot);
+  }
+
+  /** O poartă e deschisă pentru inamici când ambele turnuri care o păzesc au fost distruse. */
+  gateOpen(slot: number, gate: number): boolean {
+    return this.players[slot].towers.every((t) => t.gate !== gate || !t.alive);
+  }
+
+  /** Castelul poate fi atacat doar după ce inamicii au deschis cel puțin o poartă a cetății. */
+  castleExposed(slot: number): boolean {
+    return this.players[slot].gates.some((_g, i) => this.gateOpen(slot, i));
+  }
+
+  /** Câte turnuri mai are în picioare un jucător. */
+  towersAlive(slot: number): number {
+    return this.players[slot].towers.filter((t) => t.alive).length;
   }
 
   unitCount(slot: number): number {
@@ -226,6 +296,11 @@ export class Simulation {
       const extra = CASTLE.hp * EFFECTS.fortifyHpPerLevel;
       p.castle.maxHp += extra;
       p.castle.hp += extra;
+      for (const t of p.towers) {
+        const towerExtra = TOWER.hp * EFFECTS.fortifyHpPerLevel;
+        t.maxHp += towerExtra;
+        if (t.alive) t.hp += towerExtra;
+      }
     }
     this.events.push({ type: 'upgrade', slot, id, level: p.levels[id] });
     return true;
@@ -256,11 +331,17 @@ export class Simulation {
 
   /** Armura unei entități; la unități include upgrade-ul „Tempered Armor”. */
   armorOf(t: Target): number {
-    return t.isCastle ? t.armor : t.stats.armor + EFFECTS.armorPerLevel * this.players[t.owner].levels.armor;
+    return t.isBuilding ? t.armor : t.stats.armor + EFFECTS.armorPerLevel * this.players[t.owner].levels.armor;
   }
 
   castleDamage(slot: number): number {
     return CASTLE.damage * (1 + EFFECTS.fortifyDamagePerLevel * this.players[slot].levels.fortify);
+  }
+
+  /** Daunele unei clădiri (castel sau turn), cu upgrade-ul „Fortify Castle”. */
+  buildingDamage(b: Building): number {
+    const base = b.type === 'castle' ? CASTLE.damage : TOWER.damage;
+    return base * (1 + EFFECTS.fortifyDamagePerLevel * this.players[b.owner].levels.fortify);
   }
 
   step(dt: number): void {
@@ -281,7 +362,11 @@ export class Simulation {
     for (const u of this.units) if (u.alive) this.grid.insert(u);
 
     for (const u of this.units) if (u.alive) this.updateUnit(u, dt);
-    for (const p of this.players) if (p.castle.alive) this.updateCastle(p.castle, dt);
+    for (const p of this.players) {
+      if (!p.castle.alive) continue;
+      this.updateBuilding(p.castle, dt);
+      for (const t of p.towers) if (t.alive) this.updateBuilding(t, dt);
+    }
     for (const pr of this.projectiles) if (pr.alive) this.updateProjectile(pr, dt);
 
     this.separate();
@@ -342,7 +427,7 @@ export class Simulation {
       // Unitățile grele și cei de corp la corp merg în față, arcașii și mașinile de asediu în spate.
       const row = Math.floor(i / 2);
       const ahead = start + (kinds.length / 2 - row) * SPAWN_SPACING;
-      const offset = (i % 2 === 0 ? -1 : 1) * this.rng.range(4, 20);
+      const offset = (i % 2 === 0 ? -1 : 1) * this.rng.range(3, 16);
       const u = this.createUnit(player.slot, kind, origin.x + dir.x * ahead - dir.y * offset, origin.y + dir.y * ahead + dir.x * offset);
       u.targetBase = targetBase;
       u.path = route.slice(1).map((n) => NODES[n]);
@@ -365,7 +450,7 @@ export class Simulation {
     // Toți jucătorii (oameni sau calculator) au exact statisticile civilizației lor: un singur nivel de dificultate.
     const stats = this.players[slot].civ.units[kind];
     const u: Unit = {
-      isCastle: false,
+      isBuilding: false,
       id: this.nextUnitId++,
       owner: slot,
       kind,
@@ -407,7 +492,8 @@ export class Simulation {
     if (u.target && (!u.target.alive || this.gap(u, u.target) > aggro * LEASH_FACTOR)) u.target = null;
     if (u.retargetIn <= 0) {
       u.retargetIn = RETARGET_INTERVAL;
-      u.target = this.findTarget(u, aggro) ?? (u.target?.alive ? u.target : null);
+      const old = u.target;
+      u.target = this.findTarget(u, aggro) ?? (old?.alive && this.canEngage(u, old, this.gap(u, old)) ? old : null);
     }
 
     const t = u.target;
@@ -421,7 +507,42 @@ export class Simulation {
       return;
     }
 
+    // Lângă o cetate inamică, zidul nu se poate trece decât pe la porți: ocolește zidul spre cea mai apropiată.
+    const detour = this.wallDetour(u);
+    if (detour) {
+      this.moveToward(u, detour.x, detour.y, dt);
+      return;
+    }
     this.followPath(u, dt);
+  }
+
+  /**
+   * Dacă unitatea merge spre castelul unei cetăți inamice, e în afara zidului și nu poate ajunge la castel
+   * în linie dreaptă, întoarce poarta spre care trebuie să meargă (o poartă deschisă, dacă există).
+   */
+  private wallDetour(u: Unit): Vec | null {
+    const wp = u.path[u.waypoint];
+    const slot = wp ? CASTLE_POS.indexOf(wp) : -1;
+    if (slot < 0 || slot === u.owner) return null;
+    const p = this.players[slot];
+    const d = dist(u, p.castle);
+    if (!p.castle.alive || d <= BASE.wallRadius || d > BASE.groundRadius || this.walkLineClear(u, p.castle, u.owner)) return null;
+    const open = p.gates.filter((_g, i) => this.gateOpen(slot, i));
+    let best: Vec | null = null;
+    let bestD = Infinity;
+    for (const g of open.length > 0 ? open : p.gates) {
+      const ahead = BASE.wallRadius + BASE.towerAhead;
+      const at = { x: p.castle.x + g.dir.x * ahead, y: p.castle.y + g.dir.y * ahead };
+      const d = dist(u, at);
+      if (d < bestD) {
+        bestD = d;
+        best = at;
+      }
+    }
+    if (!best || bestD <= 25) return null;
+    // Ocolul nu e o abatere de la drum: când ajunge la poartă, merge drept spre castel (followPath).
+    u.segmentStart = { x: u.x, y: u.y };
+    return best;
   }
 
   private followPath(u: Unit, dt: number): void {
@@ -520,38 +641,77 @@ export class Simulation {
   }
 
   /**
-   * Cel mai apropiat inamic pe care îl vede unitatea (unitate sau castel, după distanța dintre margini).
-   * Excepție: mașinile de asediu trag în castele de câte ori au unul în rază, fiindcă pentru asta există.
+   * Cel mai apropiat inamic pe care îl vede unitatea (unitate sau clădire, după distanța dintre margini)
+   * și la care poate ajunge: unitățile nu calcă pe iarbă și nu trec prin zid, deci un inamic de pe alt culoar
+   * (peste iarbă) e ignorat, dacă nu e deja în raza de tragere.
+   * Excepție: mașinile de asediu trag în clădiri de câte ori au una în rază, fiindcă pentru asta există.
+   * Castelul poate fi atacat doar după ce o poartă a cetății a fost deschisă (ambele ei turnuri distruse).
    */
   private findTarget(u: Unit, aggro: number): Target | null {
-    const castle = this.nearestCastle(u, aggro);
-    if (castle && u.kind === 'siege') return castle;
-    let best: Target | null = castle;
-    let bestGap = castle ? this.gap(u, castle) : aggro;
+    const buildings: { t: Target; g: number }[] = [];
+    for (const p of this.players) {
+      if (p.slot === u.owner || !p.castle.alive) continue;
+      const list: Building[] = p.towers.filter((t) => t.alive);
+      if (this.castleExposed(p.slot)) list.push(p.castle);
+      for (const b of list) {
+        const g = this.gap(u, b);
+        if (g <= aggro) buildings.push({ t: b, g });
+      }
+    }
+    const byGap = (a: { g: number }, b: { g: number }) => a.g - b.g;
+    if (u.kind === 'siege') {
+      for (const c of buildings.sort(byGap)) if (this.canEngage(u, c.t, c.g)) return c.t;
+    }
+    const all = buildings;
     this.grid.query(u.x, u.y, aggro + 25, (o) => {
       if (o.owner === u.owner || !o.alive) return;
       const g = this.gap(u, o);
-      if (g < bestGap) {
-        bestGap = g;
-        best = o;
-      }
+      if (g <= aggro) all.push({ t: o, g });
     });
-    return best;
+    for (const c of all.sort(byGap)) if (this.canEngage(u, c.t, c.g)) return c.t;
+    return null;
   }
 
-  private nearestCastle(u: Unit, aggro: number): Castle | null {
-    let best: Castle | null = null;
-    let bestGap = aggro;
-    for (const p of this.players) {
-      const c = p.castle;
-      if (c.owner === u.owner || !c.alive) continue;
-      const g = this.gap(u, c);
-      if (g <= bestGap) {
-        bestGap = g;
-        best = c;
-      }
+  /** True dacă unitatea poate lovi ținta: e deja în raza ei de tragere, sau poate merge până la ea. */
+  private canEngage(u: Unit, t: Target, gap: number): boolean {
+    if (isRangedKind(u.kind) && gap <= u.stats.range) return true;
+    return this.walkLineClear(u, t, u.owner);
+  }
+
+  /** True dacă drumul în linie dreaptă de la `from` până la marginea țintei rămâne pe teren de mers și nu trece prin zid. */
+  private walkLineClear(from: Vec & { radius: number }, t: { x: number; y: number; radius: number }, owner: number): boolean {
+    const d = dist(from, t);
+    const len = Math.max(0, d - t.radius);
+    const steps = Math.ceil(len / 8);
+    for (let i = 1; i <= steps; i++) {
+      const k = (i / steps) * (len / (d || 1));
+      const p = { x: from.x + (t.x - from.x) * k, y: from.y + (t.y - from.y) * k };
+      if (!onWalkableGround(p) || this.wallAt(p, from.radius, owner)) return false;
     }
-    return best;
+    return true;
+  }
+
+  /**
+   * Dacă un cerc de rază r cu centrul în p atinge zidul unei cetăți (în afara porților pe care le poate folosi),
+   * întoarce cetatea și dacă cercul e pe partea dinăuntru a zidului. Porțile proprii sunt mereu deschise;
+   * porțile unei cetăți inamice se deschid când ambele turnuri care le păzesc au fost distruse.
+   */
+  private wallAt(p: Vec, r: number, owner: number): { slot: number; inside: boolean } | null {
+    for (const pl of this.players) {
+      if (!pl.castle.alive) continue;
+      const dx = p.x - pl.castle.x;
+      const dy = p.y - pl.castle.y;
+      const d = Math.hypot(dx, dy);
+      if (Math.abs(d - BASE.wallRadius) >= BASE.wallHalfThickness + r) continue;
+      const inGate = pl.gates.some(
+        (g, i) =>
+          dx * g.dir.x + dy * g.dir.y > 0 &&
+          Math.abs(-dx * g.dir.y + dy * g.dir.x) <= LANE_WIDTH / 2 - r &&
+          (pl.slot === owner || this.gateOpen(pl.slot, i)),
+      );
+      if (!inGate) return { slot: pl.slot, inside: d < BASE.wallRadius };
+    }
+    return null;
   }
 
   private moveToward(u: Unit, tx: number, ty: number, dt: number): void {
@@ -581,7 +741,7 @@ export class Simulation {
         damage: this.unitDamage(u),
         attackerClass: u.stats.unitClass,
         buildingMult,
-        fromCastle: false,
+        source: 'unit',
         visual: u.kind === 'siege' ? 'stone' : 'arrow',
         alive: true,
       });
@@ -590,33 +750,34 @@ export class Simulation {
 
   // ---------------------------------------------------------------- castele și proiectile
 
-  private updateCastle(c: Castle, dt: number): void {
-    c.cooldown -= dt;
-    if (c.cooldown > 0) return;
+  private updateBuilding(b: Building, dt: number): void {
+    b.cooldown -= dt;
+    if (b.cooldown > 0) return;
+    const range = b.type === 'castle' ? CASTLE.range : TOWER.range;
     let best: Unit | null = null;
-    let bestGap = CASTLE.range;
-    this.grid.query(c.x, c.y, CASTLE.range + c.radius + 10, (o) => {
-      if (o.owner === c.owner || !o.alive) return;
-      const g = this.gap(c, o);
+    let bestGap = range;
+    this.grid.query(b.x, b.y, range + b.radius + 10, (o) => {
+      if (o.owner === b.owner || !o.alive) return;
+      const g = this.gap(b, o);
       if (g < bestGap) {
         bestGap = g;
         best = o;
       }
     });
     if (best) {
-      c.cooldown = CASTLE.attackCooldown;
+      b.cooldown = b.type === 'castle' ? CASTLE.attackCooldown : TOWER.attackCooldown;
       this.projectiles.push({
-        owner: c.owner,
-        x: c.x,
-        y: c.y,
-        originX: c.x,
-        originY: c.y,
+        owner: b.owner,
+        x: b.x,
+        y: b.y,
+        originX: b.x,
+        originY: b.y,
         target: best,
-        damage: this.castleDamage(c.owner),
+        damage: this.buildingDamage(b),
         attackerClass: null,
         buildingMult: 1,
-        fromCastle: true,
-        visual: 'stone',
+        source: b.type,
+        visual: b.type === 'castle' ? 'stone' : 'arrow',
         alive: true,
       });
     }
@@ -647,7 +808,7 @@ export class Simulation {
 
   /** Multiplicatorul total de daune pentru un atac: counter-ul între clase, sau bonusul împotriva clădirilor. */
   static damageMultiplier(attackerClass: UnitClass | null, t: Target, buildingMult: number): number {
-    if (t.isCastle) return buildingMult;
+    if (t.isBuilding) return buildingMult;
     return attackerClass ? counterMultiplier(attackerClass, t.stats.unitClass) : 1;
   }
 
@@ -657,7 +818,10 @@ export class Simulation {
     if (t.hp > 0) return;
     t.hp = 0;
     t.alive = false;
-    if (t.isCastle) {
+    if (t.isBuilding && t.type === 'tower') {
+      if (this.players[by].castle.alive) this.players[by].gold += ECONOMY.towerBounty;
+      this.events.push({ type: 'towerDestroyed', slot: t.owner, by });
+    } else if (t.isBuilding) {
       if (this.players[by].castle.alive) this.players[by].gold += ECONOMY.castleBounty;
       this.destroyCastle(t.owner, by);
     } else {
@@ -672,8 +836,12 @@ export class Simulation {
     const remaining = this.aliveSlots().length;
     player.eliminatedAt = this.time;
     player.place = remaining + 1;
-    // Fără castel, armata jucătorului eliminat se risipește.
+    // Fără castel, armata jucătorului eliminat se risipește, iar turnurile cetății se prăbușesc odată cu el.
     for (const u of this.units) if (u.owner === slot) u.alive = false;
+    for (const t of player.towers) {
+      t.alive = false;
+      t.hp = 0;
+    }
     this.events.push({ type: 'castleDestroyed', slot, by });
 
     if (remaining <= 1) {
@@ -686,7 +854,10 @@ export class Simulation {
 
   // ---------------------------------------------------------------- coliziuni
 
-  /** Împinge unitățile suprapuse una de alta și le ține în afara castelelor. */
+  /**
+   * Împinge unitățile suprapuse una de alta și le ține în afara clădirilor, de partea lor a zidului
+   * și pe teren de mers (culoare, piața din centru, terenul cetăților), nu pe iarbă.
+   */
   private separate(): void {
     this.grid.clear();
     for (const u of this.units) if (u.alive) this.grid.insert(u);
@@ -711,19 +882,33 @@ export class Simulation {
         o.y += (dy / d) * push;
       });
       for (const p of this.players) {
-        const c = p.castle;
-        if (!c.alive) continue;
+        if (!p.castle.alive) continue;
+        for (const c of [p.castle, ...p.towers]) {
+          if (!c.alive) continue;
+          const dx = u.x - c.x;
+          const dy = u.y - c.y;
+          const d = Math.hypot(dx, dy) || 1;
+          const min = c.radius + u.radius;
+          if (d < min) {
+            u.x = c.x + (dx / d) * min;
+            u.y = c.y + (dy / d) * min;
+          }
+        }
+      }
+      // Zidul: unitatea rămâne de partea pe care se afla.
+      const wall = this.wallAt(u, u.radius, u.owner);
+      if (wall) {
+        const c = this.players[wall.slot].castle;
         const dx = u.x - c.x;
         const dy = u.y - c.y;
         const d = Math.hypot(dx, dy) || 1;
-        const min = c.radius + u.radius;
-        if (d < min) {
-          u.x = c.x + (dx / d) * min;
-          u.y = c.y + (dy / d) * min;
-        }
+        const to = wall.inside ? BASE.wallRadius - BASE.wallHalfThickness - u.radius : BASE.wallRadius + BASE.wallHalfThickness + u.radius;
+        u.x = c.x + (dx / d) * to;
+        u.y = c.y + (dy / d) * to;
       }
-      u.x = Math.max(u.radius, Math.min(WORLD_SIZE - u.radius, u.x));
-      u.y = Math.max(u.radius, Math.min(WORLD_SIZE - u.radius, u.y));
+      const ground = clampToWalkable(u, u.radius);
+      u.x = Math.max(u.radius, Math.min(WORLD_SIZE - u.radius, ground.x));
+      u.y = Math.max(u.radius, Math.min(WORLD_SIZE - u.radius, ground.y));
     }
   }
 

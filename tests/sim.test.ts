@@ -1,13 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import { CIVS, PLAYABLE_CIVS, UNIT_KINDS, type CivId } from '../src/game/civs';
 import { COUNTERS, STRONG, WEAK, counterMultiplier, strongAgainst, weakAgainst } from '../src/game/counters';
-import { CASTLE, MAP_MARGIN, SIM_DT, WORLD_SIZE } from '../src/game/config';
+import { BASE, CASTLE, MAP_MARGIN, SIM_DT, TOWER, WORLD_SIZE } from '../src/game/config';
 import { ECONOMY, UPGRADE_BY_ID } from '../src/game/economy';
 import type { Personality } from '../src/game/ai';
-import { CASTLE_POS, CENTER_NODE, LANE_EDGES, NODES, laneRoute, laneTargets, shortestPath } from '../src/game/map';
+import { CASTLE_POS, CENTER, CENTER_NODE, LANE_EDGES, NODES, baseGates, laneRoute, laneTargets, onWalkableGround, shortestPath } from '../src/game/map';
 import { Simulation } from '../src/game/sim';
 
 const CIVS4: CivId[] = ['romani', 'daci', 'egipteni', 'vikingi'];
+const MID = WORLD_SIZE / 2;
+const M = MAP_MARGIN;
+const F = WORLD_SIZE - MAP_MARGIN;
+
+/** Dărâmă turnurile unei cetăți (toate, sau doar pe cele ale unei porți). */
+function razeTowers(sim: Simulation, slot: number, gate?: number): void {
+  for (const t of sim.players[slot].towers) {
+    if (gate !== undefined && t.gate !== gate) continue;
+    t.hp = 0;
+    t.alive = false;
+  }
+}
 
 /** humanSlot -1 = toți jucătorii sunt controlați de calculator. */
 function runToEnd(civs: CivId[], seed: number, maxMinutes = 40, humanSlot = -1): Simulation {
@@ -296,16 +308,17 @@ describe('mișcarea unităților', () => {
 
   it('atacă cel mai apropiat inamic pe care îl vede', () => {
     const sim = newSim();
-    const me = sim.spawnUnit(0, 'melee', 600, 600);
-    const near = sim.spawnUnit(1, 'melee', 680, 600);
-    sim.spawnUnit(3, 'melee', 490, 600);
+    const me = sim.spawnUnit(0, 'melee', MID, MID);
+    const near = sim.spawnUnit(1, 'melee', MID + 80, MID);
+    sim.spawnUnit(3, 'melee', MID, MID - 100);
     me.retargetIn = 0;
     sim.step(SIM_DT);
     expect(me.target).toBe(near);
   });
 
-  it('cel mai apropiat poate fi și un castel', () => {
+  it('cel mai apropiat poate fi și un castel (după ce o poartă a cetății a fost deschisă)', () => {
     const sim = newSim();
+    razeTowers(sim, 1);
     const c = sim.players[1].castle;
     const me = sim.spawnUnit(0, 'melee', c.x - c.radius - 20, c.y);
     sim.spawnUnit(2, 'melee', c.x - c.radius - 130, c.y + 10);
@@ -314,11 +327,15 @@ describe('mișcarea unităților', () => {
     expect(me.target).toBe(c);
   });
 
-  it('mașinile de asediu aleg castelul, chiar dacă o unitate e mai aproape', () => {
+  it('mașinile de asediu aleg clădirile (întâi turnurile, apoi castelul), chiar dacă o unitate e mai aproape', () => {
     const sim = newSim();
     const c = sim.players[1].castle;
     const siege = sim.spawnUnit(0, 'siege', c.x - c.radius - 160, c.y);
     sim.spawnUnit(2, 'melee', c.x - c.radius - 185, c.y);
+    siege.retargetIn = 0;
+    sim.step(SIM_DT);
+    expect(siege.target?.isBuilding && siege.target.type).toBe('tower');
+    razeTowers(sim, 1);
     siege.retargetIn = 0;
     sim.step(SIM_DT);
     expect(siege.target).toBe(c);
@@ -327,11 +344,11 @@ describe('mișcarea unităților', () => {
   it('o unitate trasă pe alt culoar continuă pe culoarul unde a ajuns', () => {
     const sim = newSim();
     // O unitate a bazei de jos (2), pe culoarul ei spre stânga (baza 3)...
-    const u = sim.spawnUnit(2, 'melee', 400, 1070);
+    const u = sim.spawnUnit(2, 'melee', 600, F);
     expect(u.targetBase).toBe(3);
     // ...ajunge, urmărind un inamic, pe culoarul din mijloc al bazei din dreapta (1).
-    u.x = 800;
-    u.y = 600;
+    u.x = 1250;
+    u.y = MID;
     run(sim, 0.3);
     expect(u.targetBase).toBe(1);
     expect(u.path[u.path.length - 1]).toBe(NODES[1]);
@@ -344,14 +361,14 @@ describe('mișcarea unităților', () => {
     castle.alive = false;
     (sim as unknown as { destroyCastle(slot: number, by: number): void }).destroyCastle(0, 2);
     // O unitate a bazei de jos (2), trecută de centru spre stânga (baza 3)...
-    const u = sim.spawnUnit(2, 'melee', 500, 600);
+    const u = sim.spawnUnit(2, 'melee', 700, MID);
     u.path = [NODES[CENTER_NODE], NODES[3]];
     u.segmentStart = NODES[CENTER_NODE];
     u.waypoint = 1;
     u.targetBase = 3;
     // ...a urmărit un inamic pe culoarul dintre centru și baza distrusă de sus (0).
-    u.x = 600;
-    u.y = 380;
+    u.x = MID;
+    u.y = 600;
     run(sim, 0.3);
     expect(u.path[0]).toBe(NODES[0]);
     expect(u.path).not.toContain(NODES[CENTER_NODE]);
@@ -457,5 +474,131 @@ describe('calculatorul', () => {
     const byId = (id: CivId) => PLAYABLE_CIVS.find((c) => c.id === id)!.units;
     expect(byId('romani').melee.speed).toBeLessThan(byId('daci').melee.speed);
     expect(byId('vikingi').heavy.speed).toBeLessThan(byId('vikingi').melee.speed);
+  });
+});
+
+describe('cetățile: zid, porți și turnuri', () => {
+  const newSim = () => new Simulation({ civs: CIVS4, humanSlot: -1, seed: 11 });
+  const run = (sim: Simulation, seconds: number) => {
+    for (let i = 0; i < seconds / SIM_DT; i++) sim.step(SIM_DT);
+  };
+
+  it('fiecare cetate are o poartă pentru fiecare culoar, cu câte două turnuri, de o parte și de alta a culoarului', () => {
+    const sim = newSim();
+    for (const p of sim.players) {
+      expect(p.gates).toHaveLength(3);
+      expect(p.towers).toHaveLength(6);
+      for (let g = 0; g < 3; g++) expect(p.towers.filter((t) => t.gate === g)).toHaveLength(2);
+      for (const t of p.towers) {
+        expect(t.hp).toBe(TOWER.hp);
+        // Turnul stă în fața zidului, pe terenul cetății, unde poate fi atacat.
+        expect(Math.hypot(t.x - p.castle.x, t.y - p.castle.y)).toBeGreaterThan(BASE.wallRadius);
+        expect(onWalkableGround(t)).toBe(true);
+      }
+    }
+    // Porțile bazei de sus: spre cele două colțuri de sus și spre centru.
+    const dirs = baseGates(0).map((g) => [Math.round(g.dir.x), Math.round(g.dir.y)]);
+    expect(dirs).toEqual(expect.arrayContaining([[1, 0], [-1, 0], [0, 1]]));
+  });
+
+  it('castelul nu poate fi atacat până nu cad ambele turnuri ale unei porți', () => {
+    const sim = newSim();
+    const c = sim.players[1].castle;
+    expect(sim.castleExposed(1)).toBe(false);
+    // Un singur turn dărâmat la fiecare poartă nu deschide nimic.
+    for (let g = 0; g < 3; g++) {
+      const t = sim.players[1].towers.find((x) => x.gate === g)!;
+      t.alive = false;
+    }
+    expect(sim.castleExposed(1)).toBe(false);
+    // Un arcaș în fața porții, cu castelul în rază, trage în turnul rămas, nu în castel.
+    const archer = sim.spawnUnit(0, 'ranged', c.x - BASE.wallRadius - 40, c.y);
+    archer.retargetIn = 0;
+    sim.step(SIM_DT);
+    expect(archer.target).not.toBe(c);
+    expect(archer.target?.isBuilding && archer.target.type).toBe('tower');
+    // Ambele turnuri ale porții dinspre centru cad: poarta e deschisă, castelul poate fi atacat.
+    const front = sim.players[1].gates.findIndex((g) => g.dir.x < -0.9);
+    razeTowers(sim, 1, front);
+    expect(sim.gateOpen(1, front)).toBe(true);
+    expect(sim.castleExposed(1)).toBe(true);
+    razeTowers(sim, 1);
+    archer.retargetIn = 0;
+    sim.step(SIM_DT);
+    expect(archer.target).toBe(c);
+  });
+
+  it('inamicii nu trec prin zid; intră doar pe o poartă deschisă', () => {
+    const sim = newSim();
+    sim.nextWaveAt = Infinity; // fără valuri, ca unitatea să nu se oprească să lupte
+    const c = sim.players[0].castle;
+    // O unitate a bazei de jos, pe terenul cetății de sus, în spatele zidului (unde nu e nicio poartă).
+    const u = sim.spawnUnit(2, 'melee', c.x, c.y - BASE.wallRadius - 20);
+    // Castelul și turnurile trag în ea; aici ne interesează doar pe unde poate merge.
+    u.hp = 1e6;
+    u.maxHp = 1e6;
+    u.path = [NODES[0]];
+    u.segmentStart = { x: u.x, y: u.y };
+    u.waypoint = 0;
+    u.targetBase = 0;
+    run(sim, 3);
+    expect(Math.hypot(u.x - c.x, u.y - c.y)).toBeGreaterThan(BASE.wallRadius);
+    // Cu turnurile dărâmate, ocolește zidul și intră pe poartă până la castel.
+    razeTowers(sim, 0);
+    run(sim, 20);
+    expect(u.alive).toBe(true);
+    expect(Math.hypot(u.x - c.x, u.y - c.y)).toBeLessThan(BASE.wallRadius);
+  });
+
+  it('unitățile nu calcă pe iarbă: rămân pe culoare, în piața din centru sau pe terenul cetăților', () => {
+    const sim = new Simulation({ civs: CIVS4, humanSlot: -1, seed: 3 });
+    let checked = 0;
+    for (let i = 0; i < (4 * 60) / SIM_DT; i++) {
+      sim.step(SIM_DT);
+      if (i % 15 !== 0) continue;
+      for (const u of sim.units) {
+        expect(onWalkableGround(u, u.radius - 0.01)).toBe(true);
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(1000);
+  });
+
+  it('o unitate împinsă pe iarbă e adusă înapoi pe culoar', () => {
+    const sim = newSim();
+    // Între culoarul din mijloc și cel de pe margine, departe de orice drum.
+    const u = sim.spawnUnit(0, 'melee', (MID + F) / 2, (M + MID) / 2);
+    sim.step(SIM_DT);
+    expect(onWalkableGround(u, u.radius - 0.01)).toBe(true);
+    expect(onWalkableGround(CENTER)).toBe(true);
+  });
+
+  it('turnurile trag în inamici, iar distrugerea unui turn aduce aur', () => {
+    // Jucătorul 0 e om, ca să nu-și cheltuie aurul singur în timpul testului.
+    const sim = new Simulation({ civs: CIVS4, humanSlot: 0, seed: 11 });
+    const t = sim.players[1].towers[0];
+    const enemy = sim.spawnUnit(0, 'melee', t.x - t.radius - 30, t.y);
+    enemy.hp = 1e6;
+    enemy.maxHp = 1e6;
+    run(sim, 3);
+    expect(enemy.hp).toBeLessThan(1e6);
+    const gold = sim.players[0].gold;
+    t.hp = 1;
+    run(sim, 2);
+    expect(t.alive).toBe(false);
+    expect(sim.takeEvents().some((e) => e.type === 'towerDestroyed' && e.slot === 1 && e.by === 0)).toBe(true);
+    expect(sim.players[0].gold).toBeGreaterThanOrEqual(gold + ECONOMY.towerBounty);
+  });
+
+  it('Fortify Castle întărește și turnurile; când castelul cade, cad și turnurile', () => {
+    const sim = newSim();
+    sim.players[0].gold = 10000;
+    sim.buy(0, 'fortify');
+    for (const t of sim.players[0].towers) expect(t.maxHp).toBeCloseTo(TOWER.hp * 1.25);
+    const castle = sim.players[0].castle;
+    castle.hp = 0;
+    castle.alive = false;
+    (sim as unknown as { destroyCastle(slot: number, by: number): void }).destroyCastle(0, 2);
+    expect(sim.towersAlive(0)).toBe(0);
   });
 });

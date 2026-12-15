@@ -32,20 +32,20 @@ export class Renderer3D {
     container.appendChild(this.renderer.domElement);
 
     this.scene.background = new THREE.Color(0x9cc3e0);
-    this.scene.fog = new THREE.Fog(0x9cc3e0, 2200, 4200);
+    this.scene.fog = new THREE.Fog(0x9cc3e0, 3200, 6000);
 
     const hemi = new THREE.HemisphereLight(0xe8f2ff, 0x4d5a33, 1.6);
     const sun = new THREE.DirectionalLight(0xfff1d6, 2.4);
-    sun.position.set(-520, 900, 380);
+    sun.position.set(-780, 1350, 570);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.mapSize.set(4096, 4096);
     const sc = sun.shadow.camera;
-    sc.left = -820;
-    sc.right = 820;
-    sc.top = 820;
-    sc.bottom = -820;
-    sc.near = 100;
-    sc.far = 2400;
+    sc.left = -1200;
+    sc.right = 1200;
+    sc.top = 1200;
+    sc.bottom = -1200;
+    sc.near = 150;
+    sc.far = 3600;
     sun.shadow.bias = -0.0006;
     sun.shadow.normalBias = 0.6;
     this.scene.add(hemi, sun);
