@@ -17,9 +17,12 @@ export function paint(geo: THREE.BufferGeometry, color: number): THREE.BufferGeo
 
 /** Combină mai multe piese într-o singură geometrie (mai puține apeluri de desenare). */
 export function merge(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
-  const geo = mergeGeometries(parts, false);
+  // Unele forme (ex. dodecaedrul) nu au index; dacă le amestecăm, le aducem pe toate la forma fără index.
+  const mixed = parts.some((p) => p.index) && parts.some((p) => !p.index);
+  const ready = mixed ? parts.map((p) => (p.index ? p.toNonIndexed() : p)) : parts;
+  const geo = mergeGeometries(ready, false);
   if (!geo) throw new Error('Could not merge geometries');
-  for (const p of parts) p.dispose();
+  for (const p of new Set([...parts, ...ready])) p.dispose();
   return geo;
 }
 

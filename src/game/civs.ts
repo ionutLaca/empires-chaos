@@ -1,9 +1,19 @@
 export type CivId = 'romani' | 'daci' | 'egipteni' | 'vikingi' | 'atlanti';
-export type UnitKind = 'melee' | 'ranged';
+
+/**
+ * Tipurile de unități. melee și ranged apar de la început; heavy se deblochează la Tier 2,
+ * siege (mașini de asediu) la Tier 3.
+ */
+export type UnitKind = 'melee' | 'ranged' | 'heavy' | 'siege';
+export const UNIT_KINDS: UnitKind[] = ['melee', 'ranged', 'heavy', 'siege'];
+
+/** Ce model 3D folosește unitatea (doar pentru grafică). */
+export type UnitModel = 'infantry' | 'archer' | 'rider' | 'brute' | 'catapult';
 
 export interface UnitStats {
   name: string;
   kind: UnitKind;
+  model: UnitModel;
   hp: number;
   damage: number;
   armor: number;
@@ -14,6 +24,10 @@ export interface UnitStats {
   /** Viteza de deplasare (unități de lume pe secundă). */
   speed: number;
   radius: number;
+  /** Aurul primit de cel care o ucide. */
+  bounty: number;
+  /** Multiplicator de daune împotriva clădirilor (mașinile de asediu au mult mai mult). */
+  buildingMult?: number;
 }
 
 export interface CivDef {
@@ -28,8 +42,33 @@ export interface CivDef {
   testOnly?: boolean;
 }
 
-const MELEE_RADIUS = 7;
-const RANGED_RADIUS = 6;
+/** Unitățile care atacă de la distanță (trag proiectile). */
+export function isRangedKind(kind: UnitKind): boolean {
+  return kind === 'ranged' || kind === 'siege';
+}
+
+const R = { infantry: 7, archer: 6, rider: 9, brute: 9, catapult: 10 } as const;
+
+type Base = Omit<UnitStats, 'kind' | 'radius' | 'bounty'>;
+const melee = (s: Base): UnitStats => ({ ...s, kind: 'melee', radius: R[s.model], bounty: 5 });
+const ranged = (s: Base): UnitStats => ({ ...s, kind: 'ranged', radius: R[s.model], bounty: 6 });
+const heavy = (s: Base): UnitStats => ({ ...s, kind: 'heavy', radius: R[s.model], bounty: 12 });
+/** Mașină de asediu: lentă, rază mare, foarte puternică împotriva castelelor. */
+const siege = (name: string, extra: Partial<Base> = {}): UnitStats => ({
+  name,
+  kind: 'siege',
+  model: 'catapult',
+  hp: 260,
+  damage: 40,
+  armor: 2,
+  attackCooldown: 3.5,
+  range: 270,
+  speed: 34,
+  buildingMult: 4,
+  ...extra,
+  radius: R.catapult,
+  bounty: 15,
+});
 
 export const CIVS: CivDef[] = [
   {
@@ -40,8 +79,10 @@ export const CIVS: CivDef[] = [
     bonus: 'Scutum: heavily armored infantry',
     description: 'Disciplined legions that hold the front line for a long time.',
     units: {
-      melee: { name: 'Legionary', kind: 'melee', hp: 230, damage: 15, armor: 5, attackCooldown: 1.0, range: 6, speed: 52, radius: MELEE_RADIUS },
-      ranged: { name: 'Sagittarius', kind: 'ranged', hp: 130, damage: 15, armor: 1, attackCooldown: 1.3, range: 150, speed: 52, radius: RANGED_RADIUS },
+      melee: melee({ name: 'Legionary', model: 'infantry', hp: 230, damage: 15, armor: 5, attackCooldown: 1.0, range: 6, speed: 52 }),
+      ranged: ranged({ name: 'Sagittarius', model: 'archer', hp: 130, damage: 15, armor: 1, attackCooldown: 1.3, range: 150, speed: 52 }),
+      heavy: heavy({ name: 'Equites', model: 'rider', hp: 420, damage: 24, armor: 4, attackCooldown: 1.1, range: 6, speed: 80 }),
+      siege: siege('Onager'),
     },
   },
   {
@@ -52,8 +93,10 @@ export const CIVS: CivDef[] = [
     bonus: 'Falx: devastating melee damage',
     description: 'Fierce warriors whose curved blades cut through shields.',
     units: {
-      melee: { name: 'Falx Warrior', kind: 'melee', hp: 205, damage: 25, armor: 1, attackCooldown: 1.0, range: 6, speed: 56, radius: MELEE_RADIUS },
-      ranged: { name: 'Dacian Archer', kind: 'ranged', hp: 130, damage: 16, armor: 0, attackCooldown: 1.3, range: 150, speed: 56, radius: RANGED_RADIUS },
+      melee: melee({ name: 'Falx Warrior', model: 'infantry', hp: 205, damage: 25, armor: 1, attackCooldown: 1.0, range: 6, speed: 56 }),
+      ranged: ranged({ name: 'Dacian Archer', model: 'archer', hp: 130, damage: 16, armor: 0, attackCooldown: 1.3, range: 150, speed: 56 }),
+      heavy: heavy({ name: 'Dacian Rider', model: 'rider', hp: 380, damage: 30, armor: 2, attackCooldown: 1.1, range: 6, speed: 84 }),
+      siege: siege('Wolf Catapult'),
     },
   },
   {
@@ -64,8 +107,10 @@ export const CIVS: CivDef[] = [
     bonus: 'Elite archers: longer range and more ranged damage',
     description: "The pharaoh's archers strike from afar before the enemy can close in.",
     units: {
-      melee: { name: 'Khopesh Warrior', kind: 'melee', hp: 220, damage: 18, armor: 2, attackCooldown: 1.0, range: 6, speed: 54, radius: MELEE_RADIUS },
-      ranged: { name: 'Egyptian Archer', kind: 'ranged', hp: 125, damage: 15, armor: 0, attackCooldown: 1.25, range: 170, speed: 54, radius: RANGED_RADIUS },
+      melee: melee({ name: 'Khopesh Warrior', model: 'infantry', hp: 220, damage: 18, armor: 2, attackCooldown: 1.0, range: 6, speed: 54 }),
+      ranged: ranged({ name: 'Egyptian Archer', model: 'archer', hp: 125, damage: 15, armor: 0, attackCooldown: 1.25, range: 170, speed: 54 }),
+      heavy: heavy({ name: 'War Chariot', model: 'rider', hp: 400, damage: 24, armor: 3, attackCooldown: 1.0, range: 6, speed: 88 }),
+      siege: siege('Sun Catapult', { range: 290 }),
     },
   },
   {
@@ -76,8 +121,10 @@ export const CIVS: CivDef[] = [
     bonus: 'Berserkers: high health and fast attacks',
     description: 'Hardy Norse fighters who never stop swinging.',
     units: {
-      melee: { name: 'Berserker', kind: 'melee', hp: 260, damage: 18, armor: 1, attackCooldown: 0.88, range: 6, speed: 58, radius: MELEE_RADIUS },
-      ranged: { name: 'Spear Thrower', kind: 'ranged', hp: 150, damage: 17, armor: 1, attackCooldown: 1.4, range: 120, speed: 58, radius: RANGED_RADIUS },
+      melee: melee({ name: 'Berserker', model: 'infantry', hp: 260, damage: 18, armor: 1, attackCooldown: 0.88, range: 6, speed: 58 }),
+      ranged: ranged({ name: 'Spear Thrower', model: 'archer', hp: 150, damage: 17, armor: 1, attackCooldown: 1.4, range: 120, speed: 58 }),
+      heavy: heavy({ name: 'Huscarl', model: 'brute', hp: 520, damage: 28, armor: 4, attackCooldown: 1.2, range: 6, speed: 56 }),
+      siege: siege('Stone Thrower'),
     },
   },
 ];
@@ -95,8 +142,10 @@ CIVS.push({
   description: 'A legendary empire for quick testing. The computer never plays it.',
   testOnly: true,
   units: {
-    melee: { name: 'Titan Guard', kind: 'melee', hp: 900, damage: 45, armor: 8, attackCooldown: 0.7, range: 6, speed: 75, radius: MELEE_RADIUS },
-    ranged: { name: 'Storm Caller', kind: 'ranged', hp: 450, damage: 35, armor: 4, attackCooldown: 0.9, range: 200, speed: 75, radius: RANGED_RADIUS },
+    melee: melee({ name: 'Titan Guard', model: 'infantry', hp: 900, damage: 45, armor: 8, attackCooldown: 0.7, range: 6, speed: 75 }),
+    ranged: ranged({ name: 'Storm Caller', model: 'archer', hp: 450, damage: 35, armor: 4, attackCooldown: 0.9, range: 200, speed: 75 }),
+    heavy: heavy({ name: 'Leviathan Knight', model: 'rider', hp: 1500, damage: 70, armor: 10, attackCooldown: 0.8, range: 6, speed: 95 }),
+    siege: siege('Tide Engine', { hp: 900, damage: 90, range: 300, speed: 50 }),
   },
 });
 

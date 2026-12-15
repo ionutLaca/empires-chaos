@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { UnitKind } from '../game/civs';
+import { isRangedKind, type UnitModel } from '../game/civs';
 import type { Simulation, Unit } from '../game/sim';
 import { wx, wz } from './coords';
 import { merge, paint, place } from './materials';
@@ -11,52 +11,153 @@ const SKIN = 0xe2b48a;
 const STEEL = 0xb8bcc4;
 const LEATHER = 0x6b4a2b;
 const DARK = 0x2b2b2b;
+const HORSE = 0x7a5230;
+const WOOD = 0x8a6a42;
+const DARK_WOOD = 0x5a4128;
+const BONE = 0xe8dcc0;
+
+const MODELS: UnitModel[] = ['infantry', 'archer', 'rider', 'brute', 'catapult'];
+
+/** Raza din simulare pentru care e făcut fiecare model (o unitate mai mare e desenată proporțional mai mare). */
+const MODEL_RADIUS: Record<UnitModel, number> = { infantry: 7, archer: 6, rider: 9, brute: 9, catapult: 10 };
+
+/** Înălțimea barei de viață deasupra fiecărui model. */
+const BAR_HEIGHT: Record<UnitModel, number> = { infantry: 33, archer: 33, rider: 42, brute: 40, catapult: 30 };
 
 /**
- * Modelele unităților, construite din forme simple. Fiecare tip are două părți:
+ * Modelele unităților, construite din forme simple. Fiecare model are două părți:
  * „team” (colorată în culoarea civilizației, per unitate) și „neutral” (cap, armă, cu culorile lor).
- * Modelul privește spre +X.
+ * Modelul privește spre +X; partea stângă e spre -Z.
  */
-function unitGeometries(kind: UnitKind): { team: THREE.BufferGeometry; neutral: THREE.BufferGeometry } {
-  if (kind === 'melee') {
-    return {
-      team: merge([
-        new THREE.CylinderGeometry(4.2, 5.2, 10, 8).translate(0, 8, 0),
-        // scut pe partea stângă (-Z)
-        place(new THREE.BoxGeometry(1.4, 9, 7), 3.5, 8.5, -5),
-        // creasta coifului
-        new THREE.BoxGeometry(5, 1.6, 1.2).translate(-0.5, 20.6, 0),
-      ]),
-      neutral: merge([
-        paint(new THREE.SphereGeometry(3.1, 10, 8).translate(0, 16, 0), SKIN),
-        paint(new THREE.SphereGeometry(3.4, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 16.6, 0), STEEL),
-        // sabia în mâna dreaptă (+Z), îndreptată înainte
-        paint(new THREE.BoxGeometry(11, 1, 1.4).translate(7, 9, 5), STEEL),
-        paint(new THREE.BoxGeometry(1.4, 1.4, 3.5).translate(2, 9, 5), LEATHER),
-        // picioare
-        paint(new THREE.BoxGeometry(3, 3, 2.2).translate(0.5, 1.5, -2.2), DARK),
-        paint(new THREE.BoxGeometry(3, 3, 2.2).translate(0.5, 1.5, 2.2), DARK),
-      ]),
-    };
+function unitGeometries(model: UnitModel): { team: THREE.BufferGeometry; neutral: THREE.BufferGeometry } {
+  switch (model) {
+    case 'infantry':
+      return {
+        team: merge([
+          new THREE.CylinderGeometry(4.2, 5.2, 10, 8).translate(0, 8, 0),
+          // scut pe partea stângă
+          place(new THREE.BoxGeometry(1.4, 9, 7), 3.5, 8.5, -5),
+          // creasta coifului
+          new THREE.BoxGeometry(5, 1.6, 1.2).translate(-0.5, 20.6, 0),
+        ]),
+        neutral: merge([
+          paint(new THREE.SphereGeometry(3.1, 10, 8).translate(0, 16, 0), SKIN),
+          paint(new THREE.SphereGeometry(3.4, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 16.6, 0), STEEL),
+          // sabia în mâna dreaptă, îndreptată înainte
+          paint(new THREE.BoxGeometry(11, 1, 1.4).translate(7, 9, 5), STEEL),
+          paint(new THREE.BoxGeometry(1.4, 1.4, 3.5).translate(2, 9, 5), LEATHER),
+          // picioare
+          paint(new THREE.BoxGeometry(3, 3, 2.2).translate(0.5, 1.5, -2.2), DARK),
+          paint(new THREE.BoxGeometry(3, 3, 2.2).translate(0.5, 1.5, 2.2), DARK),
+        ]),
+      };
+    case 'archer':
+      return {
+        team: merge([
+          // robă / tunică lungă
+          new THREE.CylinderGeometry(2.8, 5.4, 12, 8).translate(0, 7, 0),
+          // glugă
+          new THREE.ConeGeometry(3.4, 4.5, 8).translate(-0.4, 19.5, 0),
+        ]),
+        neutral: merge([
+          paint(new THREE.SphereGeometry(2.8, 10, 8).translate(0, 15.3, 0), SKIN),
+          // arcul, vertical, ținut în față
+          paint(place(new THREE.TorusGeometry(6, 0.5, 4, 14, Math.PI), 4.5, 11, -1.5, 0, 0, -Math.PI / 2), LEATHER),
+          paint(new THREE.BoxGeometry(0.3, 12, 0.3).translate(4.5, 11, -1.5), 0xe8e0c8),
+          // tolba cu săgeți, pe spate
+          paint(place(new THREE.CylinderGeometry(1.3, 1.3, 8, 6), -3.6, 12, 1.5, 0, 0, 0.35), LEATHER),
+          paint(new THREE.BoxGeometry(2.6, 2.6, 2).translate(0.3, 1.3, -1.8), DARK),
+          paint(new THREE.BoxGeometry(2.6, 2.6, 2).translate(0.3, 1.3, 1.8), DARK),
+        ]),
+      };
+    case 'rider':
+      return {
+        team: merge([
+          // pătura de pe cal
+          place(new THREE.CylinderGeometry(3.95, 3.95, 8, 8), -0.5, 10.4, 0, 0, 0, Math.PI / 2),
+          // trunchiul călărețului
+          new THREE.CylinderGeometry(2.6, 3.2, 7.5, 8).translate(-1, 17.5, 0),
+          // scutul rotund, pe stânga
+          place(new THREE.CylinderGeometry(3.4, 3.4, 0.8, 10), -0.5, 16.5, -3.6, Math.PI / 2, 0, 0),
+        ]),
+        neutral: merge([
+          // calul: corp, picioare, gât, cap, coadă
+          paint(place(new THREE.CylinderGeometry(3.6, 3.4, 15, 8), 0, 10, 0, 0, 0, Math.PI / 2), HORSE),
+          paint(new THREE.BoxGeometry(1.7, 8, 1.7).translate(5, 4, -2.1), HORSE),
+          paint(new THREE.BoxGeometry(1.7, 8, 1.7).translate(5, 4, 2.1), HORSE),
+          paint(new THREE.BoxGeometry(1.7, 8, 1.7).translate(-5, 4, -2.1), HORSE),
+          paint(new THREE.BoxGeometry(1.7, 8, 1.7).translate(-5, 4, 2.1), HORSE),
+          paint(place(new THREE.BoxGeometry(3, 8, 3), 8.2, 14, 0, 0, 0, -0.55), HORSE),
+          paint(place(new THREE.BoxGeometry(6, 2.8, 2.6), 11.3, 16.8, 0, 0, 0, -0.25), HORSE),
+          paint(place(new THREE.BoxGeometry(1.2, 6.5, 1.2), -8.3, 8.5, 0, 0, 0, 0.45), DARK),
+          // picioarele călărețului
+          paint(new THREE.BoxGeometry(2.2, 5, 1.4).translate(-0.5, 12, -3.9), DARK),
+          paint(new THREE.BoxGeometry(2.2, 5, 1.4).translate(-0.5, 12, 3.9), DARK),
+          // capul și coiful
+          paint(new THREE.SphereGeometry(2.6, 10, 8).translate(-1, 23.5, 0), SKIN),
+          paint(new THREE.SphereGeometry(2.9, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2).translate(-1, 24, 0), STEEL),
+          // lancea, ținută în dreapta, cu vârful înainte
+          paint(place(new THREE.BoxGeometry(22, 0.8, 0.8), 6, 17.5, 3.6, 0, 0, -0.08), LEATHER),
+          paint(place(new THREE.ConeGeometry(0.9, 3, 6), 17.4, 16.6, 3.6, 0, 0, -Math.PI / 2 - 0.08), STEEL),
+        ]),
+      };
+    case 'brute':
+      return {
+        team: merge([
+          new THREE.CylinderGeometry(5.2, 6.4, 12, 8).translate(0, 9.5, 0),
+          // umerii lați
+          new THREE.SphereGeometry(2.6, 8, 6).translate(0, 15, -5),
+          new THREE.SphereGeometry(2.6, 8, 6).translate(0, 15, 5),
+        ]),
+        neutral: merge([
+          paint(new THREE.SphereGeometry(3.5, 10, 8).translate(0.3, 19.5, 0), SKIN),
+          // coif cu coarne
+          paint(new THREE.SphereGeometry(3.8, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2).translate(0.3, 20.2, 0), STEEL),
+          paint(place(new THREE.ConeGeometry(0.9, 4.5, 6), 0.3, 23, -4.2, -0.9, 0, 0), BONE),
+          paint(place(new THREE.ConeGeometry(0.9, 4.5, 6), 0.3, 23, 4.2, 0.9, 0, 0), BONE),
+          // barba
+          paint(new THREE.BoxGeometry(1.6, 3.4, 4).translate(3.2, 16.6, 0), 0xb5651d),
+          // securea mare, în dreapta
+          paint(place(new THREE.BoxGeometry(1, 16, 1), 5.5, 11, 6.2, 0, 0, -1.05), LEATHER),
+          paint(new THREE.BoxGeometry(3.2, 6, 0.8).translate(12.4, 15, 6.2), STEEL),
+          // centura și picioarele
+          paint(new THREE.CylinderGeometry(6.1, 6.1, 1.6, 8).translate(0, 5.2, 0), LEATHER),
+          paint(new THREE.BoxGeometry(3.6, 4, 2.8).translate(0.5, 2, -2.6), DARK),
+          paint(new THREE.BoxGeometry(3.6, 4, 2.8).translate(0.5, 2, 2.6), DARK),
+        ]),
+      };
+    case 'catapult':
+      return {
+        team: merge([
+          // pânza întinsă peste partea din față a cadrului
+          new THREE.BoxGeometry(6, 0.7, 9.6).translate(5.5, 6, 0),
+          // steagul din spate
+          new THREE.BoxGeometry(4, 3, 0.4).translate(-5.2, 14, -4.8),
+        ]),
+        neutral: merge([
+          // cadrul: două grinzi lungi și două transversale
+          paint(new THREE.BoxGeometry(18, 2, 1.6).translate(0, 4.5, -4.2), WOOD),
+          paint(new THREE.BoxGeometry(18, 2, 1.6).translate(0, 4.5, 4.2), WOOD),
+          paint(new THREE.BoxGeometry(1.6, 2, 8.4).translate(7.5, 4.5, 0), WOOD),
+          paint(new THREE.BoxGeometry(1.6, 2, 8.4).translate(-7.5, 4.5, 0), WOOD),
+          // stâlpii și bara de sus, de care se oprește brațul
+          paint(new THREE.BoxGeometry(1.6, 9, 1.6).translate(1.5, 9, -4.2), WOOD),
+          paint(new THREE.BoxGeometry(1.6, 9, 1.6).translate(1.5, 9, 4.2), WOOD),
+          paint(new THREE.BoxGeometry(1.6, 1.6, 10).translate(1.8, 13.2, 0), DARK_WOOD),
+          // brațul armat (tras înapoi), cu cupa și piatra
+          paint(place(new THREE.BoxGeometry(15, 1.4, 1.4), -3, 7.6, 0, 0, 0, 0.12), DARK_WOOD),
+          paint(new THREE.BoxGeometry(3.4, 1.6, 3.4).translate(-10.2, 7.4, 0), DARK_WOOD),
+          paint(new THREE.DodecahedronGeometry(1.6, 0).translate(-10.2, 9.2, 0), 0x77736a),
+          // roțile
+          paint(place(new THREE.CylinderGeometry(3.2, 3.2, 1.2, 10), 6, 3.2, -5.4, Math.PI / 2, 0, 0), DARK_WOOD),
+          paint(place(new THREE.CylinderGeometry(3.2, 3.2, 1.2, 10), 6, 3.2, 5.4, Math.PI / 2, 0, 0), DARK_WOOD),
+          paint(place(new THREE.CylinderGeometry(3.2, 3.2, 1.2, 10), -6, 3.2, -5.4, Math.PI / 2, 0, 0), DARK_WOOD),
+          paint(place(new THREE.CylinderGeometry(3.2, 3.2, 1.2, 10), -6, 3.2, 5.4, Math.PI / 2, 0, 0), DARK_WOOD),
+          // bățul steagului
+          paint(new THREE.BoxGeometry(0.5, 11, 0.5).translate(-7.3, 10.5, -4.8), DARK_WOOD),
+        ]),
+      };
   }
-  return {
-    team: merge([
-      // robă / tunică lungă
-      new THREE.CylinderGeometry(2.8, 5.4, 12, 8).translate(0, 7, 0),
-      // glugă
-      new THREE.ConeGeometry(3.4, 4.5, 8).translate(-0.4, 19.5, 0),
-    ]),
-    neutral: merge([
-      paint(new THREE.SphereGeometry(2.8, 10, 8).translate(0, 15.3, 0), SKIN),
-      // arcul, vertical, ținut în față
-      paint(place(new THREE.TorusGeometry(6, 0.5, 4, 14, Math.PI), 4.5, 11, -1.5, 0, 0, -Math.PI / 2), LEATHER),
-      paint(new THREE.BoxGeometry(0.3, 12, 0.3).translate(4.5, 11, -1.5), 0xe8e0c8),
-      // tolba cu săgeți, pe spate
-      paint(place(new THREE.CylinderGeometry(1.3, 1.3, 8, 6), -3.6, 12, 1.5, 0, 0, 0.35), LEATHER),
-      paint(new THREE.BoxGeometry(2.6, 2.6, 2).translate(0.3, 1.3, -1.8), DARK),
-      paint(new THREE.BoxGeometry(2.6, 2.6, 2).translate(0.3, 1.3, 1.8), DARK),
-    ]),
-  };
 }
 
 interface Tracked {
@@ -68,7 +169,7 @@ interface Tracked {
 }
 
 interface Dying {
-  kind: UnitKind;
+  model: UnitModel;
   owner: number;
   x: number;
   y: number;
@@ -79,8 +180,8 @@ interface Dying {
 /** Desenează toate unitățile, barele lor de viață și proiectilele, cu instancing (un singur apel per tip). */
 export class UnitsView {
   readonly group = new THREE.Group();
-  private readonly team: Record<UnitKind, THREE.InstancedMesh>;
-  private readonly neutral: Record<UnitKind, THREE.InstancedMesh>;
+  private readonly team = {} as Record<UnitModel, THREE.InstancedMesh>;
+  private readonly neutral = {} as Record<UnitModel, THREE.InstancedMesh>;
   private readonly hpBg: THREE.InstancedMesh;
   private readonly hpFill: THREE.InstancedMesh;
   private readonly arrows: THREE.InstancedMesh;
@@ -111,14 +212,15 @@ export class UnitsView {
       this.group.add(mesh);
       return mesh;
     };
-    const melee = unitGeometries('melee');
-    const ranged = unitGeometries('ranged');
     const teamMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
     const neutralMat = new THREE.MeshLambertMaterial({ vertexColors: true });
-    this.team = { melee: make(melee.team, teamMat, MAX_UNITS), ranged: make(ranged.team, teamMat, MAX_UNITS) };
-    this.neutral = { melee: make(melee.neutral, neutralMat, MAX_UNITS), ranged: make(ranged.neutral, neutralMat, MAX_UNITS) };
-    // inițializăm culorile per instanță
-    for (const k of ['melee', 'ranged'] as UnitKind[]) this.team[k].setColorAt(0, this.white);
+    for (const model of MODELS) {
+      const geo = unitGeometries(model);
+      this.team[model] = make(geo.team, teamMat, MAX_UNITS);
+      this.neutral[model] = make(geo.neutral, neutralMat, MAX_UNITS);
+      // inițializăm culorile per instanță
+      this.team[model].setColorAt(0, this.white);
+    }
 
     const bar = new THREE.PlaneGeometry(1, 1);
     this.hpBg = make(bar, new THREE.MeshBasicMaterial({ color: 0x151515, depthWrite: false }), MAX_UNITS, false);
@@ -139,7 +241,7 @@ export class UnitsView {
   /** dt = timpul de joc scurs (secunde), pentru animații; camera e folosită pentru barele de viață. */
   update(dt: number, camera: THREE.Camera): void {
     this.right.set(1, 0, 0).applyQuaternion(camera.quaternion);
-    const counts = { melee: 0, ranged: 0 };
+    const counts: Record<UnitModel, number> = { infantry: 0, archer: 0, rider: 0, brute: 0, catapult: 0 };
     let bars = 0;
 
     // Unitățile care au dispărut din simulare de la cadrul trecut au murit: le animăm căderea.
@@ -148,7 +250,7 @@ export class UnitsView {
     for (const [id, u] of this.lastSeen) {
       if (!present.has(id)) {
         const t = this.tracked.get(id);
-        this.dying.push({ kind: u.kind, owner: u.owner, x: u.x, y: u.y, heading: t?.heading ?? 0, t: 0 });
+        this.dying.push({ model: u.stats.model, owner: u.owner, x: u.x, y: u.y, heading: t?.heading ?? 0, t: 0 });
         this.tracked.delete(id);
         this.lastSeen.delete(id);
       }
@@ -173,45 +275,50 @@ export class UnitsView {
       t.y = u.y;
       if (t.moving) t.phase += dt * u.stats.speed * 0.25;
 
-      const bob = t.moving ? Math.abs(Math.sin(t.phase)) * 1.6 : 0;
-      const lunge = u.attackFlash > 0 && u.kind === 'melee' ? 2.5 : 0;
+      const model = u.stats.model;
+      // Catapulta nu sare când merge (are roți); în schimb se smucește înapoi când trage.
+      const bob = t.moving && model !== 'catapult' ? Math.abs(Math.sin(t.phase)) * (model === 'rider' ? 1.1 : 1.6) : 0;
+      const lunge = u.attackFlash > 0 ? (isRangedKind(u.kind) ? (model === 'catapult' ? -2 : 0) : 2.5) : 0;
       this.p.set(wx(u.x) + Math.cos(t.heading) * lunge, bob, wz(u.y) + Math.sin(t.heading) * lunge);
       this.q.setFromAxisAngle(Y_AXIS, -t.heading);
       // Modelele sunt puțin mai mari decât cercul de coliziune din simulare, ca să se vadă bine de sus.
-      this.s.setScalar((u.radius / (u.kind === 'melee' ? 7 : 6)) * VISUAL_SCALE);
+      const scale = (u.radius / MODEL_RADIUS[model]) * VISUAL_SCALE;
+      this.s.setScalar(scale);
       this.m.compose(this.p, this.q, this.s);
-      const i = counts[u.kind]++;
+      const i = counts[model]++;
       if (i >= MAX_UNITS) continue;
-      this.team[u.kind].setMatrixAt(i, this.m);
-      this.neutral[u.kind].setMatrixAt(i, this.m);
+      this.team[model].setMatrixAt(i, this.m);
+      this.neutral[model].setMatrixAt(i, this.m);
       this.c.copy(this.civColors[u.owner]);
       if (u.attackFlash > 0) this.c.lerp(this.white, 0.55);
-      this.team[u.kind].setColorAt(i, this.c);
+      this.team[model].setColorAt(i, this.c);
 
       if (u.hp < u.maxHp && bars < MAX_UNITS) {
-        this.addBar(bars++, wx(u.x), 33, wz(u.y), 16, 2.2, u.hp / u.maxHp, camera);
+        this.addBar(bars++, wx(u.x), (BAR_HEIGHT[model] / VISUAL_SCALE) * scale, wz(u.y), model === 'catapult' || model === 'rider' ? 20 : 16, 2.2, u.hp / u.maxHp, camera);
       }
     }
 
     // Căderea unităților moarte: se răstoarnă pe spate, apoi intră în pământ.
     this.dying = this.dying.filter((d) => (d.t += dt) < 1.4);
     for (const d of this.dying) {
-      const i = counts[d.kind]++;
+      const i = counts[d.model]++;
       if (i >= MAX_UNITS) continue;
       const fall = Math.min(1, d.t / 0.35);
       const sink = Math.max(0, d.t - 0.7) * 30;
-      this.e.set(0, -d.heading, (fall * Math.PI) / 2, 'YZX');
+      // Catapulta doar se înclină și se scufundă; restul se răstoarnă pe spate.
+      const fallAngle = d.model === 'catapult' ? Math.PI / 10 : Math.PI / 2;
+      this.e.set(0, -d.heading, fall * fallAngle, 'YZX');
       this.q.setFromEuler(this.e);
       this.p.set(wx(d.x), -sink, wz(d.y));
       this.s.setScalar(VISUAL_SCALE);
       this.m.compose(this.p, this.q, this.s);
-      this.team[d.kind].setMatrixAt(i, this.m);
-      this.neutral[d.kind].setMatrixAt(i, this.m);
+      this.team[d.model].setMatrixAt(i, this.m);
+      this.neutral[d.model].setMatrixAt(i, this.m);
       this.c.copy(this.civColors[d.owner]).multiplyScalar(0.6);
-      this.team[d.kind].setColorAt(i, this.c);
+      this.team[d.model].setColorAt(i, this.c);
     }
 
-    for (const k of ['melee', 'ranged'] as UnitKind[]) {
+    for (const k of MODELS) {
       const n = Math.min(counts[k], MAX_UNITS);
       for (const mesh of [this.team[k], this.neutral[k]]) {
         mesh.count = n;
@@ -258,17 +365,18 @@ export class UnitsView {
       const left = Math.hypot(tx - pr.x, ty - pr.y);
       const total = done + left || 1;
       const t = done / total;
-      const h0 = pr.fromCastle ? 62 : 11;
+      const siege = pr.visual === 'stone' && !pr.fromCastle;
+      const h0 = pr.fromCastle ? 62 : siege ? 14 : 11;
       const h1 = pr.target.isCastle ? 30 : 10;
-      const arc = total * (pr.fromCastle ? 0.12 : 0.18);
+      const arc = total * (pr.fromCastle ? 0.12 : siege ? 0.35 : 0.18);
       const y = h0 + (h1 - h0) * t + Math.sin(Math.PI * t) * arc;
       const heading = Math.atan2(ty - pr.y, tx - pr.x);
       const slope = (h1 - h0) / total + (Math.PI * arc * Math.cos(Math.PI * t)) / total;
       this.p.set(wx(pr.x), y, wz(pr.y));
-      if (pr.fromCastle) {
+      if (pr.visual === 'stone') {
         if (stones >= MAX_PROJECTILES) continue;
         this.q.identity();
-        this.s.setScalar(1);
+        this.s.setScalar(siege ? 1.4 : 1);
         this.m.compose(this.p, this.q, this.s);
         this.stones.setMatrixAt(stones++, this.m);
       } else {
