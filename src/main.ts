@@ -1,16 +1,15 @@
-import Phaser from 'phaser';
 import './style.css';
 import { CIVS, PLAYABLE_CIVS, type CivDef, type CivId } from './game/civs';
-import { GLORY_BONUS, HUMAN_SLOT, KILLS_PER_GLORY, WORLD_SIZE, armyPower, gloryLevel } from './game/config';
+import { GLORY_BONUS, HUMAN_SLOT, KILLS_PER_GLORY, armyPower, gloryLevel } from './game/config';
 import { Rng } from './game/rng';
 import { Simulation, type SimEvent } from './game/sim';
 import { MatchController } from './match';
-import { GameScene } from './render/GameScene';
+import { Renderer3D } from './render3d/Renderer3D';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
 let selectedCiv: CivId | null = null;
-let game: Phaser.Game | null = null;
+let renderer: Renderer3D | null = null;
 let match: MatchController | null = null;
 let hudTimer: number | undefined;
 let log: string[] = [];
@@ -47,6 +46,7 @@ function showMenu(): void {
   $('overlay').classList.add('hidden');
   $('play').classList.add('hidden');
   $('menu').classList.remove('hidden');
+  window.scrollTo(0, 0);
 }
 
 // ------------------------------------------------------------------ meci
@@ -65,17 +65,10 @@ function startMatch(civId: CivId): void {
   $('menu').classList.add('hidden');
   $('overlay').classList.add('hidden');
   $('play').classList.remove('hidden');
+  // Pe telefon meniul e lung și pagina rămâne derulată în jos după click pe „Start game”.
+  window.scrollTo(0, 0);
 
-  game = new Phaser.Game({
-    type: Phaser.AUTO,
-    parent: 'game-container',
-    width: WORLD_SIZE,
-    height: WORLD_SIZE,
-    backgroundColor: '#10130f',
-    banner: false,
-    scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
-    scene: new GameScene(match),
-  });
+  renderer = new Renderer3D($('game-container'), match);
 
   setSpeed(1);
   hudTimer = window.setInterval(updateHud, 200);
@@ -85,8 +78,8 @@ function startMatch(civId: CivId): void {
 function stopMatch(): void {
   if (hudTimer !== undefined) window.clearInterval(hudTimer);
   hudTimer = undefined;
-  game?.destroy(true);
-  game = null;
+  renderer?.dispose();
+  renderer = null;
   match = null;
 }
 

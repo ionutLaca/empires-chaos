@@ -12,8 +12,8 @@ export class MatchController {
 
   /**
    * Avansează simularea cu timpul real scurs de la apelul anterior.
-   * Măsurăm noi timpul (nu folosim delta de la Phaser), pentru că Phaser îl „netezește”
-   * și, la FPS mic, jocul ar merge mai încet decât ceasul real.
+   * Măsurăm noi timpul real între cadre (nu ne bazăm pe ce raportează biblioteca grafică),
+   * ca la FPS mic jocul să nu meargă mai încet decât ceasul real.
    */
   advance(now = performance.now()): void {
     const deltaMs = this.lastNow === null ? 0 : now - this.lastNow;
