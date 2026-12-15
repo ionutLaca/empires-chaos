@@ -1,6 +1,6 @@
 # Empires Chaos
 
-Joc de strategie în browser, inspirat de harta custom *Survival Chaos* din Warcraft 3.
+Joc de strategie 3D în browser, inspirat de harta custom *Survival Chaos* din Warcraft 3.
 Patru imperii istorice, așezate în cruce (câte unul la mijlocul fiecărei laturi a hărții), își trimit automat armatele pe culoare.
 Jocul este în limba engleză.
 Ultimul castel rămas în picioare câștigă.
@@ -40,7 +40,15 @@ la fiecare push pe `main`, la adresa https://ionutlaca.github.io/empires-chaos/
   (Temporar, până la economia din etapa 2.)
 - Când un castel cade, armata lui dispare, iar unitățile care mergeau spre el pornesc spre următorul inamic.
 
-Controale: **Space** = pauză, **1 / 2 / 3** = viteză 1x / 2x / 4x.
+## Controale
+
+| Ce | Cum |
+|---|---|
+| Mutarea camerei | Tragi cu mouse-ul (click stânga), **WASD** / săgeți, sau duci mouse-ul la marginea ecranului |
+| Zoom | Rotița mouse-ului (pe telefon: ciupit cu două degete) |
+| Rotirea camerei | **Q / E** sau tragi cu click dreapta |
+| Vederea inițială | **H** |
+| Pauză / viteză | **Space** = pauză, **1 / 2 / 3** = viteză 1x / 2x / 4x |
 
 ## Civilizații
 
@@ -64,8 +72,12 @@ src/
     civs.ts    civilizațiile și statisticile unităților
     map.ts     pozițiile castelelor și graful de culoare
     sim.ts     simularea: valuri, deplasare, luptă, eliminare
-  render/
-    GameScene.ts  desenarea cu Phaser
+  render3d/    desenarea 3D cu Three.js (nu conține logică de joc)
+    Renderer3D.ts  scena, luminile, umbrele și bucla de desenare
+    camera.ts      camera de tip RTS (mutare, zoom, rotire)
+    terrain.ts     terenul, dealurile, culoarele, copacii și pietrele
+    castles.ts     castelele (cu ruine când cad), barele de viață și numele
+    units.ts       unitățile, animațiile lor, barele de viață și proiectilele
   match.ts     pauză, viteză și pașii ficși ai simulării
   main.ts      meniul și panoul lateral (HTML)
 tests/         teste (Vitest) și scriptul de echilibrare
@@ -74,6 +86,8 @@ tests/         teste (Vitest) și scriptul de echilibrare
 ## Plan
 
 1. **Nucleul jocului:** hartă, culoare, valuri automate, luptă, eliminare *(gata)*
+   - **3D:** grafică 3D cu Three.js și cameră tip RTS *(gata, cu modele simple din forme geometrice)*
+   - **Modele 3D adevărate** pentru unități și castele
 2. **Economia:** aur, magazin, tier-uri de unități, upgrade-uri de atac și armură
 3. **AI-ul care cumpără upgrade-uri** și diferențe mai mari între civilizații
 4. **Eroii și turnurile**

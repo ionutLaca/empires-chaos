@@ -1,0 +1,113 @@
+import * as THREE from 'three';
+import type { MatchController } from '../match';
+import { RtsCamera } from './camera';
+import { CastleView } from './castles';
+import { buildTerrain } from './terrain';
+import { UnitsView } from './units';
+
+/**
+ * Desenează meciul în 3D cu Three.js. Nu conține logică de joc: la fiecare cadru
+ * avansează simularea (prin MatchController) și apoi îi desenează starea.
+ */
+export class Renderer3D {
+  private readonly renderer: THREE.WebGLRenderer;
+  private readonly scene = new THREE.Scene();
+  private readonly rts: RtsCamera;
+  private readonly castles: CastleView[];
+  private readonly units: UnitsView;
+  private readonly resizeObserver: ResizeObserver;
+  private frameId = 0;
+  private lastNow = performance.now();
+  private lastSimTime: number;
+
+  constructor(
+    private readonly container: HTMLElement,
+    private readonly match: MatchController,
+  ) {
+    this.renderer = new THREE.WebGLRenderer({ antialias: true });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.domElement.classList.add('game-canvas');
+    container.appendChild(this.renderer.domElement);
+
+    this.scene.background = new THREE.Color(0x9cc3e0);
+    this.scene.fog = new THREE.Fog(0x9cc3e0, 2200, 4200);
+
+    const hemi = new THREE.HemisphereLight(0xe8f2ff, 0x4d5a33, 1.6);
+    const sun = new THREE.DirectionalLight(0xfff1d6, 2.4);
+    sun.position.set(-520, 900, 380);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    const sc = sun.shadow.camera;
+    sc.left = -820;
+    sc.right = 820;
+    sc.top = 820;
+    sc.bottom = -820;
+    sc.near = 100;
+    sc.far = 2400;
+    sun.shadow.bias = -0.0006;
+    sun.shadow.normalBias = 0.6;
+    this.scene.add(hemi, sun);
+
+    this.scene.add(buildTerrain());
+    this.castles = match.sim.players.map((p) => new CastleView(p));
+    for (const c of this.castles) this.scene.add(c.group);
+    this.units = new UnitsView(match.sim);
+    this.scene.add(this.units.group);
+
+    this.rts = new RtsCamera(this.renderer.domElement);
+    this.lastSimTime = match.sim.time;
+
+    this.resizeObserver = new ResizeObserver(() => this.resize());
+    this.resizeObserver.observe(container);
+    this.resize();
+    this.frameId = requestAnimationFrame(this.frame);
+  }
+
+  /** Readuce camera la vederea inițială (toată harta). */
+  resetCamera(): void {
+    this.rts.reset();
+  }
+
+  dispose(): void {
+    cancelAnimationFrame(this.frameId);
+    this.resizeObserver.disconnect();
+    this.rts.dispose();
+    for (const c of this.castles) c.dispose();
+    this.units.dispose();
+    this.scene.traverse((o) => {
+      if (o instanceof THREE.Mesh) {
+        o.geometry.dispose();
+        (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m.dispose());
+      }
+    });
+    this.renderer.dispose();
+    this.renderer.domElement.remove();
+  }
+
+  private resize(): void {
+    const w = this.container.clientWidth || 1;
+    const h = this.container.clientHeight || 1;
+    this.renderer.setSize(w, h);
+    this.rts.setAspect(w / h);
+  }
+
+  private frame = (now: number): void => {
+    this.frameId = requestAnimationFrame(this.frame);
+    const realDt = Math.min(0.1, (now - this.lastNow) / 1000);
+    this.lastNow = now;
+
+    this.match.advance(now);
+    // Animațiile urmează timpul jocului: stau pe pauză și merg mai repede la 2x / 4x.
+    // După final simularea se oprește, dar lăsăm animațiile (castelul care se prăbușește) să se termine.
+    const simDt = this.match.sim.time - this.lastSimTime;
+    this.lastSimTime = this.match.sim.time;
+    const animDt = this.match.sim.isOver ? realDt : simDt;
+
+    this.rts.update(realDt);
+    for (const c of this.castles) c.update(animDt);
+    this.units.update(animDt, this.rts.camera);
+    this.renderer.render(this.scene, this.rts.camera);
+  };
+}

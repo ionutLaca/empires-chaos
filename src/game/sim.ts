@@ -4,7 +4,7 @@ import { CASTLE_POS, NODES, laneRoute, laneTargets, nearestNode, pathLength, sho
 import { Rng } from './rng';
 import { SpatialGrid } from './spatial';
 
-// Simularea jocului, fără nicio legătură cu grafica. Phaser doar desenează starea de aici,
+// Simularea jocului, fără nicio legătură cu grafica. Partea 3D (Three.js) doar desenează starea de aici,
 // așa că logica poate fi testată și rulată mai repede decât timpul real.
 
 export interface Castle {
@@ -56,6 +56,9 @@ export interface Projectile {
   owner: number;
   x: number;
   y: number;
+  /** De unde a pornit proiectilul (pentru grafică: traiectoria în arc). */
+  originX: number;
+  originY: number;
   target: Target;
   damage: number;
   fromCastle: boolean;
@@ -353,7 +356,7 @@ export class Simulation {
     if (u.kind === 'melee') {
       this.dealDamage(t, u.damage, u.owner);
     } else {
-      this.projectiles.push({ owner: u.owner, x: u.x, y: u.y, target: t, damage: u.damage, fromCastle: false, alive: true });
+      this.projectiles.push({ owner: u.owner, x: u.x, y: u.y, originX: u.x, originY: u.y, target: t, damage: u.damage, fromCastle: false, alive: true });
     }
   }
 
@@ -374,7 +377,7 @@ export class Simulation {
     });
     if (best) {
       c.cooldown = CASTLE.attackCooldown;
-      this.projectiles.push({ owner: c.owner, x: c.x, y: c.y, target: best, damage: CASTLE.damage, fromCastle: true, alive: true });
+      this.projectiles.push({ owner: c.owner, x: c.x, y: c.y, originX: c.x, originY: c.y, target: best, damage: CASTLE.damage, fromCastle: true, alive: true });
     }
   }
 
