@@ -15,7 +15,8 @@
         <button id="btn-start" class="primary" disabled>Start game</button>
         <p class="hint">
           Your units spawn automatically in waves and march down three lanes: two along the edges and one through the middle.
-          Destroy the castles of the other three empires to win.
+          Earn gold over time and for every kill, and spend it on upgrades: better weapons and armor, more soldiers,
+          stronger walls and new unit tiers. Destroy the castles of the other three empires to win.
         </p>
       </div>
     </section>
@@ -29,7 +30,10 @@
           <div><span>Wave</span><b id="hud-wave">0</b></div>
           <div><span>Next wave</span><b id="hud-next">-</b></div>
         </div>
-        <p class="hint power">Army strength (grows over time): <b id="hud-power">+0%</b><br><span id="hud-glory-rule"></span></p>
+        <div class="gold" title="Gold: you earn it over time and for every enemy you kill">
+          <span class="coin" aria-hidden="true"></span><b id="hud-gold">0</b><span id="hud-income"></span>
+        </div>
+        <div id="hud-shop" class="shop"></div>
         <div id="hud-players"></div>
         <div class="speed" role="group" aria-label="Game speed">
           <button data-speed="0" title="Space">Pause</button>

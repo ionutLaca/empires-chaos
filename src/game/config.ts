@@ -29,33 +29,14 @@ export const BUILDING_DAMAGE_MULT = 2;
 /** Poziția jucătorului uman: 0 = sus, 1 = dreapta, 2 = jos, 3 = stânga. */
 export const HUMAN_SLOT = 2;
 
-/** Câte unități pe culoar are un val, în funcție de numărul valului (0, 1, 2, ...). */
+/**
+ * Câte unități pe culoar are un val, în funcție de numărul valului (0, 1, 2, ...).
+ * Creșterea de bază e mică: diferențele vin din upgrade-urile cumpărate cu aur
+ * (Conscription adaugă soldați, Barracks adaugă unități grele și mașini de asediu).
+ */
 export function waveComposition(wave: number): { melee: number; ranged: number } {
   return {
-    melee: Math.min(3 + Math.floor(wave / 3), 12),
-    ranged: Math.min(2 + Math.floor(wave / 5), 8),
+    melee: Math.min(3 + Math.floor(wave / 4), 8),
+    ranged: Math.min(2 + Math.floor(wave / 6), 5),
   };
-}
-
-/**
- * Armatele devin mai puternice cu timpul (viață și daune), dar castelele nu.
- * Astfel apărarea cedează treptat și meciul nu rămâne blocat la nesfârșit.
- * În etapa 2, upgrade-urile cumpărate cu aur vor adăuga diferențe între jucători.
- */
-export const POWER_PER_MINUTE = 0.06;
-
-export function armyPower(timeSec: number): number {
-  return 1 + POWER_PER_MINUTE * (timeSec / 60);
-}
-
-/**
- * Glorie: la fiecare KILLS_PER_GLORY unități ucise, armata unui imperiu primește
- * încă GLORY_BONUS viață și daune. Cine câștigă luptele devine mai puternic și începe să împingă.
- * (Temporar, până la economia din etapa 2: atunci aurul pe unități ucise va juca acest rol.)
- */
-export const KILLS_PER_GLORY = 30;
-export const GLORY_BONUS = 0.04;
-
-export function gloryLevel(kills: number): number {
-  return Math.floor(kills / KILLS_PER_GLORY);
 }

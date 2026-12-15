@@ -1,5 +1,7 @@
-import { BUILDING_DAMAGE_MULT, CASTLE, FIRST_WAVE_DELAY, PROJECTILE_SPEED, WAVE_INTERVAL, WORLD_SIZE, armyPower, GLORY_BONUS, gloryLevel, waveComposition } from './config';
-import { CIV_BY_ID, type CivDef, type CivId, type UnitKind, type UnitStats } from './civs';
+import { AiPlayer, PERSONALITIES, type Personality } from './ai';
+import { BUILDING_DAMAGE_MULT, CASTLE, FIRST_WAVE_DELAY, PROJECTILE_SPEED, WAVE_INTERVAL, WORLD_SIZE, waveComposition } from './config';
+import { CIV_BY_ID, isRangedKind, type CivDef, type CivId, type UnitKind, type UnitStats } from './civs';
+import { ECONOMY, EFFECTS, UPGRADE_BY_ID, emptyLevels, type UpgradeId, type UpgradeLevels } from './economy';
 import { CASTLE_POS, NODES, laneRoute, laneTargets, nearestNode, pathLength, shortestPath, type Vec } from './map';
 import { Rng } from './rng';
 import { SpatialGrid } from './spatial';
@@ -30,8 +32,6 @@ export interface Unit {
   y: number;
   hp: number;
   maxHp: number;
-  damage: number;
-  armor: number;
   radius: number;
   alive: boolean;
   cooldown: number;
@@ -61,7 +61,11 @@ export interface Projectile {
   originY: number;
   target: Target;
   damage: number;
+  /** Multiplicatorul de daune dacă ținta e un castel. */
+  buildingMult: number;
   fromCastle: boolean;
+  /** Cum arată proiectilul: săgeată sau piatră (castelele și mașinile de asediu aruncă pietre). */
+  visual: 'arrow' | 'stone';
   alive: boolean;
 }
 
@@ -70,6 +74,11 @@ export interface PlayerState {
   civ: CivDef;
   isHuman: boolean;
   castle: Castle;
+  /** Personalitatea calculatorului (null pentru jucătorul uman). */
+  personality: Personality | null;
+  gold: number;
+  /** Nivelul fiecărui upgrade cumpărat. */
+  levels: UpgradeLevels;
   kills: number;
   unitsLost: number;
   eliminatedAt: number | null;
@@ -80,11 +89,13 @@ export interface PlayerState {
 export type SimEvent =
   | { type: 'wave'; wave: number }
   | { type: 'castleDestroyed'; slot: number; by: number }
+  | { type: 'upgrade'; slot: number; id: UpgradeId; level: number }
   | { type: 'gameOver'; winner: number };
 
 export interface SimOptions {
   /** Civilizația fiecărei poziții (0..3). */
   civs: CivId[];
+  /** Poziția jucătorului uman; -1 înseamnă că toți patru sunt controlați de calculator. */
   humanSlot: number;
   seed?: number;
 }
@@ -109,14 +120,20 @@ export class Simulation {
   private nextUnitId = 1;
   private readonly rng: Rng;
   private readonly grid = new SpatialGrid<Unit>(WORLD_SIZE, 80);
+  private readonly ais: AiPlayer[] = [];
 
   constructor(opts: SimOptions) {
     if (opts.civs.length !== 4) throw new Error('The simulation needs exactly 4 civilizations');
-    this.rng = new Rng(opts.seed ?? Date.now());
+    const seed = opts.seed ?? Date.now();
+    this.rng = new Rng(seed);
+    const personalities = this.rng.shuffle(PERSONALITIES);
     this.players = opts.civs.map((civId, slot) => ({
       slot,
       civ: CIV_BY_ID[civId],
       isHuman: slot === opts.humanSlot,
+      personality: slot === opts.humanSlot ? null : personalities[slot],
+      gold: ECONOMY.startGold,
+      levels: emptyLevels(),
       castle: {
         isCastle: true,
         owner: slot,
@@ -134,6 +151,9 @@ export class Simulation {
       eliminatedAt: null,
       place: null,
     }));
+    for (const p of this.players) {
+      if (p.personality) this.ais.push(new AiPlayer(p.slot, p.personality, new Rng(seed * 31 + p.slot * 7919 + 1)));
+    }
   }
 
   get isOver(): boolean {
@@ -156,9 +176,62 @@ export class Simulation {
     return n;
   }
 
+  // ---------------------------------------------------------------- economie
+
+  /** Aurul pe secundă al unui jucător. */
+  income(slot: number): number {
+    return ECONOMY.baseIncome + ECONOMY.incomePerTrade * this.players[slot].levels.trade;
+  }
+
+  /** Costul următorului nivel al unui upgrade, sau null dacă nu se mai poate cumpăra. */
+  upgradeCost(slot: number, id: UpgradeId): number | null {
+    const p = this.players[slot];
+    const def = UPGRADE_BY_ID[id];
+    if (!p.castle.alive || this.isOver || p.levels[id] >= def.maxLevel) return null;
+    return def.cost(p.levels[id]);
+  }
+
+  canBuy(slot: number, id: UpgradeId): boolean {
+    const cost = this.upgradeCost(slot, id);
+    return cost !== null && this.players[slot].gold >= cost;
+  }
+
+  /** Cumpără următorul nivel al unui upgrade. Întoarce false dacă nu se poate (aur insuficient, nivel maxim). */
+  buy(slot: number, id: UpgradeId): boolean {
+    const cost = this.upgradeCost(slot, id);
+    const p = this.players[slot];
+    if (cost === null || p.gold < cost) return false;
+    p.gold -= cost;
+    p.levels[id]++;
+    if (id === 'fortify') {
+      const extra = CASTLE.hp * EFFECTS.fortifyHpPerLevel;
+      p.castle.maxHp += extra;
+      p.castle.hp += extra;
+    }
+    this.events.push({ type: 'upgrade', slot, id, level: p.levels[id] });
+    return true;
+  }
+
+  /** Daunele unei unități, cu upgrade-ul „Forged Weapons” (se aplică și unităților deja pe hartă). */
+  unitDamage(u: Unit): number {
+    return u.stats.damage * (1 + EFFECTS.attackPerLevel * this.players[u.owner].levels.attack);
+  }
+
+  /** Armura unei entități; la unități include upgrade-ul „Tempered Armor”. */
+  armorOf(t: Target): number {
+    return t.isCastle ? t.armor : t.stats.armor + EFFECTS.armorPerLevel * this.players[t.owner].levels.armor;
+  }
+
+  castleDamage(slot: number): number {
+    return CASTLE.damage * (1 + EFFECTS.fortifyDamagePerLevel * this.players[slot].levels.fortify);
+  }
+
   step(dt: number): void {
     if (this.isOver) return;
     this.time += dt;
+
+    for (const p of this.players) if (p.castle.alive) p.gold += this.income(p.slot) * dt;
+    for (const ai of this.ais) ai.update(this);
 
     if (this.time >= this.nextWaveAt) {
       this.spawnWave();
@@ -194,21 +267,30 @@ export class Simulation {
         if (targetBase === null) continue;
         // Unitățile ies pe culoarul lor, chiar dacă vecinul a fost eliminat: merg prin baza lui mai departe.
         const route = targetBase === laneTarget ? nodes : [...nodes, ...shortestPath(laneTarget, targetBase).slice(1)];
-        this.spawnGroup(player, route, targetBase, comp.melee, comp.ranged);
+        this.spawnGroup(player, route, targetBase, this.waveKinds(player, comp));
       }
     }
   }
 
-  private spawnGroup(player: PlayerState, route: number[], targetBase: number, melee: number, ranged: number): void {
+  /** Unitățile unui grup de pe un culoar, de la cele din față la cele din spate. */
+  private waveKinds(player: PlayerState, comp: { melee: number; ranged: number }): UnitKind[] {
+    const { tier, levy } = player.levels;
+    return [
+      ...Array<UnitKind>(tier >= 1 ? 1 : 0).fill('heavy'),
+      ...Array<UnitKind>(comp.melee + levy).fill('melee'),
+      ...Array<UnitKind>(comp.ranged).fill('ranged'),
+      ...Array<UnitKind>(tier >= 2 ? 1 : 0).fill('siege'),
+    ];
+  }
+
+  private spawnGroup(player: PlayerState, route: number[], targetBase: number, kinds: UnitKind[]): void {
     const origin = CASTLE_POS[player.slot];
     const first = NODES[route[1]];
     const len = Math.hypot(first.x - origin.x, first.y - origin.y);
     const dir = { x: (first.x - origin.x) / len, y: (first.y - origin.y) / len };
     const start = CASTLE.radius + 16;
-    const kinds: UnitKind[] = [...Array(melee).fill('melee'), ...Array(ranged).fill('ranged')];
-    const power = armyPower(this.time) * (1 + GLORY_BONUS * gloryLevel(player.kills));
     kinds.forEach((kind, i) => {
-      // Cei de corp la corp merg în față, arcașii în spate.
+      // Unitățile grele și cei de corp la corp merg în față, arcașii și mașinile de asediu în spate.
       const row = Math.floor(i / 2);
       const ahead = start + (kinds.length / 2 - row) * SPAWN_SPACING;
       const offset = (i % 2 === 0 ? -1 : 1) * this.rng.range(4, 20);
@@ -221,10 +303,8 @@ export class Simulation {
         stats,
         x: origin.x + dir.x * ahead - dir.y * offset,
         y: origin.y + dir.y * ahead + dir.x * offset,
-        hp: stats.hp * power,
-        maxHp: stats.hp * power,
-        damage: stats.damage * power,
-        armor: stats.armor,
+        hp: stats.hp,
+        maxHp: stats.hp,
         radius: stats.radius,
         alive: true,
         cooldown: this.rng.range(0, stats.attackCooldown),
@@ -247,13 +327,19 @@ export class Simulation {
     u.attackFlash = Math.max(0, u.attackFlash - dt);
     u.retargetIn -= dt;
 
-    const aggro = u.kind === 'melee' ? MELEE_AGGRO : u.stats.range + RANGED_AGGRO_EXTRA;
+    const aggro = isRangedKind(u.kind) ? u.stats.range + RANGED_AGGRO_EXTRA : MELEE_AGGRO;
 
     if (u.target && (!u.target.alive || this.gap(u, u.target) > aggro * LEASH_FACTOR)) u.target = null;
     if (u.retargetIn <= 0) {
       u.retargetIn = RETARGET_INTERVAL;
-      // Preferă unitățile din apropiere; castelele sunt atacate doar când nu e nimeni de apărat.
-      u.target = this.findUnitTarget(u, aggro) ?? this.findCastleTarget(u, aggro) ?? (u.target?.alive ? u.target : null);
+      const keep = u.target?.alive ? u.target : null;
+      if (u.kind === 'siege') {
+        // Mașinile de asediu trag în castele de câte ori pot; în unități doar dacă nu au altceva.
+        u.target = this.findCastleTarget(u, aggro) ?? this.findUnitTarget(u, aggro) ?? keep;
+      } else {
+        // Ceilalți preferă unitățile din apropiere; castelele sunt atacate doar când nu e nimeni de apărat.
+        u.target = this.findUnitTarget(u, aggro) ?? this.findCastleTarget(u, aggro) ?? keep;
+      }
     }
 
     const t = u.target;
@@ -353,10 +439,23 @@ export class Simulation {
   private attack(u: Unit, t: Target): void {
     u.cooldown = u.stats.attackCooldown;
     u.attackFlash = 0.12;
-    if (u.kind === 'melee') {
-      this.dealDamage(t, u.damage, u.owner);
+    const buildingMult = u.stats.buildingMult ?? BUILDING_DAMAGE_MULT;
+    if (!isRangedKind(u.kind)) {
+      this.dealDamage(t, this.unitDamage(u), u.owner, buildingMult);
     } else {
-      this.projectiles.push({ owner: u.owner, x: u.x, y: u.y, originX: u.x, originY: u.y, target: t, damage: u.damage, fromCastle: false, alive: true });
+      this.projectiles.push({
+        owner: u.owner,
+        x: u.x,
+        y: u.y,
+        originX: u.x,
+        originY: u.y,
+        target: t,
+        damage: this.unitDamage(u),
+        buildingMult,
+        fromCastle: false,
+        visual: u.kind === 'siege' ? 'stone' : 'arrow',
+        alive: true,
+      });
     }
   }
 
@@ -377,7 +476,19 @@ export class Simulation {
     });
     if (best) {
       c.cooldown = CASTLE.attackCooldown;
-      this.projectiles.push({ owner: c.owner, x: c.x, y: c.y, originX: c.x, originY: c.y, target: best, damage: CASTLE.damage, fromCastle: true, alive: true });
+      this.projectiles.push({
+        owner: c.owner,
+        x: c.x,
+        y: c.y,
+        originX: c.x,
+        originY: c.y,
+        target: best,
+        damage: this.castleDamage(c.owner),
+        buildingMult: 1,
+        fromCastle: true,
+        visual: 'stone',
+        alive: true,
+      });
     }
   }
 
@@ -392,7 +503,7 @@ export class Simulation {
     const stepLen = PROJECTILE_SPEED * dt;
     if (d <= stepLen + p.target.radius * 0.5) {
       p.alive = false;
-      this.dealDamage(p.target, p.damage, p.owner);
+      this.dealDamage(p.target, p.damage, p.owner, p.buildingMult);
       return;
     }
     p.x += (dx / d) * stepLen;
@@ -404,16 +515,18 @@ export class Simulation {
     return 1 - (armor * 0.06) / (1 + armor * 0.06);
   }
 
-  private dealDamage(t: Target, amount: number, by: number): void {
+  private dealDamage(t: Target, amount: number, by: number, buildingMult: number): void {
     if (!t.alive) return;
-    t.hp -= amount * Simulation.armorMultiplier(t.armor) * (t.isCastle ? BUILDING_DAMAGE_MULT : 1);
+    t.hp -= amount * Simulation.armorMultiplier(this.armorOf(t)) * (t.isCastle ? buildingMult : 1);
     if (t.hp > 0) return;
     t.hp = 0;
     t.alive = false;
     if (t.isCastle) {
+      if (this.players[by].castle.alive) this.players[by].gold += ECONOMY.castleBounty;
       this.destroyCastle(t.owner, by);
     } else {
       this.players[by].kills++;
+      this.players[by].gold += t.stats.bounty;
       this.players[t.owner].unitsLost++;
     }
   }
@@ -443,7 +556,7 @@ export class Simulation {
     for (const u of this.units) if (u.alive) this.grid.insert(u);
     for (const u of this.units) {
       if (!u.alive) continue;
-      this.grid.query(u.x, u.y, 16, (o) => {
+      this.grid.query(u.x, u.y, 22, (o) => {
         if (o === u || !o.alive || o.id < u.id) return;
         let dx = o.x - u.x;
         let dy = o.y - u.y;

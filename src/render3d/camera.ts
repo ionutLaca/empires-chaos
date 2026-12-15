@@ -124,7 +124,13 @@ export class RtsCamera {
   };
 
   private onPointerMove = (e: PointerEvent): void => {
-    if (e.pointerType === 'mouse') this.mouse = { x: e.clientX, y: e.clientY };
+    if (e.pointerType === 'mouse') {
+      // Derularea la margine contează doar cât timp mouse-ul e deasupra hărții
+      // (nu și când e pe panoul lateral, de exemplu în magazin).
+      const r = this.dom.getBoundingClientRect();
+      const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+      this.mouse = inside ? { x: e.clientX, y: e.clientY } : null;
+    }
     const p = this.pointers.get(e.pointerId);
     if (!p) return;
     const dx = e.clientX - p.x;

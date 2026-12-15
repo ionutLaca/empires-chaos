@@ -12,7 +12,7 @@ let unfinished = 0;
 
 for (let g = 0; g < GAMES; g++) {
   const civs = new Rng(1000 + g).shuffle(PLAYABLE_CIVS.map((c) => c.id)) as CivId[];
-  const sim = new Simulation({ civs, humanSlot: 3, seed: 1000 + g });
+  const sim = new Simulation({ civs, humanSlot: -1, seed: 1000 + g });
   for (let i = 0; i < (40 * 60) / SIM_DT && !sim.isOver; i++) sim.step(SIM_DT);
   if (!sim.isOver) {
     unfinished++;
