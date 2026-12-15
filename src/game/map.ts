@@ -95,6 +95,15 @@ export function shortestPath(from: number, to: number): number[] {
   return path[0] === from ? path : [];
 }
 
+/** Distanța de la un punct la segmentul [a, b]. */
+export function distToSegment(p: Vec, a: Vec, b: Vec): number {
+  const abx = b.x - a.x;
+  const aby = b.y - a.y;
+  const len2 = abx * abx + aby * aby;
+  const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * abx + (p.y - a.y) * aby) / len2));
+  return Math.hypot(p.x - (a.x + abx * t), p.y - (a.y + aby * t));
+}
+
 export function nearestNode(p: Vec): number {
   let bestI = 0;
   let bestD = Infinity;

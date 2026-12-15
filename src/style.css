@@ -157,6 +157,15 @@ button.active {
   font-size: 0.85rem;
 }
 
+.civ-card .cls {
+  font-size: 0.72rem;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0 4px;
+  white-space: nowrap;
+}
+
 #btn-start {
   font-size: 1.15rem;
   padding: 0.7rem 2rem;

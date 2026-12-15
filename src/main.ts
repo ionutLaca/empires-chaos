@@ -1,6 +1,7 @@
 import './style.css';
 import { CIVS, PLAYABLE_CIVS, type CivDef, type CivId } from './game/civs';
 import { HUMAN_SLOT } from './game/config';
+import { CLASS_NAMES, COUNTER_RULES } from './game/counters';
 import { UPGRADES, UPGRADE_BY_ID, type UpgradeId } from './game/economy';
 import { Rng } from './game/rng';
 import { Simulation, type SimEvent } from './game/sim';
@@ -30,10 +31,10 @@ function renderMenu(): void {
       <p class="bonus">${civ.bonus}</p>
       <p>${civ.description}</p>
       <ul>
-        <li>Melee: ${civ.units.melee.name}</li>
-        <li>Ranged: ${civ.units.ranged.name}</li>
-        <li>Tier 2: ${civ.units.heavy.name}</li>
-        <li>Tier 3: ${civ.units.siege.name}</li>
+        <li>${civ.units.melee.name} <span class="cls">${CLASS_NAMES[civ.units.melee.unitClass]}</span></li>
+        <li>${civ.units.ranged.name} <span class="cls">${CLASS_NAMES[civ.units.ranged.unitClass]}</span></li>
+        <li>Tier 2: ${civ.units.heavy.name} <span class="cls">${CLASS_NAMES[civ.units.heavy.unitClass]}</span></li>
+        <li>Tier 3: ${civ.units.siege.name} <span class="cls">${CLASS_NAMES[civ.units.siege.unitClass]}</span></li>
       </ul>`;
     card.addEventListener('click', () => {
       selectedCiv = civ.id;
@@ -254,6 +255,7 @@ function showOverlay(title: string, text: string, canSpectate: boolean): void {
 if (import.meta.env.DEV) Object.assign(window, { ec: () => match, ecr: () => renderer });
 
 renderMenu();
+document.querySelectorAll('.counter-rules').forEach((el) => (el.textContent = COUNTER_RULES));
 
 $('btn-start').addEventListener('click', () => selectedCiv && startMatch(selectedCiv));
 $('btn-menu').addEventListener('click', showMenu);

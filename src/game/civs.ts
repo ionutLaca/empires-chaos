@@ -10,10 +10,17 @@ export const UNIT_KINDS: UnitKind[] = ['melee', 'ranged', 'heavy', 'siege'];
 /** Ce model 3D folosește unitatea (doar pentru grafică). */
 export type UnitModel = 'infantry' | 'archer' | 'rider' | 'brute' | 'catapult';
 
+/**
+ * Clasa unității, pentru sistemul de counter-e (cine bate pe cine, vezi counters.ts).
+ * Deocamdată e simplu; mai târziu vom avea și tipuri de armură (light / heavy) și sulițași / spadasini.
+ */
+export type UnitClass = 'infantry' | 'archer' | 'cavalry' | 'siege';
+
 export interface UnitStats {
   name: string;
   kind: UnitKind;
   model: UnitModel;
+  unitClass: UnitClass;
   hp: number;
   damage: number;
   armor: number;
@@ -49,15 +56,19 @@ export function isRangedKind(kind: UnitKind): boolean {
 
 const R = { infantry: 7, archer: 6, rider: 9, brute: 9, catapult: 10 } as const;
 
-type Base = Omit<UnitStats, 'kind' | 'radius' | 'bounty'>;
-const melee = (s: Base): UnitStats => ({ ...s, kind: 'melee', radius: R[s.model], bounty: 5 });
-const ranged = (s: Base): UnitStats => ({ ...s, kind: 'ranged', radius: R[s.model], bounty: 6 });
-const heavy = (s: Base): UnitStats => ({ ...s, kind: 'heavy', radius: R[s.model], bounty: 12 });
+/** Clasa fiecărui model: călăreții (și carele) sunt cavalerie, Huscarl-ul e infanterie grea. */
+const CLASS_OF: Record<UnitModel, UnitClass> = { infantry: 'infantry', archer: 'archer', rider: 'cavalry', brute: 'infantry', catapult: 'siege' };
+
+type Base = Omit<UnitStats, 'kind' | 'radius' | 'bounty' | 'unitClass'>;
+const melee = (s: Base): UnitStats => ({ ...s, kind: 'melee', unitClass: CLASS_OF[s.model], radius: R[s.model], bounty: 5 });
+const ranged = (s: Base): UnitStats => ({ ...s, kind: 'ranged', unitClass: CLASS_OF[s.model], radius: R[s.model], bounty: 6 });
+const heavy = (s: Base): UnitStats => ({ ...s, kind: 'heavy', unitClass: CLASS_OF[s.model], radius: R[s.model], bounty: 12 });
 /** Mașină de asediu: lentă, rază mare, foarte puternică împotriva castelelor. */
 const siege = (name: string, extra: Partial<Base> = {}): UnitStats => ({
   name,
   kind: 'siege',
   model: 'catapult',
+  unitClass: 'siege',
   hp: 260,
   damage: 40,
   armor: 2,

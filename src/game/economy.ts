@@ -1,6 +1,7 @@
 // Economia: aur, venit și upgrade-urile pe care le cumpără fiecare imperiu.
 
 import type { CivDef } from './civs';
+import { CLASS_NAMES } from './counters';
 
 export const ECONOMY = {
   startGold: 200,
@@ -38,8 +39,10 @@ export const UPGRADES: UpgradeDef[] = [
     name: 'Barracks',
     maxLevel: 2,
     cost: (l) => [450, 1000][l],
-    describe: (l, civ) =>
-      `Tier ${l + 2}: unlocks the ${(l === 0 ? civ.units.heavy : civ.units.siege).name}, one per lane each wave`,
+    describe: (l, civ) => {
+      const u = l === 0 ? civ.units.heavy : civ.units.siege;
+      return `Tier ${l + 2}: unlocks the ${u.name} (${CLASS_NAMES[u.unitClass].toLowerCase()}), one per lane each wave`;
+    },
   },
   {
     id: 'attack',
