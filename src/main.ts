@@ -1,7 +1,9 @@
 import './style.css';
+import { ACTION_NAMES } from './game/ai';
 import { CIVS, PLAYABLE_CIVS, type CivDef, type CivId } from './game/civs';
 import { HUMAN_SLOT } from './game/config';
-import { UPGRADES, UPGRADE_BY_ID, type UpgradeId } from './game/economy';
+import { CLASS_NAMES, COUNTER_RULES } from './game/counters';
+import { UPGRADES, UPGRADE_BY_ID, upgradeLevel, type UpgradeId } from './game/economy';
 import { Rng } from './game/rng';
 import { Simulation, type SimEvent } from './game/sim';
 import { MatchController } from './match';
@@ -14,7 +16,10 @@ let renderer: Renderer3D | null = null;
 let match: MatchController | null = null;
 let hudTimer: number | undefined;
 let log: string[] = [];
+/** Jucătorul a pierdut, dar a ales să privească în continuare. */
 let spectating = false;
+/** Modul spectator: patru calculatoare joacă între ele, fără jucător uman. */
+let watchOnly = false;
 
 // ------------------------------------------------------------------ meniu
 
@@ -30,10 +35,10 @@ function renderMenu(): void {
       <p class="bonus">${civ.bonus}</p>
       <p>${civ.description}</p>
       <ul>
-        <li>Melee: ${civ.units.melee.name}</li>
-        <li>Ranged: ${civ.units.ranged.name}</li>
-        <li>Tier 2: ${civ.units.heavy.name}</li>
-        <li>Tier 3: ${civ.units.siege.name}</li>
+        <li>${civ.units.melee.name} <span class="cls">${CLASS_NAMES[civ.units.melee.unitClass]}</span></li>
+        <li>${civ.units.ranged.name} <span class="cls">${CLASS_NAMES[civ.units.ranged.unitClass]}</span></li>
+        <li>Tier 2: ${civ.units.heavy.name} <span class="cls">${CLASS_NAMES[civ.units.heavy.unitClass]}</span></li>
+        <li>Tier 3: ${civ.units.siege.name} <span class="cls">${CLASS_NAMES[civ.units.siege.unitClass]}</span></li>
       </ul>`;
     card.addEventListener('click', () => {
       selectedCiv = civ.id;
@@ -54,16 +59,20 @@ function showMenu(): void {
 
 // ------------------------------------------------------------------ meci
 
-function startMatch(civId: CivId): void {
+/** Pornește un meci; fără civilizație (null), e modul spectator: patru calculatoare între ele. */
+function startMatch(civId: CivId | null): void {
   stopMatch();
   const seed = Date.now() >>> 0;
   const others = new Rng(seed).shuffle(PLAYABLE_CIVS.filter((c) => c.id !== civId).map((c) => c.id));
   const civs: CivId[] = [];
-  for (let slot = 0; slot < 4; slot++) civs.push(slot === HUMAN_SLOT ? civId : others.shift()!);
+  for (let slot = 0; slot < 4; slot++) civs.push(slot === HUMAN_SLOT && civId ? civId : others.shift()!);
 
-  match = new MatchController(new Simulation({ civs, humanSlot: HUMAN_SLOT, seed }));
+  watchOnly = civId === null;
+  match = new MatchController(new Simulation({ civs, humanSlot: watchOnly ? -1 : HUMAN_SLOT, seed }));
   log = [];
   spectating = false;
+  $('hud-economy').classList.toggle('hidden', watchOnly);
+  $('hud-watch').classList.toggle('hidden', !watchOnly);
 
   $('menu').classList.add('hidden');
   $('overlay').classList.add('hidden');
@@ -137,12 +146,25 @@ function updateHud(): void {
         <div class="player ${c.alive ? '' : 'dead'} ${p.isHuman ? 'me' : ''}" style="--civ:${p.civ.css}">
           <div class="top"><span>${p.civ.name}${p.isHuman ? ' (You)' : ''}</span><span>${c.alive ? hp + '%' : '✖'}</span></div>
           <div class="hpbar"><i style="width:${hp}%"></i></div>
-          <div class="meta">Castle: ${status}<br>Units: ${sim.unitCount(p.slot)} · Kills: ${p.kills}<br>Tier ${p.levels.tier + 1} · Attack ${p.levels.attack} · Armor ${p.levels.armor}</div>
+          <div class="meta">Castle: ${status}<br>Units: ${sim.unitCount(p.slot)} · Kills: ${p.kills}<br>Tier ${p.levels.tier + 1} · Attack ${p.levels.attack} · Armor ${p.levels.armor}${watchOnly ? aiDetails(p.slot) : ''}</div>
         </div>`;
     })
     .join('');
 
   $('hud-log').innerHTML = log.map((l) => `<li>${l}</li>`).join('');
+}
+
+/** În modul spectator: ce face fiecare calculator (personalitate, aur, ce vrea să cumpere). */
+function aiDetails(slot: number): string {
+  const sim = match!.sim;
+  const p = sim.players[slot];
+  const ai = sim.aiFor(slot);
+  if (!ai || !p.castle.alive) return '';
+  const l = p.levels;
+  const plan = ai.goal ? `${ai.defending ? 'Defending: ' : 'Next: '}${ACTION_NAMES[ai.goal]}` : '';
+  const personality = ai.personality[0].toUpperCase() + ai.personality.slice(1);
+  return `<br>Conscription ${l.levyMelee} + ${l.levyRanged} · Fortify ${l.fortify} · Trade ${l.trade} · Extra waves ${p.reinforcements}
+    <br><span class="ai">${personality} AI · ${Math.floor(p.gold)} g${plan ? ' · ' + plan : ''}</span>`;
 }
 
 // ------------------------------------------------------------------ magazin (upgrade-uri)
@@ -151,31 +173,47 @@ function updateHud(): void {
  * Butoanele de upgrade sunt create o singură dată pe meci și apoi doar actualizate.
  * (Dacă le-am reconstrui la fiecare actualizare a HUD-ului, click-urile s-ar pierde.)
  */
-const shopButtons = new Map<UpgradeId, HTMLButtonElement>();
+type ShopId = UpgradeId | 'reinforcements';
+const shopButtons = new Map<ShopId, HTMLButtonElement>();
 
 function buildShop(): void {
   const shop = $('hud-shop');
   shop.innerHTML = '';
   shopButtons.clear();
-  for (const up of UPGRADES) {
+  const me = match?.sim.players.find((p) => p.isHuman);
+  if (!me) return;
+  const units = me.civ.units;
+  const entries: { id: ShopId; name: string }[] = [
+    ...UPGRADES.map((up) => ({
+      id: up.id,
+      // Conscription are câte un buton pentru fiecare tip de soldat, cu nivelul maxim comun.
+      name: up.id === 'levyMelee' ? `${up.name}: ${units.melee.name}` : up.id === 'levyRanged' ? `${up.name}: ${units.ranged.name}` : up.name,
+    })),
+    { id: 'reinforcements', name: 'Reinforcements' },
+  ];
+  for (const entry of entries) {
     const b = document.createElement('button');
     b.className = 'upgrade';
-    b.dataset.id = up.id;
+    b.dataset.id = entry.id;
     b.innerHTML = `
-      <span class="up-top"><b>${up.name}</b><span class="up-cost"></span></span>
+      <span class="up-top"><b></b><span class="up-cost"></span></span>
       <span class="up-desc"></span>
       <span class="up-level"></span>`;
-    b.addEventListener('click', () => buyUpgrade(up.id));
+    b.querySelector('b')!.textContent = entry.name;
+    b.addEventListener('click', () => buyShopItem(entry.id));
     shop.appendChild(b);
-    shopButtons.set(up.id, b);
+    shopButtons.set(entry.id, b);
   }
   updateShop();
 }
 
-function buyUpgrade(id: UpgradeId): void {
+function buyShopItem(id: ShopId): void {
   if (!match) return;
-  const me = match.sim.players.find((p) => p.isHuman);
-  if (me && match.sim.buy(me.slot, id)) updateHud();
+  const sim = match.sim;
+  const me = sim.players.find((p) => p.isHuman);
+  if (!me) return;
+  const ok = id === 'reinforcements' ? sim.callReinforcements(me.slot) : sim.buy(me.slot, id);
+  if (ok) updateHud();
 }
 
 function updateShop(): void {
@@ -184,13 +222,25 @@ function updateShop(): void {
   const me = sim.players.find((p) => p.isHuman);
   if (!me) return;
   for (const [id, b] of shopButtons) {
+    if (id === 'reinforcements') {
+      const cost = sim.reinforcementCost(me.slot);
+      setText(b.querySelector('.up-cost')!, cost === null ? '-' : `${cost} g`);
+      setText(b.querySelector('.up-desc')!, 'Send an extra wave right now, with the same troops as a normal wave');
+      const n = me.reinforcements;
+      setText(b.querySelector('.up-level')!, `Called ${n} time${n === 1 ? '' : 's'} · price grows with each wave`);
+      b.disabled = cost === null || me.gold < cost;
+      continue;
+    }
     const def = UPGRADE_BY_ID[id];
-    const level = me.levels[id];
+    const level = upgradeLevel(me.levels, id);
     const cost = sim.upgradeCost(me.slot, id);
     const maxed = level >= def.maxLevel;
+    let levelText = `Level ${level} / ${def.maxLevel}`;
+    if (id === 'tier') levelText = `Tier ${level + 1} / ${def.maxLevel + 1}`;
+    else if (def.pool) levelText = `Level ${level} / ${def.maxLevel} (shared) · ${me.levels[id]} of these`;
     setText(b.querySelector('.up-cost')!, maxed ? 'MAX' : cost === null ? '-' : `${cost} g`);
-    setText(b.querySelector('.up-desc')!, maxed ? 'Fully upgraded.' : def.describe(level, me.civ));
-    setText(b.querySelector('.up-level')!, id === 'tier' ? `Tier ${level + 1} / ${def.maxLevel + 1}` : `Level ${level} / ${def.maxLevel}`);
+    setText(b.querySelector('.up-desc')!, maxed ? 'Fully upgraded.' : def.describe(me.levels[id], me.civ));
+    setText(b.querySelector('.up-level')!, levelText);
     b.disabled = !sim.canBuy(me.slot, id);
     b.classList.toggle('maxed', maxed);
   }
@@ -223,11 +273,16 @@ function handleEvents(events: SimEvent[]): void {
       const unit = e.level === 1 ? p.civ.units.heavy : p.civ.units.siege;
       const who = p.isHuman ? 'You' : `The ${p.civ.name}`;
       pushLog(`${fmtTime(sim.time)} – ${who} reached Tier ${e.level + 1} and unlocked the ${unit.name}.`);
+    } else if (e.type === 'reinforcements') {
+      const p = sim.players[e.slot];
+      pushLog(`${fmtTime(sim.time)} – ${p.isHuman ? 'You' : `The ${p.civ.name}`} sent an extra wave.`);
     } else if (e.type === 'gameOver') {
       const winner = sim.players[e.winner];
       pushLog(`${fmtTime(sim.time)} – The ${winner.civ.name} win the game!`);
-      const human = sim.players.find((p) => p.isHuman)!;
-      if (winner.isHuman) {
+      const human = sim.players.find((p) => p.isHuman);
+      if (!human) {
+        showOverlay('Game over', `The ${winner.civ.name} win after ${fmtTime(sim.time)}.`, false);
+      } else if (winner.isHuman) {
         showOverlay('Victory!', `The ${winner.civ.name} destroyed every enemy castle in ${fmtTime(sim.time)}.`, false);
       } else {
         showOverlay('Game over', `The ${winner.civ.name} win. You finished ${ordinal(human.place!)} of 4.`, false);
@@ -254,8 +309,10 @@ function showOverlay(title: string, text: string, canSpectate: boolean): void {
 if (import.meta.env.DEV) Object.assign(window, { ec: () => match, ecr: () => renderer });
 
 renderMenu();
+document.querySelectorAll('.counter-rules').forEach((el) => (el.textContent = COUNTER_RULES));
 
 $('btn-start').addEventListener('click', () => selectedCiv && startMatch(selectedCiv));
+$('btn-watch').addEventListener('click', () => startMatch(null));
 $('btn-menu').addEventListener('click', showMenu);
 $('btn-again').addEventListener('click', showMenu);
 $('btn-spectate').addEventListener('click', () => {

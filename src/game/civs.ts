@@ -10,10 +10,17 @@ export const UNIT_KINDS: UnitKind[] = ['melee', 'ranged', 'heavy', 'siege'];
 /** Ce model 3D folosește unitatea (doar pentru grafică). */
 export type UnitModel = 'infantry' | 'archer' | 'rider' | 'brute' | 'catapult';
 
+/**
+ * Clasa unității, pentru sistemul de counter-e (cine bate pe cine, vezi counters.ts).
+ * Deocamdată e simplu; mai târziu vom avea și tipuri de armură (light / heavy) și sulițași / spadasini.
+ */
+export type UnitClass = 'infantry' | 'archer' | 'cavalry' | 'siege';
+
 export interface UnitStats {
   name: string;
   kind: UnitKind;
   model: UnitModel;
+  unitClass: UnitClass;
   hp: number;
   damage: number;
   armor: number;
@@ -49,21 +56,44 @@ export function isRangedKind(kind: UnitKind): boolean {
 
 const R = { infantry: 7, archer: 6, rider: 9, brute: 9, catapult: 10 } as const;
 
-type Base = Omit<UnitStats, 'kind' | 'radius' | 'bounty'>;
-const melee = (s: Base): UnitStats => ({ ...s, kind: 'melee', radius: R[s.model], bounty: 5 });
-const ranged = (s: Base): UnitStats => ({ ...s, kind: 'ranged', radius: R[s.model], bounty: 6 });
-const heavy = (s: Base): UnitStats => ({ ...s, kind: 'heavy', radius: R[s.model], bounty: 12 });
+/** Clasa fiecărui model: călăreții (și carele) sunt cavalerie, Huscarl-ul e infanterie grea. */
+const CLASS_OF: Record<UnitModel, UnitClass> = { infantry: 'infantry', archer: 'archer', rider: 'cavalry', brute: 'infantry', catapult: 'siege' };
+
+/**
+ * Vitezele de deplasare, cât mai aproape de realitate: depind de cât de grea e echiparea.
+ * Pedestrașii cu armură grea (legionarii cu lorica și scutum, huscarlii cu zale) sunt cei mai lenți,
+ * luptătorii fără armură și arcașii merg mai repede, cavaleria ușoară e cea mai rapidă,
+ * iar mașinile de asediu (trase de oameni sau de boi) se târăsc.
+ */
+const SPEED = {
+  heavyInfantry: 48,
+  infantry: 54,
+  lightInfantry: 60,
+  archer: 58,
+  skirmisher: 60,
+  cavalry: 85,
+  chariot: 90,
+  lightCavalry: 95,
+  heavySiege: 28,
+  siege: 30,
+} as const;
+
+type Base = Omit<UnitStats, 'kind' | 'radius' | 'bounty' | 'unitClass'>;
+const melee = (s: Base): UnitStats => ({ ...s, kind: 'melee', unitClass: CLASS_OF[s.model], radius: R[s.model], bounty: 5 });
+const ranged = (s: Base): UnitStats => ({ ...s, kind: 'ranged', unitClass: CLASS_OF[s.model], radius: R[s.model], bounty: 6 });
+const heavy = (s: Base): UnitStats => ({ ...s, kind: 'heavy', unitClass: CLASS_OF[s.model], radius: R[s.model], bounty: 12 });
 /** Mașină de asediu: lentă, rază mare, foarte puternică împotriva castelelor. */
 const siege = (name: string, extra: Partial<Base> = {}): UnitStats => ({
   name,
   kind: 'siege',
   model: 'catapult',
+  unitClass: 'siege',
   hp: 260,
   damage: 40,
   armor: 2,
   attackCooldown: 3.5,
   range: 270,
-  speed: 34,
+  speed: SPEED.siege,
   buildingMult: 4,
   ...extra,
   radius: R.catapult,
@@ -79,10 +109,10 @@ export const CIVS: CivDef[] = [
     bonus: 'Scutum: heavily armored infantry',
     description: 'Disciplined legions that hold the front line for a long time.',
     units: {
-      melee: melee({ name: 'Legionary', model: 'infantry', hp: 230, damage: 15, armor: 5, attackCooldown: 1.0, range: 6, speed: 52 }),
-      ranged: ranged({ name: 'Sagittarius', model: 'archer', hp: 130, damage: 15, armor: 1, attackCooldown: 1.3, range: 150, speed: 52 }),
-      heavy: heavy({ name: 'Equites', model: 'rider', hp: 420, damage: 24, armor: 4, attackCooldown: 1.1, range: 6, speed: 80 }),
-      siege: siege('Onager'),
+      melee: melee({ name: 'Legionary', model: 'infantry', hp: 230, damage: 15, armor: 5, attackCooldown: 1.0, range: 6, speed: SPEED.heavyInfantry }),
+      ranged: ranged({ name: 'Sagittarius', model: 'archer', hp: 130, damage: 15, armor: 1, attackCooldown: 1.3, range: 150, speed: SPEED.archer }),
+      heavy: heavy({ name: 'Equites', model: 'rider', hp: 420, damage: 24, armor: 4, attackCooldown: 1.1, range: 6, speed: SPEED.cavalry }),
+      siege: siege('Onager', { speed: SPEED.heavySiege }),
     },
   },
   {
@@ -93,9 +123,9 @@ export const CIVS: CivDef[] = [
     bonus: 'Falx: devastating melee damage',
     description: 'Fierce warriors whose curved blades cut through shields.',
     units: {
-      melee: melee({ name: 'Falx Warrior', model: 'infantry', hp: 205, damage: 25, armor: 1, attackCooldown: 1.0, range: 6, speed: 56 }),
-      ranged: ranged({ name: 'Dacian Archer', model: 'archer', hp: 130, damage: 16, armor: 0, attackCooldown: 1.3, range: 150, speed: 56 }),
-      heavy: heavy({ name: 'Dacian Rider', model: 'rider', hp: 380, damage: 30, armor: 2, attackCooldown: 1.1, range: 6, speed: 84 }),
+      melee: melee({ name: 'Falx Warrior', model: 'infantry', hp: 205, damage: 25, armor: 1, attackCooldown: 1.0, range: 6, speed: SPEED.lightInfantry }),
+      ranged: ranged({ name: 'Dacian Archer', model: 'archer', hp: 130, damage: 16, armor: 0, attackCooldown: 1.3, range: 150, speed: SPEED.archer }),
+      heavy: heavy({ name: 'Dacian Rider', model: 'rider', hp: 380, damage: 30, armor: 2, attackCooldown: 1.1, range: 6, speed: SPEED.lightCavalry }),
       siege: siege('Wolf Catapult'),
     },
   },
@@ -107,9 +137,9 @@ export const CIVS: CivDef[] = [
     bonus: 'Elite archers: longer range and more ranged damage',
     description: "The pharaoh's archers strike from afar before the enemy can close in.",
     units: {
-      melee: melee({ name: 'Khopesh Warrior', model: 'infantry', hp: 220, damage: 18, armor: 2, attackCooldown: 1.0, range: 6, speed: 54 }),
-      ranged: ranged({ name: 'Egyptian Archer', model: 'archer', hp: 125, damage: 15, armor: 0, attackCooldown: 1.25, range: 170, speed: 54 }),
-      heavy: heavy({ name: 'War Chariot', model: 'rider', hp: 400, damage: 24, armor: 3, attackCooldown: 1.0, range: 6, speed: 88 }),
+      melee: melee({ name: 'Khopesh Warrior', model: 'infantry', hp: 220, damage: 18, armor: 2, attackCooldown: 1.0, range: 6, speed: SPEED.infantry }),
+      ranged: ranged({ name: 'Egyptian Archer', model: 'archer', hp: 125, damage: 15, armor: 0, attackCooldown: 1.25, range: 170, speed: SPEED.archer }),
+      heavy: heavy({ name: 'War Chariot', model: 'rider', hp: 400, damage: 24, armor: 3, attackCooldown: 1.0, range: 6, speed: SPEED.chariot }),
       siege: siege('Sun Catapult', { range: 290 }),
     },
   },
@@ -121,9 +151,9 @@ export const CIVS: CivDef[] = [
     bonus: 'Berserkers: high health and fast attacks',
     description: 'Hardy Norse fighters who never stop swinging.',
     units: {
-      melee: melee({ name: 'Berserker', model: 'infantry', hp: 260, damage: 18, armor: 1, attackCooldown: 0.88, range: 6, speed: 58 }),
-      ranged: ranged({ name: 'Spear Thrower', model: 'archer', hp: 150, damage: 17, armor: 1, attackCooldown: 1.4, range: 120, speed: 58 }),
-      heavy: heavy({ name: 'Huscarl', model: 'brute', hp: 520, damage: 28, armor: 4, attackCooldown: 1.2, range: 6, speed: 56 }),
+      melee: melee({ name: 'Berserker', model: 'infantry', hp: 260, damage: 18, armor: 1, attackCooldown: 0.88, range: 6, speed: SPEED.lightInfantry }),
+      ranged: ranged({ name: 'Spear Thrower', model: 'archer', hp: 150, damage: 17, armor: 1, attackCooldown: 1.4, range: 120, speed: SPEED.skirmisher }),
+      heavy: heavy({ name: 'Huscarl', model: 'brute', hp: 520, damage: 28, armor: 4, attackCooldown: 1.2, range: 6, speed: SPEED.heavyInfantry }),
       siege: siege('Stone Thrower'),
     },
   },

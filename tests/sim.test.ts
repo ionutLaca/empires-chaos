@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { PLAYABLE_CIVS, type CivId } from '../src/game/civs';
+import { CIVS, PLAYABLE_CIVS, UNIT_KINDS, type CivId } from '../src/game/civs';
+import { COUNTERS, STRONG, WEAK, counterMultiplier, strongAgainst, weakAgainst } from '../src/game/counters';
 import { CASTLE, MAP_MARGIN, SIM_DT, WORLD_SIZE } from '../src/game/config';
 import { ECONOMY, UPGRADE_BY_ID } from '../src/game/economy';
-import { CASTLE_POS, CENTER_NODE, LANE_EDGES, laneRoute, laneTargets, shortestPath } from '../src/game/map';
+import type { Personality } from '../src/game/ai';
+import { CASTLE_POS, CENTER_NODE, LANE_EDGES, NODES, laneRoute, laneTargets, shortestPath } from '../src/game/map';
 import { Simulation } from '../src/game/sim';
 
 const CIVS4: CivId[] = ['romani', 'daci', 'egipteni', 'vikingi'];
@@ -65,7 +67,8 @@ describe('simularea', () => {
       const targets = new Set(sim.units.filter((u) => u.owner === slot).map((u) => u.targetBase));
       expect([...targets].sort()).toEqual(laneTargets(slot).sort());
       // Calculatorul poate cumpăra „Conscription” înainte de primul val (un soldat în plus pe culoar).
-      expect(sim.unitCount(slot)).toBe(3 * (5 + sim.players[slot].levels.levy));
+      const l = sim.players[slot].levels;
+      expect(sim.unitCount(slot)).toBe(3 * (5 + l.levyMelee + l.levyRanged) + 3 * 5 * sim.players[slot].reinforcements);
     }
     expect(sim.unitCount(3)).toBe(3 * 5);
   });
@@ -179,11 +182,38 @@ describe('economia', () => {
     expect(mine().filter((u) => u.kind === 'siege').length).toBeGreaterThan(0);
   });
 
-  it('Conscription adaugă un soldat pe fiecare culoar', () => {
+  it('Conscription: alegi la fiecare nivel ce recrutezi, cu nivel maxim și cost comune', () => {
     const sim = newSim();
-    sim.buy(HUMAN, 'levy');
+    const me = sim.players[HUMAN];
+    me.gold = 10_000;
+    expect(sim.buy(HUMAN, 'levyMelee')).toBe(true);
+    expect(sim.buy(HUMAN, 'levyMelee')).toBe(true);
+    // Al treilea nivel costă la fel, indiferent de tipul ales.
+    expect(sim.upgradeCost(HUMAN, 'levyRanged')).toBe(UPGRADE_BY_ID.levyRanged.cost(2));
+    expect(sim.buy(HUMAN, 'levyRanged')).toBe(true);
     run(sim, 4);
-    expect(sim.unitCount(HUMAN)).toBe(3 * 6);
+    const mine = sim.units.filter((u) => u.owner === HUMAN);
+    expect(mine.filter((u) => u.kind === 'melee')).toHaveLength(3 * (3 + 2));
+    expect(mine.filter((u) => u.kind === 'ranged')).toHaveLength(3 * (2 + 1));
+    sim.buy(HUMAN, 'levyRanged');
+    sim.buy(HUMAN, 'levyMelee');
+    expect(sim.upgradeCost(HUMAN, 'levyMelee')).toBeNull();
+    expect(sim.upgradeCost(HUMAN, 'levyRanged')).toBeNull();
+  });
+
+  it('Reinforcements trimite imediat un val în plus, contra cost', () => {
+    const sim = newSim();
+    const me = sim.players[HUMAN];
+    expect(sim.reinforcementCost(HUMAN)).toBe(ECONOMY.reinforcementBase);
+    expect(sim.callReinforcements(HUMAN)).toBe(false);
+    me.gold = 1000;
+    expect(sim.callReinforcements(HUMAN)).toBe(true);
+    expect(me.gold).toBe(1000 - ECONOMY.reinforcementBase);
+    expect(sim.unitCount(HUMAN)).toBe(3 * 5);
+    expect(sim.takeEvents()).toContainEqual({ type: 'reinforcements', slot: HUMAN });
+    run(sim, 4);
+    // Costul crește cu numărul valului.
+    expect(sim.reinforcementCost(HUMAN)).toBe(ECONOMY.reinforcementBase + ECONOMY.reinforcementPerWave);
   });
 
   it('uciderea unităților aduce aur', () => {
@@ -203,5 +233,229 @@ describe('economia', () => {
       if (p.isHuman) expect(total).toBe(0);
       else expect(total).toBeGreaterThan(0);
     }
+  });
+});
+
+describe('counter-e', () => {
+  it('triunghiul clasic: infanteria bate cavaleria, cavaleria bate arcașii, arcașii bat infanteria', () => {
+    expect(counterMultiplier('infantry', 'cavalry')).toBe(STRONG);
+    expect(counterMultiplier('cavalry', 'archer')).toBe(STRONG);
+    expect(counterMultiplier('archer', 'infantry')).toBe(STRONG);
+    expect(counterMultiplier('cavalry', 'infantry')).toBe(WEAK);
+    expect(counterMultiplier('archer', 'cavalry')).toBe(WEAK);
+    expect(counterMultiplier('infantry', 'archer')).toBe(WEAK);
+    expect(counterMultiplier('infantry', 'infantry')).toBe(1);
+  });
+
+  it('mașinile de asediu sunt slabe în fața cavaleriei, iar săgețile le fac puțin rău', () => {
+    expect(weakAgainst('siege')).toContain('cavalry');
+    expect(counterMultiplier('archer', 'siege')).toBeLessThan(1);
+    expect(strongAgainst('cavalry')).toEqual(['archer', 'siege']);
+  });
+
+  it('fiecare clasă bate ceva și e bătută de ceva', () => {
+    for (const cls of Object.keys(COUNTERS) as (keyof typeof COUNTERS)[]) {
+      expect(strongAgainst(cls).length, cls).toBeGreaterThan(0);
+      expect(weakAgainst(cls).length, cls).toBeGreaterThan(0);
+    }
+  });
+
+  it('fiecare unitate are o clasă: călăreții sunt cavalerie, Huscarl-ul e infanterie', () => {
+    for (const civ of CIVS) for (const kind of UNIT_KINDS) expect(civ.units[kind].unitClass).toBeDefined();
+    expect(CIVS.find((c) => c.id === 'romani')!.units.heavy.unitClass).toBe('cavalry');
+    expect(CIVS.find((c) => c.id === 'vikingi')!.units.heavy.unitClass).toBe('infantry');
+  });
+
+  it('daunele în luptă țin cont de counter-e, iar castelele primesc bonusul de clădire', () => {
+    const sim = new Simulation({ civs: CIVS4, humanSlot: -1, seed: 3 });
+    // Un arcaș egiptean trage într-un legionar roman, în mijlocul hărții (departe de castele).
+    const archer = sim.spawnUnit(2, 'ranged', 600, 620);
+    const legionary = sim.spawnUnit(0, 'melee', 600, 500);
+    archer.cooldown = 0;
+    archer.retargetIn = 0;
+    let hits = 0;
+    for (let i = 0; i < 3 / SIM_DT && hits === 0; i++) {
+      const before = legionary.hp;
+      sim.step(SIM_DT);
+      if (legionary.hp < before) {
+        hits++;
+        const expected = sim.unitDamage(archer) * Simulation.armorMultiplier(sim.armorOf(legionary)) * STRONG;
+        expect(before - legionary.hp).toBeCloseTo(expected, 5);
+      }
+    }
+    expect(hits).toBe(1);
+    expect(Simulation.damageMultiplier('siege', sim.players[1].castle, 4)).toBe(4);
+  });
+});
+
+describe('mișcarea unităților', () => {
+  const newSim = () => new Simulation({ civs: CIVS4, humanSlot: -1, seed: 11 });
+  const run = (sim: Simulation, seconds: number) => {
+    for (let i = 0; i < seconds / SIM_DT; i++) sim.step(SIM_DT);
+  };
+
+  it('atacă cel mai apropiat inamic pe care îl vede', () => {
+    const sim = newSim();
+    const me = sim.spawnUnit(0, 'melee', 600, 600);
+    const near = sim.spawnUnit(1, 'melee', 680, 600);
+    sim.spawnUnit(3, 'melee', 490, 600);
+    me.retargetIn = 0;
+    sim.step(SIM_DT);
+    expect(me.target).toBe(near);
+  });
+
+  it('cel mai apropiat poate fi și un castel', () => {
+    const sim = newSim();
+    const c = sim.players[1].castle;
+    const me = sim.spawnUnit(0, 'melee', c.x - c.radius - 20, c.y);
+    sim.spawnUnit(2, 'melee', c.x - c.radius - 130, c.y + 10);
+    me.retargetIn = 0;
+    sim.step(SIM_DT);
+    expect(me.target).toBe(c);
+  });
+
+  it('mașinile de asediu aleg castelul, chiar dacă o unitate e mai aproape', () => {
+    const sim = newSim();
+    const c = sim.players[1].castle;
+    const siege = sim.spawnUnit(0, 'siege', c.x - c.radius - 160, c.y);
+    sim.spawnUnit(2, 'melee', c.x - c.radius - 185, c.y);
+    siege.retargetIn = 0;
+    sim.step(SIM_DT);
+    expect(siege.target).toBe(c);
+  });
+
+  it('o unitate trasă pe alt culoar continuă pe culoarul unde a ajuns', () => {
+    const sim = newSim();
+    // O unitate a bazei de jos (2), pe culoarul ei spre stânga (baza 3)...
+    const u = sim.spawnUnit(2, 'melee', 400, 1070);
+    expect(u.targetBase).toBe(3);
+    // ...ajunge, urmărind un inamic, pe culoarul din mijloc al bazei din dreapta (1).
+    u.x = 800;
+    u.y = 600;
+    run(sim, 0.3);
+    expect(u.targetBase).toBe(1);
+    expect(u.path[u.path.length - 1]).toBe(NODES[1]);
+  });
+
+  it('o unitate trasă pe un culoar spre o bază distrusă merge mai departe pe el, nu se întoarce', () => {
+    const sim = newSim();
+    const castle = sim.players[0].castle;
+    castle.hp = 0;
+    castle.alive = false;
+    (sim as unknown as { destroyCastle(slot: number, by: number): void }).destroyCastle(0, 2);
+    // O unitate a bazei de jos (2), trecută de centru spre stânga (baza 3)...
+    const u = sim.spawnUnit(2, 'melee', 500, 600);
+    u.path = [NODES[CENTER_NODE], NODES[3]];
+    u.segmentStart = NODES[CENTER_NODE];
+    u.waypoint = 1;
+    u.targetBase = 3;
+    // ...a urmărit un inamic pe culoarul dintre centru și baza distrusă de sus (0).
+    u.x = 600;
+    u.y = 380;
+    run(sim, 0.3);
+    expect(u.path[0]).toBe(NODES[0]);
+    expect(u.path).not.toContain(NODES[CENTER_NODE]);
+    expect([1, 3]).toContain(u.targetBase);
+  });
+
+  it('dacă baza opusă e distrusă, valurile de pe mijloc merg pe rând la stânga și la dreapta', () => {
+    const sim = newSim();
+    // Distrugem castelul de jos (opusul bazei de sus) înainte de primul val.
+    const castle = sim.players[2].castle;
+    castle.hp = 0;
+    castle.alive = false;
+    (sim as unknown as { destroyCastle(slot: number, by: number): void }).destroyCastle(2, 0);
+    const middleTargets = (minId: number) =>
+      new Set(sim.units.filter((u) => u.owner === 0 && u.id > minId && u.path[0] === NODES[CENTER_NODE]).map((u) => u.targetBase));
+    const nextWave = () => {
+      const minId = Math.max(0, ...sim.units.map((u) => u.id));
+      const wave = sim.wave;
+      while (sim.wave === wave) sim.step(SIM_DT);
+      return middleTargets(minId);
+    };
+    const first = nextWave();
+    const second = nextWave();
+    const third = nextWave();
+    expect(first.size).toBe(1);
+    expect(second.size).toBe(1);
+    const [a] = first;
+    const [b] = second;
+    expect(new Set([a, b])).toEqual(new Set([1, 3]));
+    expect([...third]).toEqual([a]);
+  });
+
+  it('un singur nivel de dificultate: toți jucătorii au statisticile civilizației lor (x1)', () => {
+    const sim = new Simulation({ civs: CIVS4, humanSlot: 2, seed: 5 });
+    run(sim, 3.5);
+    expect(sim.units.length).toBeGreaterThan(0);
+    for (const u of sim.units) {
+      expect(u.stats).toBe(sim.players[u.owner].civ.units[u.kind]);
+      expect(u.maxHp).toBe(u.stats.hp);
+    }
+    for (const p of sim.players) {
+      expect(p.castle.maxHp).toBe(CASTLE.hp);
+      expect(sim.income(p.slot)).toBe(ECONOMY.baseIncome + ECONOMY.incomePerTrade * p.levels.trade);
+    }
+  });
+});
+
+describe('calculatorul', () => {
+  const allAi = (personality: Personality, seed = 21) =>
+    new Simulation({ civs: CIVS4, humanSlot: -1, seed, personalities: [personality, personality, personality, personality] });
+  const run = (sim: Simulation, seconds: number) => {
+    for (let i = 0; i < seconds / SIM_DT; i++) sim.step(SIM_DT);
+  };
+
+  it('urmează un plan: calculatorul economic începe cu Trade Routes, cel agresiv cu Forged Weapons', () => {
+    const eco = allAi('economic');
+    run(eco, 0.2);
+    for (const p of eco.players) expect(p.levels.trade, p.civ.name).toBe(1);
+    const aggro = allAi('aggressive', 22);
+    run(aggro, 0.2);
+    for (const p of aggro.players) expect(p.levels.attack + p.levels.levyMelee + p.levels.levyRanged, p.civ.name).toBe(1);
+  });
+
+  it('când baza e atacată, cumpără întâi pentru apărare', () => {
+    const sim = allAi('economic');
+    const me = sim.players[0];
+    me.gold = 5000;
+    me.castle.hp = me.castle.maxHp * 0.5;
+    for (let i = 0; i < 9; i++) sim.spawnUnit(1, 'melee', me.castle.x - 80 + i * 20, me.castle.y + 90);
+    run(sim, 0.1);
+    expect(sim.aiFor(0)!.defending).toBe(true);
+    expect(me.levels.fortify).toBe(1);
+    expect(me.levels.trade).toBe(0);
+  });
+
+  it('la un atac mare trimite un val în plus, dacă are aurul', () => {
+    const sim = allAi('balanced');
+    const me = sim.players[0];
+    me.gold = 5000;
+    for (let i = 0; i < 14; i++) sim.spawnUnit(1, 'melee', me.castle.x - 130 + i * 20, me.castle.y + 110);
+    run(sim, 0.1);
+    expect(me.reinforcements).toBe(1);
+  });
+
+  it('la Conscription recrutează ce bate armata inamicilor', () => {
+    const vsCavalry = allAi('balanced');
+    for (let i = 0; i < 6; i++) vsCavalry.spawnUnit(1, 'heavy', 600 + i * 25, 600);
+    // Romanii (poziția 0): infanteria bate cavaleria.
+    expect(vsCavalry.aiFor(0)!.chooseLevy(vsCavalry)).toBe('levyMelee');
+
+    const vsInfantry = allAi('balanced');
+    for (let i = 0; i < 6; i++) vsInfantry.spawnUnit(1, 'melee', 600 + i * 25, 600);
+    // Arcașii bat infanteria.
+    expect(vsInfantry.aiFor(0)!.chooseLevy(vsInfantry)).toBe('levyRanged');
+  });
+
+  it('vitezele sunt realiste: asediul e cel mai lent, cavaleria cea mai rapidă, armura grea încetinește', () => {
+    for (const civ of PLAYABLE_CIVS) {
+      const u = civ.units;
+      expect(u.siege.speed, civ.name).toBeLessThan(Math.min(u.melee.speed, u.ranged.speed, u.heavy.speed));
+      if (u.heavy.unitClass === 'cavalry') expect(u.heavy.speed, civ.name).toBeGreaterThan(Math.max(u.melee.speed, u.ranged.speed));
+    }
+    const byId = (id: CivId) => PLAYABLE_CIVS.find((c) => c.id === id)!.units;
+    expect(byId('romani').melee.speed).toBeLessThan(byId('daci').melee.speed);
+    expect(byId('vikingi').heavy.speed).toBeLessThan(byId('vikingi').melee.speed);
   });
 });

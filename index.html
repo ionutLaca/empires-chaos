@@ -12,12 +12,16 @@
         <p class="subtitle">Four empires, four fronts, one survivor.</p>
         <h2>Choose your civilization</h2>
         <div id="civ-cards" class="civ-cards"></div>
-        <button id="btn-start" class="primary" disabled>Start game</button>
+        <div class="menu-buttons">
+          <button id="btn-start" class="primary" disabled>Start game</button>
+          <button id="btn-watch" title="Four computer players fight each other">Watch AI match</button>
+        </div>
         <p class="hint">
           Your units spawn automatically in waves and march down three lanes: two along the edges and one through the middle.
           Earn gold over time and for every kill, and spend it on upgrades: better weapons and armor, more soldiers,
           stronger walls and new unit tiers. Destroy the castles of the other three empires to win.
         </p>
+        <p class="hint"><b>Counters:</b> <span class="counter-rules"></span></p>
       </div>
     </section>
 
@@ -30,10 +34,13 @@
           <div><span>Wave</span><b id="hud-wave">0</b></div>
           <div><span>Next wave</span><b id="hud-next">-</b></div>
         </div>
-        <div class="gold" title="Gold: you earn it over time and for every enemy you kill">
-          <span class="coin" aria-hidden="true"></span><b id="hud-gold">0</b><span id="hud-income"></span>
+        <p id="hud-watch" class="hint hidden">Spectator mode: four computer players fight each other.</p>
+        <div id="hud-economy">
+          <div class="gold" title="Gold: you earn it over time and for every enemy you kill">
+            <span class="coin" aria-hidden="true"></span><b id="hud-gold">0</b><span id="hud-income"></span>
+          </div>
+          <div id="hud-shop" class="shop"></div>
         </div>
-        <div id="hud-shop" class="shop"></div>
         <div id="hud-players"></div>
         <div class="speed" role="group" aria-label="Game speed">
           <button data-speed="0" title="Space">Pause</button>
@@ -45,7 +52,8 @@
         <button id="btn-menu">Main menu</button>
         <p class="hint">
           <b>Camera:</b> drag or WASD / arrows to move, mouse wheel to zoom, Q / E or right-drag to rotate, H to reset.<br />
-          <b>Game:</b> Space = pause, 1 / 2 / 3 = speed.
+          <b>Game:</b> Space = pause, 1 / 2 / 3 = speed.<br />
+          <b>Counters:</b> <span class="counter-rules"></span>
         </p>
       </aside>
     </section>

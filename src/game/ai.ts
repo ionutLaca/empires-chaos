@@ -1,78 +1,186 @@
-// Calculatorul: decide ce upgrade-uri cumpără fiecare imperiu controlat de el.
+// Calculatorul: ce cumpără fiecare imperiu controlat de el.
+// Are un plan de joc (ordinea cumpărăturilor, după personalitate), se apără când e atacat
+// și, la Conscription, recrutează ce bate armata inamicilor (după tabelul de counter-e).
+// Nu trișează: are același aur, aceleași prețuri și aceleași unități ca jucătorul uman.
 
-import { UPGRADES, type UpgradeId } from './economy';
+import type { UnitClass } from './civs';
+import { COUNTERS, UNIT_CLASSES } from './counters';
+import { UPGRADE_BY_ID, type UpgradeId } from './economy';
 import type { Rng } from './rng';
 import type { Simulation } from './sim';
 
 export type Personality = 'aggressive' | 'defensive' | 'economic' | 'balanced';
 export const PERSONALITIES: Personality[] = ['aggressive', 'defensive', 'economic', 'balanced'];
 
-/** Cât de mult preferă fiecare personalitate un anumit upgrade (1 = normal). */
-const PREFERENCES: Record<Personality, Partial<Record<UpgradeId, number>>> = {
-  aggressive: { attack: 1.6, levy: 1.6, tier: 1.3, trade: 0.6, fortify: 0.5 },
-  defensive: { armor: 1.6, fortify: 2.2, attack: 0.9, levy: 0.8 },
-  economic: { trade: 2.5, tier: 1.2, levy: 0.8 },
-  balanced: {},
+/**
+ * Ce poate face calculatorul: un upgrade, „levy” (Conscription: alege pe loc infanterie sau arcași)
+ * sau „reinforcements” (un val în plus, trimis imediat).
+ */
+export type AiAction = Exclude<UpgradeId, 'levyMelee' | 'levyRanged'> | 'levy' | 'reinforcements';
+
+/** Deschiderea: ce cumpără, în ordine, la începutul meciului. Fiecare pas e încă un nivel. */
+const OPENINGS: Record<Personality, AiAction[]> = {
+  aggressive: ['attack', 'levy', 'attack', 'tier', 'levy', 'armor', 'attack', 'levy', 'tier', 'reinforcements', 'attack', 'armor'],
+  defensive: ['armor', 'fortify', 'attack', 'armor', 'tier', 'trade', 'fortify', 'armor', 'attack', 'levy', 'tier', 'fortify'],
+  economic: ['trade', 'trade', 'attack', 'armor', 'tier', 'trade', 'levy', 'trade', 'attack', 'armor', 'tier', 'trade'],
+  balanced: ['attack', 'armor', 'trade', 'tier', 'levy', 'attack', 'armor', 'trade', 'levy', 'tier', 'attack', 'armor'],
+};
+
+/** După deschidere, cumpără pe rând din lista asta, la nesfârșit (sare peste ce e deja la nivel maxim). */
+const LATE_GAME: Record<Personality, AiAction[]> = {
+  aggressive: ['attack', 'levy', 'reinforcements', 'armor', 'attack', 'fortify'],
+  defensive: ['armor', 'fortify', 'attack', 'levy', 'armor', 'reinforcements'],
+  economic: ['trade', 'attack', 'armor', 'levy', 'fortify', 'reinforcements'],
+  balanced: ['attack', 'armor', 'levy', 'fortify', 'reinforcements'],
 };
 
 const THINK_INTERVAL = 1;
-
+/** Inamicii mai aproape de atât de castel înseamnă că baza e atacată. */
+const DANGER_RADIUS = 300;
+const DANGER_UNITS = 8;
+/** Câți inamici lângă castel justifică un val în plus, pentru apărare. */
+const DANGER_REINFORCE = 12;
+/** Câtă viață poate pierde castelul în ultimele HP_WINDOW secunde până devine îngrijorător. */
+const HP_WINDOW = 10;
+const HP_LOSS_ALARM = 0.05;
 /**
- * Un jucător controlat de calculator. Alege un upgrade țintă (la întâmplare, dar ponderat după
- * personalitate și situație), strânge aur pentru el, îl cumpără, apoi alege altul.
+ * După o cumpărătură pentru apărare, calculatorul revine la plan cel puțin atâtea secunde.
+ * Altfel, cum fiecare castel e atacat des (trei culoare duc spre el), n-ar mai cumpăra decât apărare.
  */
+const DEFENSE_COOLDOWN = 15;
+
+export const ACTION_NAMES: Record<AiAction, string> = {
+  attack: UPGRADE_BY_ID.attack.name,
+  armor: UPGRADE_BY_ID.armor.name,
+  tier: UPGRADE_BY_ID.tier.name,
+  levy: UPGRADE_BY_ID.levyMelee.name,
+  fortify: UPGRADE_BY_ID.fortify.name,
+  trade: UPGRADE_BY_ID.trade.name,
+  reinforcements: 'Reinforcements',
+};
+
 export class AiPlayer {
-  private goal: UpgradeId | null = null;
+  /** Ce vrea să cumpere acum (pentru panoul din modul spectator). */
+  goal: AiAction | null = null;
+  /** True cât timp baza e atacată și calculatorul cumpără doar pentru apărare. */
+  defending = false;
+  private readonly opening: AiAction[];
+  private step = 0;
+  private lateStep = 0;
   private nextThink = 0;
+  private defenseReadyAt = 0;
+  private readonly hpHistory: { t: number; hp: number }[] = [];
 
   constructor(
     readonly slot: number,
     readonly personality: Personality,
-    private readonly rng: Rng,
-  ) {}
+    rng: Rng,
+  ) {
+    // Mici variații în ordinea deschiderii, ca meciurile să nu fie identice.
+    this.opening = OPENINGS[personality].slice();
+    for (let i = 0; i + 1 < this.opening.length; i++) {
+      if (rng.next() < 0.25) [this.opening[i], this.opening[i + 1]] = [this.opening[i + 1], this.opening[i]];
+    }
+  }
 
   update(sim: Simulation): void {
     if (sim.time < this.nextThink) return;
     this.nextThink = sim.time + THINK_INTERVAL;
     if (!sim.players[this.slot].castle.alive) return;
 
-    if (this.goal === null || sim.upgradeCost(this.slot, this.goal) === null) this.goal = this.pickGoal(sim);
-    if (this.goal !== null && sim.buy(this.slot, this.goal)) this.goal = null;
+    const danger = this.assessDanger(sim);
+    this.defending = danger.underAttack && sim.time >= this.defenseReadyAt;
+    if (this.defending) {
+      // Apărarea are prioritate: strânge aur doar pentru ea, până o cumpără sau trece pericolul.
+      this.goal = this.defenseAction(sim, danger.enemiesNear, danger.hpLost);
+      if (this.goal && this.tryBuy(sim, this.goal)) this.defenseReadyAt = sim.time + DEFENSE_COOLDOWN;
+      if (this.goal) return;
+    }
+
+    this.goal = this.planAction(sim);
+    if (this.goal && this.tryBuy(sim, this.goal)) {
+      if (this.step < this.opening.length) this.step++;
+      else this.lateStep++;
+    }
   }
 
-  private pickGoal(sim: Simulation): UpgradeId | null {
-    const p = sim.players[this.slot];
-    const minutes = sim.time / 60;
-    const castleHp = p.castle.hp / p.castle.maxHp;
-    const prefs = PREFERENCES[this.personality];
+  /**
+   * Ce recrutează cu Conscription: unitatea care bate cel mai bine armata inamicilor
+   * (contează dublu cei care vin spre baza lui). Fără un răspuns clar, păstrează un amestec:
+   * doi pedestrași la un arcaș.
+   */
+  chooseLevy(sim: Simulation): 'levyMelee' | 'levyRanged' {
+    const me = sim.players[this.slot];
+    const seen: Record<UnitClass, number> = { infantry: 0, archer: 0, cavalry: 0, siege: 0 };
+    let total = 0;
+    for (const u of sim.units) {
+      if (u.owner === this.slot || !u.alive) continue;
+      const w = u.targetBase === this.slot ? 2 : 1;
+      seen[u.stats.unitClass] += w;
+      total += w;
+    }
+    const score = (cls: UnitClass) => UNIT_CLASSES.reduce((s, e) => s + seen[e] * (COUNTERS[cls][e] - COUNTERS[e][cls]), 0);
+    const melee = score(me.civ.units.melee.unitClass);
+    const ranged = score(me.civ.units.ranged.unitClass);
+    if (Math.abs(melee - ranged) <= 0.1 * total + 0.5) {
+      return me.levels.levyMelee < 2 * (me.levels.levyRanged + 1) ? 'levyMelee' : 'levyRanged';
+    }
+    return melee > ranged ? 'levyMelee' : 'levyRanged';
+  }
 
-    const weights: [UpgradeId, number][] = [];
-    for (const up of UPGRADES) {
-      if (sim.upgradeCost(this.slot, up.id) === null) continue;
-      let w = 3;
-      switch (up.id) {
-        case 'tier':
-          w = minutes > 2 ? 7 : 2;
-          break;
-        case 'levy':
-          w = 2;
-          break;
-        case 'fortify':
-          w = castleHp < 0.6 ? 6 : 1;
-          break;
-        case 'trade':
-          w = minutes < 5 ? 4 : 1;
-          break;
+  /** Câți inamici sunt lângă castel și câtă viață (din viața maximă) a pierdut castelul în ultimele secunde. */
+  private assessDanger(sim: Simulation): { underAttack: boolean; enemiesNear: number; hpLost: number } {
+    const c = sim.players[this.slot].castle;
+    let enemiesNear = 0;
+    for (const u of sim.units) {
+      if (u.owner !== this.slot && u.alive && Math.hypot(u.x - c.x, u.y - c.y) < DANGER_RADIUS) enemiesNear++;
+    }
+    this.hpHistory.push({ t: sim.time, hp: c.hp });
+    while (this.hpHistory.length > 0 && this.hpHistory[0].t < sim.time - HP_WINDOW) this.hpHistory.shift();
+    const peak = Math.max(...this.hpHistory.map((h) => h.hp));
+    const hpLost = Math.max(0, peak - c.hp) / c.maxHp;
+    return { underAttack: enemiesNear >= DANGER_UNITS || hpLost >= HP_LOSS_ALARM, enemiesNear, hpLost };
+  }
+
+  private defenseAction(sim: Simulation, enemiesNear: number, hpLost: number): AiAction | null {
+    const c = sim.players[this.slot].castle;
+    const gold = sim.players[this.slot].gold;
+    const reinforce = sim.reinforcementCost(this.slot);
+    // Un atac mare: un val în plus iese chiar din castel, deci ajută imediat (doar dacă are aurul acum).
+    if (enemiesNear >= DANGER_REINFORCE && reinforce !== null && gold >= reinforce) return 'reinforcements';
+    if ((c.hp / c.maxHp < 0.85 || hpLost >= HP_LOSS_ALARM) && this.available(sim, 'fortify')) return 'fortify';
+    if (this.available(sim, 'armor')) return 'armor';
+    if (this.available(sim, 'levy')) return 'levy';
+    return null;
+  }
+
+  /** Pasul curent din plan: întâi deschiderea, apoi lista de joc târziu, la rând. */
+  private planAction(sim: Simulation): AiAction | null {
+    while (this.step < this.opening.length) {
+      const a = this.opening[this.step];
+      if (this.available(sim, a)) return a;
+      this.step++;
+    }
+    const loop = LATE_GAME[this.personality];
+    for (let i = 0; i < loop.length; i++) {
+      const a = loop[(this.lateStep + i) % loop.length];
+      if (this.available(sim, a)) {
+        this.lateStep += i;
+        return a;
       }
-      weights.push([up.id, w * (prefs[up.id] ?? 1)]);
     }
-    const total = weights.reduce((s, [, w]) => s + w, 0);
-    if (total <= 0) return null;
-    let r = this.rng.next() * total;
-    for (const [id, w] of weights) {
-      r -= w;
-      if (r <= 0) return id;
-    }
-    return weights[weights.length - 1][0];
+    return null;
+  }
+
+  private available(sim: Simulation, a: AiAction): boolean {
+    if (a === 'reinforcements') return sim.reinforcementCost(this.slot) !== null;
+    if (a === 'levy') return sim.upgradeCost(this.slot, 'levyMelee') !== null;
+    return sim.upgradeCost(this.slot, a) !== null;
+  }
+
+  private tryBuy(sim: Simulation, a: AiAction): boolean {
+    if (a === 'reinforcements') return sim.callReinforcements(this.slot);
+    if (a === 'levy') return sim.buy(this.slot, this.chooseLevy(sim));
+    return sim.buy(this.slot, a);
   }
 }
