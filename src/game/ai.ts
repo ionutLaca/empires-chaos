@@ -48,6 +48,9 @@ const HP_LOSS_ALARM = 0.05;
  * Altfel, cum fiecare castel e atacat des (trei culoare duc spre el), n-ar mai cumpăra decât apărare.
  */
 const DEFENSE_COOLDOWN = 15;
+/** Câți inamici în zona abilității castelului merită o folosire (sau mai puțini, dacă cetatea pierde viață). */
+const WRATH_ENEMIES = 12;
+const WRATH_ENEMIES_HURT = 6;
 
 export const ACTION_NAMES: Record<AiAction, string> = {
   attack: UPGRADE_BY_ID.attack.name,
@@ -89,6 +92,7 @@ export class AiPlayer {
     if (!sim.players[this.slot].castle.alive) return;
 
     const danger = this.assessDanger(sim);
+    this.useWrath(sim, danger.hpLost);
     this.defending = danger.underAttack && sim.time >= this.defenseReadyAt;
     if (this.defending) {
       // Apărarea are prioritate: strânge aur doar pentru ea, până o cumpără sau trece pericolul.
@@ -102,6 +106,16 @@ export class AiPlayer {
       if (this.step < this.opening.length) this.step++;
       else this.lateStep++;
     }
+  }
+
+  /**
+   * Abilitatea castelului („Castle Wrath”) se reîncarcă greu, așa că o păstrează pentru un atac mare:
+   * multe unități inamice lângă cetate, sau mai puține dacă deja îi dărâmă turnurile sau castelul.
+   */
+  private useWrath(sim: Simulation, hpLost: number): void {
+    if (sim.wrathCooldown(this.slot) !== 0) return;
+    const enemies = sim.enemiesInWrathZone(this.slot);
+    if (enemies >= WRATH_ENEMIES || (enemies >= WRATH_ENEMIES_HURT && hpLost >= HP_LOSS_ALARM)) sim.castWrath(this.slot);
   }
 
   /**

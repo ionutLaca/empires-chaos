@@ -1,5 +1,5 @@
 import { AiPlayer, PERSONALITIES, type Personality } from './ai';
-import { BASE, BUILDING_DAMAGE_MULT, CASTLE, FIRST_WAVE_DELAY, LANE_WIDTH, PROJECTILE_SPEED, TOWER, WAVE_INTERVAL, WORLD_SIZE, waveComposition } from './config';
+import { BASE, BUILDING_DAMAGE_BY_CLASS, CASTLE, CASTLE_WRATH, FIRST_WAVE_DELAY, LANE_WIDTH, PROJECTILE_SPEED, TOWER, WAVE_INTERVAL, WORLD_SIZE, waveComposition } from './config';
 import { CIV_BY_ID, isRangedKind, type CivDef, type CivId, type UnitClass, type UnitKind, type UnitStats } from './civs';
 import { counterMultiplier } from './counters';
 import { ECONOMY, EFFECTS, UPGRADE_BY_ID, emptyLevels, reinforcementCost, upgradeLevel, type UpgradeId, type UpgradeLevels } from './economy';
@@ -120,6 +120,8 @@ export interface PlayerState {
   levels: UpgradeLevels;
   /** De câte ori a cumpărat un val în plus. */
   reinforcements: number;
+  /** Momentul (timpul jocului) de la care abilitatea castelului („Castle Wrath”) poate fi folosită din nou. */
+  wrathReadyAt: number;
   kills: number;
   unitsLost: number;
   /** Statisticile meciului, pentru ecranul de la final. */
@@ -180,6 +182,7 @@ export type SimEvent =
   | { type: 'towerDestroyed'; slot: number; by: number }
   | { type: 'upgrade'; slot: number; id: UpgradeId; level: number }
   | { type: 'reinforcements'; slot: number }
+  | { type: 'wrath'; slot: number; killed: number }
   | { type: 'gameOver'; winner: number };
 
 export interface SimOptions {
@@ -243,6 +246,7 @@ export class Simulation {
       gold: ECONOMY.startGold,
       levels: emptyLevels(),
       reinforcements: 0,
+      wrathReadyAt: CASTLE_WRATH.firstReady,
       castle: {
         isBuilding: true,
         type: 'castle',
@@ -405,6 +409,61 @@ export class Simulation {
     p.reinforcements++;
     this.spawnPlayerWave(p, waveComposition(Math.max(0, this.wave - 1)));
     this.events.push({ type: 'reinforcements', slot });
+    return true;
+  }
+
+  // ---------------------------------------------------------------- abilitatea castelului
+
+  /** Secundele rămase până când abilitatea castelului poate fi folosită (0 = gata), sau null dacă nu se mai poate. */
+  wrathCooldown(slot: number): number | null {
+    const p = this.players[slot];
+    if (!p.castle.alive || this.isOver) return null;
+    return Math.max(0, p.wrathReadyAt - this.time);
+  }
+
+  /**
+   * True dacă punctul e în zona abilității castelului: în cercul din jurul cetății
+   * sau pe unul din culoarele care pleacă din castel, până la CASTLE_WRATH.laneReach de castel.
+   */
+  inWrathZone(slot: number, p: Vec): boolean {
+    const c = this.players[slot].castle;
+    if (dist(p, c) <= CASTLE_WRATH.radius) return true;
+    for (const g of this.players[slot].gates) {
+      const along = (p.x - c.x) * g.dir.x + (p.y - c.y) * g.dir.y;
+      const across = Math.abs(-(p.x - c.x) * g.dir.y + (p.y - c.y) * g.dir.x);
+      if (along >= 0 && along <= CASTLE_WRATH.laneReach && across <= LANE_WIDTH / 2 + 10) return true;
+    }
+    return false;
+  }
+
+  /** Câte unități inamice sunt acum în zona abilității castelului. */
+  enemiesInWrathZone(slot: number): number {
+    let n = 0;
+    for (const u of this.units) if (u.alive && u.owner !== slot && this.inWrathZone(slot, u)) n++;
+    return n;
+  }
+
+  /**
+   * „Castle Wrath”: ucide pe loc toate unitățile inamice din jurul cetății și de pe culoarele ei (până la o distanță),
+   * apoi abilitatea se reîncarcă. Întoarce false dacă nu e gata.
+   */
+  castWrath(slot: number): boolean {
+    if (this.wrathCooldown(slot) !== 0) return false;
+    const p = this.players[slot];
+    p.wrathReadyAt = this.time + CASTLE_WRATH.cooldown;
+    let killed = 0;
+    for (const u of this.units) {
+      if (!u.alive || u.owner === slot || !this.inWrathZone(slot, u)) continue;
+      p.stats.damageToUnits += u.hp;
+      u.hp = 0;
+      u.alive = false;
+      p.kills++;
+      this.earn(p, u.stats.bounty);
+      this.players[u.owner].unitsLost++;
+      killed++;
+    }
+    for (const pr of this.projectiles) if (!pr.target.alive) pr.alive = false;
+    this.events.push({ type: 'wrath', slot, killed });
     return true;
   }
 
@@ -850,7 +909,7 @@ export class Simulation {
   private attack(u: Unit, t: Target): void {
     u.cooldown = u.stats.attackCooldown;
     u.attackFlash = 0.12;
-    const buildingMult = u.stats.buildingMult ?? BUILDING_DAMAGE_MULT;
+    const buildingMult = u.stats.buildingMult ?? BUILDING_DAMAGE_BY_CLASS[u.stats.unitClass];
     if (!isRangedKind(u.kind)) {
       this.dealDamage(t, this.unitDamage(u), u.owner, buildingMult, u.stats.unitClass);
     } else {

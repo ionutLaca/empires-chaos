@@ -125,6 +125,26 @@ describe('multiplayer rooms', { timeout: 15_000 }, () => {
     expect(again.snap.players[1].levels.trade).toBeGreaterThanOrEqual(1);
   });
 
+  it('runs the castle ability on the server when a player asks for it', async () => {
+    const url = await startServer();
+    const a = await client(url);
+    a.send({ t: 'create', name: 'Ana', token: 'token-ana-123' });
+    const { room } = await a.next('lobby');
+    a.send({ t: 'start' });
+    await a.next('start');
+
+    const sim = rooms.rooms.get(room)!.sim!;
+    const c = sim.players[0].castle;
+    // Fără să așteptăm un minut: abilitatea e gata acum, iar un inamic stă lângă castel.
+    sim.players[0].wrathReadyAt = sim.time;
+    const enemy = sim.spawnUnit(1, 'melee', c.x, c.y + 150);
+    a.send({ t: 'wrath' });
+    const snap = await a.next('snap', (m) => m.events.some((e) => e.type === 'wrath'));
+    expect(snap.events).toContainEqual(expect.objectContaining({ type: 'wrath', slot: 0 }));
+    expect(enemy.alive).toBe(false);
+    expect(snap.players[0].wrath).toBeGreaterThan(snap.time);
+  });
+
   it('rejects unknown room codes', async () => {
     const url = await startServer();
     const a = await client(url);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CIVS, PLAYABLE_CIVS, UNIT_KINDS, type CivId } from '../src/game/civs';
 import { COUNTERS, STRONG, WEAK, counterMultiplier, strongAgainst, weakAgainst } from '../src/game/counters';
-import { BASE, CASTLE, MAP_MARGIN, SIM_DT, TOWER, WORLD_SIZE } from '../src/game/config';
+import { BASE, BUILDING_DAMAGE_BY_CLASS, CASTLE, CASTLE_WRATH, MAP_MARGIN, SIM_DT, TOWER, WORLD_SIZE } from '../src/game/config';
 import { ECONOMY, UPGRADE_BY_ID } from '../src/game/economy';
 import type { Personality } from '../src/game/ai';
 import { CASTLE_POS, CENTER, CENTER_NODE, LANE_EDGES, NODES, baseGates, laneRoute, laneTargets, onWalkableGround, shortestPath } from '../src/game/map';
@@ -600,6 +600,77 @@ describe('cetățile: zid, porți și turnuri', () => {
     castle.alive = false;
     (sim as unknown as { destroyCastle(slot: number, by: number): void }).destroyCastle(0, 2);
     expect(sim.towersAlive(0)).toBe(0);
+  });
+});
+
+describe('cetățile țin la unitățile normale, cad la cavalerie și asediu', () => {
+  it('pedestrașii și arcașii fac puține daune clădirilor; cavaleria și asediul fac mult mai multe', () => {
+    const B = BUILDING_DAMAGE_BY_CLASS;
+    expect(B.infantry).toBeLessThan(1);
+    expect(B.archer).toBeLessThan(1);
+    expect(B.cavalry).toBeGreaterThan(2);
+    for (const civ of PLAYABLE_CIVS) expect(civ.units.siege.buildingMult, civ.name).toBeGreaterThanOrEqual(B.siege);
+  });
+
+  it('o lovitură de călăreț strică un turn mult mai tare decât una de pedestraș', () => {
+    /** Daunele primei lovituri date turnului, raportate la daunele de bază ale unității. */
+    const hitOnTower = (kind: 'melee' | 'heavy') => {
+      const sim = new Simulation({ civs: CIVS4, humanSlot: 0, seed: 11 });
+      const t = sim.players[1].towers[0];
+      const u = sim.spawnUnit(0, kind, t.x - t.radius - 8, t.y);
+      u.hp = u.maxHp = 1e6;
+      for (let i = 0; i < 10 / SIM_DT && t.hp === t.maxHp; i++) sim.step(SIM_DT);
+      return (t.maxHp - t.hp) / sim.unitDamage(u);
+    };
+    // Legionarul e infanterie, Equites e cavalerie (Romans).
+    expect(hitOnTower('heavy') / hitOnTower('melee')).toBeCloseTo(BUILDING_DAMAGE_BY_CLASS.cavalry / BUILDING_DAMAGE_BY_CLASS.infantry, 5);
+  });
+});
+
+describe('abilitatea castelului (Castle Wrath)', () => {
+  const human0 = () => new Simulation({ civs: CIVS4, humanSlot: 0, seed: 5 });
+  const run = (sim: Simulation, seconds: number) => {
+    for (let i = 0; i < seconds / SIM_DT; i++) sim.step(SIM_DT);
+  };
+
+  it('nu se poate folosi la începutul meciului, apoi are cooldown', () => {
+    const sim = human0();
+    expect(sim.wrathCooldown(0)).toBe(CASTLE_WRATH.firstReady);
+    expect(sim.castWrath(0)).toBe(false);
+    sim.time = CASTLE_WRATH.firstReady;
+    expect(sim.castWrath(0)).toBe(true);
+    expect(sim.wrathCooldown(0)).toBe(CASTLE_WRATH.cooldown);
+    expect(sim.castWrath(0)).toBe(false);
+  });
+
+  it('ucide inamicii din jurul cetății și de pe culoarele ei, dar nu și pe cei departe sau pe ai tăi', () => {
+    const sim = human0();
+    sim.time = CASTLE_WRATH.firstReady;
+    const c = sim.players[0].castle;
+    const [toCorner, , toCenter] = sim.players[0].gates;
+    const near = sim.spawnUnit(1, 'melee', c.x + 60, c.y + 150);
+    const onLane = sim.spawnUnit(2, 'melee', c.x + toCenter.dir.x * 350, c.y + toCenter.dir.y * 350);
+    const onSideLane = sim.spawnUnit(3, 'ranged', c.x + toCorner.dir.x * 380, c.y + toCorner.dir.y * 380);
+    const far = sim.spawnUnit(2, 'melee', MID, MID);
+    const mine = sim.spawnUnit(0, 'melee', c.x, c.y + 100);
+    const kills = sim.players[0].kills;
+    expect(sim.enemiesInWrathZone(0)).toBe(3);
+    expect(sim.castWrath(0)).toBe(true);
+    expect([near.alive, onLane.alive, onSideLane.alive]).toEqual([false, false, false]);
+    expect(far.alive).toBe(true);
+    expect(mine.alive).toBe(true);
+    expect(sim.players[0].kills).toBe(kills + 3);
+    expect(sim.takeEvents()).toContainEqual({ type: 'wrath', slot: 0, killed: 3 });
+  });
+
+  it('calculatorul o folosește când un atac mare ajunge la cetate', () => {
+    const sim = new Simulation({ civs: CIVS4, humanSlot: -1, seed: 21 });
+    sim.time = CASTLE_WRATH.firstReady;
+    const c = sim.players[0].castle;
+    const attackers = Array.from({ length: 14 }, (_, i) => sim.spawnUnit(1, 'melee', c.x - 130 + i * 20, c.y + 160));
+    run(sim, 1.1);
+    expect(attackers.every((u) => !u.alive)).toBe(true);
+    expect(sim.wrathCooldown(0)).toBeGreaterThan(CASTLE_WRATH.cooldown - 2);
   });
 });
 
