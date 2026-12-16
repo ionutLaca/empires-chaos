@@ -11,6 +11,29 @@ export function serverUrl(): string {
   return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${MP_PATH}`;
 }
 
+/**
+ * Pe planul gratuit, Render oprește serverul după 15 minute fără jucători și îl repornește la prima cerere
+ * (durează cam un minut). Întrebăm /health până răspunde serverul nostru, ca să nu deschidem WebSocket-ul
+ * cât timp Render încă pornește serverul. Întoarce false dacă serverul nu răspunde nici după ~90 de secunde.
+ */
+export async function wakeServer(onWaiting: () => void): Promise<boolean> {
+  const url = serverUrl().replace(/^ws/, 'http').replace(/\/mp$/, '/health');
+  const deadline = Date.now() + 90_000;
+  let first = true;
+  while (Date.now() < deadline) {
+    try {
+      const res = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(10_000) });
+      if (res.ok && (await res.text()).startsWith('ok')) return true;
+    } catch {
+      // serverul încă pornește
+    }
+    if (first) onWaiting();
+    first = false;
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+  return false;
+}
+
 /** Un identificator al acestui browser, ca serverul să ne dea înapoi locul dacă ne reconectăm. */
 export function playerToken(): string {
   let t = localStorage.getItem('ec-token');
@@ -27,9 +50,13 @@ export class MpClient {
   private ws: WebSocket | null = null;
   private queue: ClientMsg[] = [];
 
+  private opening = false;
+
   constructor(
     private readonly onMessage: (msg: ServerMsg) => void,
     private readonly onClose: (reason: string) => void,
+    /** Apelat dacă serverul doarme și trebuie așteptat (Render, plan gratuit). */
+    private readonly onWaking: () => void = () => {},
   ) {}
 
   get connected(): boolean {
@@ -51,8 +78,17 @@ export class MpClient {
     ws?.close();
   }
 
-  private open(): void {
-    if (this.ws) return;
+  private async open(): Promise<void> {
+    if (this.ws || this.opening) return;
+    this.opening = true;
+    const awake = await wakeServer(this.onWaking);
+    this.opening = false;
+    if (this.queue.length === 0) return; // între timp jucătorul a renunțat
+    if (!awake) {
+      this.queue = [];
+      this.onClose("Can't reach the multiplayer server.");
+      return;
+    }
     let opened = false;
     const ws = new WebSocket(serverUrl());
     this.ws = ws;

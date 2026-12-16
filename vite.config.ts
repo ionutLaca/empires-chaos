@@ -16,10 +16,21 @@ function multiplayer(): Plugin {
       rooms = null;
     });
   };
+  // Același /health ca în server/index.ts: browserul îl întreabă înainte să se conecteze.
+  const health = (_req: unknown, res: { setHeader(k: string, v: string): void; end(s: string): void }) => {
+    res.setHeader('content-type', 'text/plain');
+    res.end(`ok, ${rooms?.rooms.size ?? 0} rooms`);
+  };
   return {
     name: 'empires-multiplayer',
-    configureServer: (server) => attach(server.httpServer as Parameters<typeof attach>[0]),
-    configurePreviewServer: (server) => attach(server.httpServer as Parameters<typeof attach>[0]),
+    configureServer: (server) => {
+      server.middlewares.use('/health', health);
+      attach(server.httpServer as Parameters<typeof attach>[0]);
+    },
+    configurePreviewServer: (server) => {
+      server.middlewares.use('/health', health);
+      attach(server.httpServer as Parameters<typeof attach>[0]);
+    },
   };
 }
 

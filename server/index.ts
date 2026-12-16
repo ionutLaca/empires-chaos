@@ -1,9 +1,9 @@
 // Serverul pentru producție: servește jocul construit (dist/) și camerele de multiplayer, pe același port.
 // Folosire: npm run build && npm start      (portul se schimbă cu variabila PORT, implicit 8787)
+// Pe Render rulează exact așa (vezi render.yaml).
 
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { networkInterfaces } from 'node:os';
 import { extname, join, normalize, resolve } from 'node:path';
 import { RoomServer } from './rooms';
 
@@ -26,14 +26,9 @@ const rooms = new RoomServer();
 const http = createServer((req, res) => {
   const path = decodeURIComponent((req.url ?? '/').split('?')[0]);
   if (path === '/health') {
-    res.writeHead(200, { 'content-type': 'text/plain' });
+    // Răspunsul poate fi citit și de pe alt domeniu (jocul de pe GitHub Pages îl folosește ca să trezească serverul).
+    res.writeHead(200, { 'content-type': 'text/plain', 'access-control-allow-origin': '*', 'cache-control': 'no-store' });
     res.end(`ok, ${rooms.rooms.size} rooms`);
-    return;
-  }
-  // Adresa jocului în rețeaua locală, pentru linkul de invitație când gazda a deschis jocul pe localhost.
-  if (path === '/lan') {
-    res.writeHead(200, { 'content-type': 'application/json' });
-    res.end(JSON.stringify(lanAddresses().map((ip) => `http://${ip}:${PORT}`)));
     return;
   }
   // Doar fișiere din dist/ (normalize + verificarea prefixului opresc căile de tipul ../../).
@@ -53,20 +48,4 @@ const http = createServer((req, res) => {
 });
 
 rooms.attach(http);
-/** Adresele acestui calculator în rețeaua locală (cele la care intră colegii). */
-function lanAddresses(): string[] {
-  return Object.values(networkInterfaces())
-    .flat()
-    .filter((a) => a && a.family === 'IPv4' && !a.internal)
-    .map((a) => a!.address);
-}
-
-http.listen(PORT, () => {
-  const lan = lanAddresses();
-  console.log('\nEmpires Chaos is running.\n');
-  console.log(`  On this computer:   http://localhost:${PORT}`);
-  for (const ip of lan) console.log(`  For other players:  http://${ip}:${PORT}`);
-  if (lan.length === 0) console.log('  (No network connection found: only this computer can play.)');
-  console.log('\nOpen the game, choose Multiplayer and create a room, then send the code to the others.');
-  console.log('Press Ctrl+C to stop the server.\n');
-});
+http.listen(PORT, () => console.log(`Empires Chaos: http://localhost:${PORT}  (multiplayer on ws://localhost:${PORT}/mp)`));

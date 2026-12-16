@@ -389,7 +389,9 @@ function closeLiveStats(): void {
 let roomId: string | null = null;
 let lobby: Extract<ServerMsg, { t: 'lobby' }> | null = null;
 
-const mp = new MpClient(onServerMessage, onServerClosed);
+const mp = new MpClient(onServerMessage, onServerClosed, () =>
+  setMpStatus('Waking up the multiplayer server, this can take up to a minute…'),
+);
 
 function showMultiplayer(): void {
   stopMatch();
@@ -526,21 +528,8 @@ function renderLobby(): void {
     : `Waiting for ${slots[host]?.name ?? 'the host'} to start the game…`;
 }
 
-/**
- * Linkul de invitație. Dacă jocul e deschis pe localhost, linkul n-ar merge la colegi, așa că
- * îl cerem serverului (npm start / npm run lan) cu adresa acestui calculator în rețeaua locală.
- */
-async function roomLink(): Promise<string> {
-  let origin = location.origin;
-  if (['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
-    try {
-      const lan = (await (await fetch('/lan')).json()) as string[];
-      if (lan[0]) origin = lan[0];
-    } catch {
-      // în `npm run dev` nu există /lan: rămâne adresa curentă
-    }
-  }
-  return `${origin}${location.pathname}?room=${lobby?.room ?? ''}`;
+function roomLink(): string {
+  return `${location.origin}${location.pathname}?room=${lobby?.room ?? ''}`;
 }
 
 async function copy(text: string, button: HTMLElement): Promise<void> {
@@ -576,10 +565,7 @@ $('mp-leave').addEventListener('click', () => {
   renderLobby();
 });
 $('mp-copy-code').addEventListener('click', (e) => copy(lobby?.room ?? '', e.currentTarget as HTMLElement));
-$('mp-copy-link').addEventListener('click', async (e) => {
-  const button = e.currentTarget as HTMLElement;
-  copy(await roomLink(), button);
-});
+$('mp-copy-link').addEventListener('click', (e) => copy(roomLink(), e.currentTarget as HTMLElement));
 $('btn-menu').addEventListener('click', showMenu);
 $('btn-again').addEventListener('click', showMenu);
 $('btn-stats').addEventListener('click', openLiveStats);

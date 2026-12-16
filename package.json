@@ -9,8 +9,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "start": "tsx server/index.ts",
-    "lan": "npm run build && npm start"
+    "start": "tsx server/index.ts"
   },
   "devDependencies": {
     "@types/node": "22.20.5",
