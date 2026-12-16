@@ -21,13 +21,58 @@ Alte comenzi:
 | Comandă | Ce face |
 |---|---|
 | `npm run build` | Verifică tipurile și creează versiunea finală în `dist/` |
-| `npm test` | Rulează testele simulării |
+| `npm start` | Pornește serverul de producție: jocul din `dist/` + camerele de multiplayer, pe portul 8787 (sau `PORT`); așa rulează și pe Render |
+| `npm test` | Rulează testele simulării și ale serverului de multiplayer |
 | `npx tsx tests/balance.ts 40` | Simulează 40 de meciuri între 4 calculatoare și arată câte victorii are fiecare civilizație |
 
 ## Joacă online
 
 După ce activezi GitHub Pages (Settings → Pages → Source: **GitHub Actions**), jocul se publică automat
 la fiecare push pe `main`, la adresa https://ionutlaca.github.io/empires-chaos/
+
+## Multiplayer
+
+Din meniu, **Multiplayer**: unul dintre jucători apasă **Create room** și primește un cod de cameră (un UUID, de
+forma `45c290f8-a055-4191-8a0b-c0f22148bca4`). Ceilalți îl lipesc la **Join room**, sau deschid direct linkul de la
+**Copy link** (`...?room=<cod>`). În cameră sunt 4 locuri (North, East, South, West); fiecare își alege civilizația
+(două imperii nu pot avea aceeași), iar cine a creat camera (★) pornește meciul. Locurile rămase goale le joacă
+calculatorul, cu civilizațiile rămase.
+
+În timpul meciului nu există pauză și viteză (meciul e comun). Dacă cineva închide pagina sau pierde conexiunea,
+calculatorul îi preia imperiul până revine: intră din nou în aceeași cameră (același browser) și își primește
+imperiul înapoi. O cameră dispare după 2 minute fără niciun om conectat.
+
+### Cum funcționează
+
+- **Serverul rulează meciul** (`server/rooms.ts`, cu aceeași simulare din `src/game/`). Browserele trimit doar comenzi
+  („cumpără Trade Routes”), iar serverul le trimite starea meciului de 15 ori pe secundă, prin WebSocket.
+  Așa toți văd același meci, nimeni nu poate trișa din browser, iar meciul merge mai departe dacă cineva iese.
+- **Browserul** (`src/net/netMatch.ts`) păstrează o copie a simulării pe care o umple cu stările primite și
+  desenează unitățile între ultimele două stări (cu ~0,1 s întârziere), ca mișcarea să fie lină.
+- Am ales un server WebSocket mic în loc de WebRTC (conexiuni directe între browsere) pentru că WebRTC tot are nevoie
+  de un server care să pună jucătorii în legătură, nu merge în unele rețele fără încă un server (TURN), iar un
+  jucător ar trebui să fie „gazda” care rulează meciul (dacă iese el, se termină meciul pentru toți).
+
+### Serverul pe Render
+
+Jocul de pe GitHub Pages e doar un site static, iar camerele au nevoie de un server Node.js. Îl ținem pe
+[Render](https://render.com), pe planul gratuit; configurația e în `render.yaml`. Build-ul de pe GitHub Pages se
+conectează la `wss://empires-chaos.onrender.com/mp`.
+
+Prima dată (o singură dată):
+1. Contul pe render.com (se poate cu „Sign in with GitHub”) și acces la repo-ul `empires-chaos`.
+2. **New → Blueprint**, alegi repo-ul, apoi **Apply**. Render citește `render.yaml`, construiește și pornește serverul.
+   Apoi la fiecare push pe `main` se actualizează singur.
+3. Verifici adresa serviciului din Render. Dacă e alta decât `https://empires-chaos.onrender.com` (numele era luat),
+   în GitHub: Settings → Secrets and variables → Actions → Variables → **New repository variable**,
+   `MP_SERVER_URL` = `wss://<numele-tău>.onrender.com/mp`, apoi Actions → „Deploy pe GitHub Pages” → **Run workflow**.
+
+Pe planul gratuit serverul „adoarme” după 15 minute fără jucători; primul care apasă Create / Join îl trezește
+(durează cam un minut, jocul arată „Waking up the multiplayer server…”). Serverul servește și jocul, deci merge și
+direct la adresa lui de pe Render.
+
+Local, `npm run dev` pornește și camerele, în același proces cu Vite, ca să poți testa multiplayer-ul cu două
+ferestre de browser.
 
 ## Cum se joacă
 
@@ -123,7 +168,7 @@ fiecare, personalitatea, aurul și ce vrea să cumpere sau dacă se apără. E u
 ### Statistici
 
 La finalul meciului (și când ești eliminat) apare ecranul de statistici, pentru toți cei patru jucători. Îl poți
-deschide oricând în timpul meciului cu butonul **Statistics** sau tasta **T**; cât e deschis, jocul stă pe pauză.
+deschide oricând în timpul meciului cu butonul **Statistics** sau tasta **T**; cât e deschis, jocul stă pe pauză (în multiplayer, nu).
 
 - **Summary:** un tabel cu locul și cât a rezistat fiecare; armata (unități trimise, pierdute, ucideri, raportul
   ucideri / pierderi, cea mai mare armată); lupta (daune făcute unităților și clădirilor, turnuri și castele
@@ -203,9 +248,16 @@ src/
     terrain.ts     terenul, dealurile, culoarele, terenul cetăților, copacii și pietrele
     castles.ts     cetățile: castelul, zidul cu porți, turnurile (cu ruine când cad), barele de viață și numele
     units.ts       unitățile, animațiile lor, barele de viață și proiectilele
-  match.ts     pauză, viteză și pașii ficși ai simulării
+  net/         multiplayer, partea din browser
+    protocol.ts    mesajele dintre browser și server și starea meciului trimisă de server (folosit de amândouă)
+    client.ts      conexiunea WebSocket și adresa serverului
+    netMatch.ts    meciul de multiplayer văzut din browser: copia simulării și interpolarea mișcării
+  match.ts     pauză, viteză și pașii ficși ai simulării (și ce au în comun meciul local și cel de multiplayer)
   main.ts      meniul, panoul lateral și magazinul (HTML)
   stats.ts     ecranul de statistici: tabelul și graficul în timp (SVG)
+server/        serverul de multiplayer (Node.js)
+  rooms.ts     camerele: creare cu UUID, intrare, alegerea civilizației, rularea meciului, AI în locul celor plecați
+  index.ts     serverul de producție (`npm start`, și pe Render): jocul din dist/ și camerele pe același port
 tests/         teste (Vitest) și scriptul de echilibrare
 ```
 
@@ -221,4 +273,5 @@ tests/         teste (Vitest) și scriptul de echilibrare
 4. **Eroii și turnurile**
    - **Cetăți:** zid cu porți și câte 2 turnuri de apărare pe culoar *(gata)*
    - eroii
-5. **Finisare:** grafică, sunete, echilibrare
+5. **Multiplayer:** camere cu cod UUID, 4 jucători, AI pe locurile goale și în locul celor deconectați *(gata)*
+6. **Finisare:** grafică, sunete, echilibrare

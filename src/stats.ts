@@ -110,12 +110,13 @@ function rowGroups(sim: Simulation): { title: string; rows: Row[] }[] {
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
-function summaryTable(sim: Simulation): string {
+function summaryTable(sim: Simulation, tags: (slot: number) => string): string {
   const players = sim.players;
   const head = players
-    .map(
-      (p) => `<th style="--civ:${p.civ.css}"><span class="swatch"></span>${p.civ.name}${p.isHuman ? ' <small>(You)</small>' : ''}</th>`,
-    )
+    .map((p) => {
+      const tag = tags(p.slot);
+      return `<th style="--civ:${p.civ.css}"><span class="swatch"></span>${p.civ.name}${tag ? ` <small>(${esc(tag)})</small>` : ''}</th>`;
+    })
     .join('');
   const body = rowGroups(sim)
     .map((g) => {
@@ -262,8 +263,11 @@ function drawChart(root: HTMLElement, sim: Simulation, samples: StatsSample[], m
   svg.addEventListener('pointerleave', leave);
 }
 
-/** Construiește panoul de statistici (rezumat + grafic) în elementul dat. */
-export function renderStats(root: HTMLElement, sim: Simulation): void {
+/**
+ * Construiește panoul de statistici (rezumat + grafic) în elementul dat.
+ * `tags` dă textul scris lângă numele civilizației (de ex. „You” sau numele jucătorului în multiplayer).
+ */
+export function renderStats(root: HTMLElement, sim: Simulation, tags: (slot: number) => string = () => ''): void {
   // În timpul meciului adăugăm și starea de acum, ca graficul să ajungă până în prezent.
   const samples = sim.isOver ? [...sim.history] : [...sim.history, sim.snapshot()];
   root.innerHTML = `
@@ -271,7 +275,7 @@ export function renderStats(root: HTMLElement, sim: Simulation): void {
       <button class="active" data-tab="summary">Summary</button>
       <button data-tab="chart">Over time</button>
     </div>
-    <div class="stats-pane" data-pane="summary">${summaryTable(sim)}</div>
+    <div class="stats-pane" data-pane="summary">${summaryTable(sim, tags)}</div>
     <div class="stats-pane hidden" data-pane="chart">
       <div class="metric-buttons">${METRICS.map((m, i) => `<button data-metric="${m.id}"${i === 0 ? ' class="active"' : ''}>${m.name}</button>`).join('')}</div>
       <div class="chart-unit"></div>

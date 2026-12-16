@@ -6,7 +6,10 @@ import { CLASS_NAMES, COUNTER_RULES } from './game/counters';
 import { UPGRADES, UPGRADE_BY_ID, upgradeLevel, type UpgradeId } from './game/economy';
 import { Rng } from './game/rng';
 import { Simulation, type SimEvent } from './game/sim';
-import { MatchController } from './match';
+import { MatchController, type MatchLike } from './match';
+import { MpClient, playerToken } from './net/client';
+import { NetMatch } from './net/netMatch';
+import { NAME_MAX, ROOM_SIZE, SLOT_NAMES, isRoomId, type LobbySlot, type ServerMsg } from './net/protocol';
 import { fmtTime, renderStats } from './stats';
 import { Renderer3D } from './render3d/Renderer3D';
 
@@ -14,7 +17,9 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 
 let selectedCiv: CivId | null = null;
 let renderer: Renderer3D | null = null;
-let match: MatchController | null = null;
+let match: MatchLike | null = null;
+/** Meciul curent, dacă e de multiplayer (aceeași valoare ca `match`). */
+let net: NetMatch | null = null;
 let hudTimer: number | undefined;
 let log: string[] = [];
 /** Jucătorul a pierdut, dar a ales să privească în continuare. */
@@ -52,8 +57,10 @@ function renderMenu(): void {
 
 function showMenu(): void {
   stopMatch();
+  leaveRoom();
   $('overlay').classList.add('hidden');
   $('play').classList.add('hidden');
+  $('mp').classList.add('hidden');
   $('menu').classList.remove('hidden');
   window.scrollTo(0, 0);
 }
@@ -69,19 +76,29 @@ function startMatch(civId: CivId | null): void {
   for (let slot = 0; slot < 4; slot++) civs.push(slot === HUMAN_SLOT && civId ? civId : others.shift()!);
 
   watchOnly = civId === null;
-  match = new MatchController(new Simulation({ civs, humanSlot: watchOnly ? -1 : HUMAN_SLOT, seed }));
+  const humanSlot = watchOnly ? -1 : HUMAN_SLOT;
+  showMatch(new MatchController(new Simulation({ civs, humanSlot, seed }), humanSlot));
+}
+
+/** Afișează un meci (local sau de multiplayer) și pornește grafica și HUD-ul. */
+function showMatch(m: MatchLike): void {
+  match = m;
   log = [];
   spectating = false;
-  $('hud-economy').classList.toggle('hidden', watchOnly);
+  $('hud-economy').classList.toggle('hidden', m.localSlot < 0);
   $('hud-watch').classList.toggle('hidden', !watchOnly);
+  $('hud-mp').classList.toggle('hidden', !net);
+  document.querySelector('.speed')!.classList.toggle('hidden', !!net);
 
   $('menu').classList.add('hidden');
+  $('mp').classList.add('hidden');
   $('overlay').classList.add('hidden');
   $('play').classList.remove('hidden');
   // Pe telefon meniul e lung și pagina rămâne derulată în jos după click pe „Start game”.
   window.scrollTo(0, 0);
 
-  renderer = new Renderer3D($('game-container'), match);
+  // Pe castele: „You” și numele celorlalți oameni (fără „AI”, care s-ar schimba dacă cineva iese).
+  renderer = new Renderer3D($('game-container'), m, (slot) => (slot === m.localSlot ? 'You' : (net?.names[slot] ?? '')));
   buildShop();
 
   setSpeed(1);
@@ -96,10 +113,28 @@ function stopMatch(): void {
   renderer?.dispose();
   renderer = null;
   match = null;
+  net = null;
 }
 
+/** Jucătorul din acest browser (undefined în modul spectator). */
+function me() {
+  return match && match.localSlot >= 0 ? match.sim.players[match.localSlot] : undefined;
+}
+
+/** Textul de lângă numele civilizației: „You”, iar în multiplayer numele jucătorului (sau „AI”). */
+function playerTag(slot: number): string {
+  if (match?.localSlot === slot) return 'You';
+  if (!net) return '';
+  const name = net.names[slot];
+  if (!name) return 'AI';
+  return net.online[slot] ? name : `${name} · AI while away`;
+}
+
+const escHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
 function setSpeed(speed: number): void {
-  if (!match) return;
+  // În multiplayer meciul e comun, deci nimeni nu-l poate opri sau grăbi.
+  if (!match || net) return;
   if (speed === 0) {
     match.paused = !match.paused;
   } else {
@@ -126,16 +161,16 @@ function ordinal(n: number): string {
 function updateHud(): void {
   if (!match) return;
   const sim = match.sim;
-  handleEvents(sim.takeEvents());
+  handleEvents(match.takeEvents());
 
   $('hud-time').textContent = fmtTime(sim.time);
   $('hud-wave').textContent = String(sim.wave);
   $('hud-next').textContent = sim.isOver ? '-' : `${Math.ceil(sim.nextWaveAt - sim.time)}s`;
 
-  const me = sim.players.find((p) => p.isHuman);
-  if (me) {
-    $('hud-gold').textContent = String(Math.floor(me.gold));
-    $('hud-income').textContent = `+${sim.income(me.slot).toFixed(1)} / s`;
+  const mine = me();
+  if (mine) {
+    $('hud-gold').textContent = String(Math.floor(mine.gold));
+    $('hud-income').textContent = `+${sim.income(mine.slot).toFixed(1)} / s`;
     updateShop();
   }
 
@@ -144,9 +179,10 @@ function updateHud(): void {
       const c = p.castle;
       const hp = Math.round((c.hp / c.maxHp) * 100);
       const status = c.alive ? `${Math.ceil(c.hp)} / ${c.maxHp}` : `Eliminated · ${ordinal(p.place!)} place`;
+      const tag = playerTag(p.slot);
       return `
-        <div class="player ${c.alive ? '' : 'dead'} ${p.isHuman ? 'me' : ''}" style="--civ:${p.civ.css}">
-          <div class="top"><span>${p.civ.name}${p.isHuman ? ' (You)' : ''}</span><span>${c.alive ? hp + '%' : '✖'}</span></div>
+        <div class="player ${c.alive ? '' : 'dead'} ${p.slot === match!.localSlot ? 'me' : ''}" style="--civ:${p.civ.css}">
+          <div class="top"><span>${p.civ.name}${tag ? ` (${escHtml(tag)})` : ''}</span><span>${c.alive ? hp + '%' : '✖'}</span></div>
           <div class="hpbar"><i style="width:${hp}%"></i></div>
           <div class="meta">Castle: ${status}${c.alive ? `<br>Towers: ${sim.towersAlive(p.slot)} / ${p.towers.length} · ${sim.castleExposed(p.slot) ? 'Gate breached' : 'Gates holding'}` : ''}<br>Units: ${sim.unitCount(p.slot)} · Kills: ${p.kills}<br>Tier ${p.levels.tier + 1} · Attack ${p.levels.attack} · Armor ${p.levels.armor}${watchOnly ? aiDetails(p.slot) : ''}</div>
         </div>`;
@@ -182,9 +218,9 @@ function buildShop(): void {
   const shop = $('hud-shop');
   shop.innerHTML = '';
   shopButtons.clear();
-  const me = match?.sim.players.find((p) => p.isHuman);
-  if (!me) return;
-  const units = me.civ.units;
+  const mine = me();
+  if (!mine) return;
+  const units = mine.civ.units;
   const entries: { id: ShopId; name: string }[] = [
     ...UPGRADES.map((up) => ({
       id: up.id,
@@ -212,16 +248,21 @@ function buildShop(): void {
 function buyShopItem(id: ShopId): void {
   if (!match) return;
   const sim = match.sim;
-  const me = sim.players.find((p) => p.isHuman);
-  if (!me) return;
-  const ok = id === 'reinforcements' ? sim.callReinforcements(me.slot) : sim.buy(me.slot, id);
+  const mine = me();
+  if (!mine) return;
+  if (net) {
+    // În multiplayer cumpărăturile le face serverul; aurul și nivelurile noi vin cu următoarea stare.
+    mp.send(id === 'reinforcements' ? { t: 'reinforce' } : { t: 'buy', id });
+    return;
+  }
+  const ok = id === 'reinforcements' ? sim.callReinforcements(mine.slot) : sim.buy(mine.slot, id);
   if (ok) updateHud();
 }
 
 function updateShop(): void {
   if (!match) return;
   const sim = match.sim;
-  const me = sim.players.find((p) => p.isHuman);
+  const me = sim.players[match.localSlot];
   if (!me) return;
   for (const [id, b] of shopButtons) {
     if (id === 'reinforcements') {
@@ -267,7 +308,7 @@ function handleEvents(events: SimEvent[]): void {
     }
     if (e.type === 'castleDestroyed') {
       pushLog(`${fmtTime(sim.time)} – The ${civOf(e.by).name} destroyed the ${civOf(e.slot).name}' castle.`);
-      if (sim.players[e.slot].isHuman && !sim.isOver) {
+      if (e.slot === match.localSlot && !sim.isOver) {
         showOverlay(
           'Defeat!',
           `Your castle was destroyed by the ${civOf(e.by).name}. You finished ${ordinal(sim.players[e.slot].place!)} of 4.`,
@@ -277,18 +318,18 @@ function handleEvents(events: SimEvent[]): void {
     } else if (e.type === 'upgrade' && e.id === 'tier') {
       const p = sim.players[e.slot];
       const unit = e.level === 1 ? p.civ.units.heavy : p.civ.units.siege;
-      const who = p.isHuman ? 'You' : `The ${p.civ.name}`;
+      const who = p.slot === match.localSlot ? 'You' : `The ${p.civ.name}`;
       pushLog(`${fmtTime(sim.time)} – ${who} reached Tier ${e.level + 1} and unlocked the ${unit.name}.`);
     } else if (e.type === 'reinforcements') {
       const p = sim.players[e.slot];
-      pushLog(`${fmtTime(sim.time)} – ${p.isHuman ? 'You' : `The ${p.civ.name}`} sent an extra wave.`);
+      pushLog(`${fmtTime(sim.time)} – ${p.slot === match.localSlot ? 'You' : `The ${p.civ.name}`} sent an extra wave.`);
     } else if (e.type === 'gameOver') {
       const winner = sim.players[e.winner];
       pushLog(`${fmtTime(sim.time)} – The ${winner.civ.name} win the game!`);
-      const human = sim.players.find((p) => p.isHuman);
+      const human = me();
       if (!human) {
         showOverlay('Game over', `The ${winner.civ.name} win after ${fmtTime(sim.time)}.`, false);
-      } else if (winner.isHuman) {
+      } else if (winner === human) {
         showOverlay('Victory!', `The ${winner.civ.name} destroyed every enemy castle in ${fmtTime(sim.time)}.`, false);
       } else {
         showOverlay('Game over', `The ${winner.civ.name} win. You finished ${ordinal(human.place!)} of 4.`, false);
@@ -310,7 +351,7 @@ function showOverlay(title: string, text: string, canSpectate: boolean): void {
   $('btn-spectate').classList.toggle('hidden', !canSpectate);
   $('btn-again').classList.remove('hidden');
   $('btn-close-stats').classList.add('hidden');
-  renderStats($('overlay-stats'), match!.sim);
+  renderStats($('overlay-stats'), match!.sim, playerTag);
   $('overlay').classList.remove('hidden');
 }
 
@@ -330,7 +371,7 @@ function openLiveStats(): void {
   $('btn-spectate').classList.add('hidden');
   $('btn-again').classList.add('hidden');
   $('btn-close-stats').classList.remove('hidden');
-  renderStats($('overlay-stats'), sim);
+  renderStats($('overlay-stats'), sim, playerTag);
   $('overlay').classList.remove('hidden');
 }
 
@@ -340,6 +381,166 @@ function closeLiveStats(): void {
   if (match) match.paused = statsPause;
   statsPause = null;
   updateSpeedButtons();
+}
+
+// ------------------------------------------------------------------ multiplayer
+
+/** Ultima cameră în care am fost (ca să putem reveni în meci după o deconectare). */
+let roomId: string | null = null;
+let lobby: Extract<ServerMsg, { t: 'lobby' }> | null = null;
+
+const mp = new MpClient(onServerMessage, onServerClosed, () =>
+  setMpStatus('Waking up the multiplayer server, this can take up to a minute…'),
+);
+
+function showMultiplayer(): void {
+  stopMatch();
+  $('menu').classList.add('hidden');
+  $('play').classList.add('hidden');
+  $('overlay').classList.add('hidden');
+  $('mp').classList.remove('hidden');
+  $<HTMLInputElement>('mp-name').value = localStorage.getItem('ec-name') ?? '';
+  renderLobby();
+  window.scrollTo(0, 0);
+}
+
+function playerName(): string {
+  const name = $<HTMLInputElement>('mp-name').value.trim().slice(0, NAME_MAX);
+  localStorage.setItem('ec-name', name);
+  return name || 'Player';
+}
+
+function setMpStatus(text: string): void {
+  $('mp-status').textContent = text;
+}
+
+function createRoom(): void {
+  setMpStatus('Connecting…');
+  mp.send({ t: 'create', name: playerName(), token: playerToken() });
+}
+
+function joinRoom(code: string): void {
+  const room = code.trim().toLowerCase();
+  if (!isRoomId(room)) {
+    setMpStatus('That is not a valid room code. It looks like xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx.');
+    return;
+  }
+  setMpStatus('Connecting…');
+  mp.send({ t: 'join', room, name: playerName(), token: playerToken() });
+}
+
+function leaveRoom(): void {
+  if (mp.connected) mp.send({ t: 'leave' });
+  mp.close();
+  lobby = null;
+  if (new URLSearchParams(location.search).has('room')) history.replaceState(null, '', location.pathname);
+}
+
+function onServerMessage(msg: ServerMsg): void {
+  switch (msg.t) {
+    case 'error':
+      setMpStatus(msg.message);
+      return;
+    case 'lobby': {
+      const first = !lobby;
+      lobby = msg;
+      roomId = msg.room;
+      setMpStatus('');
+      // Civilizația aleasă în meniul principal (dacă e liberă) devine alegerea din cameră.
+      if (first && selectedCiv && !msg.slots[msg.you]?.civ && !msg.slots.some((s) => s?.civ === selectedCiv)) {
+        mp.send({ t: 'civ', civ: selectedCiv });
+      }
+      renderLobby();
+      return;
+    }
+    case 'start':
+      lobby = null;
+      roomId = msg.room;
+      stopMatch();
+      watchOnly = false;
+      net = new NetMatch(msg);
+      showMatch(net);
+      return;
+    case 'snap':
+      net?.receive(msg);
+      return;
+  }
+}
+
+function onServerClosed(reason: string): void {
+  lobby = null;
+  if (net && match === net) {
+    const over = net.sim.isOver;
+    stopMatch();
+    $('play').classList.add('hidden');
+    $('mp').classList.remove('hidden');
+    if (roomId) $<HTMLInputElement>('mp-code').value = roomId;
+    setMpStatus(
+      over ? '' : `${reason} The computer is playing for you meanwhile: join the same room again to take your empire back.`,
+    );
+  } else {
+    setMpStatus(reason);
+  }
+  renderLobby();
+}
+
+function renderLobby(): void {
+  const inRoom = !!lobby;
+  $('mp-entry').classList.toggle('hidden', inRoom);
+  $('mp-lobby').classList.toggle('hidden', !inRoom);
+  if (!lobby) return;
+  const { slots, you, host, room } = lobby;
+  $('mp-room-id').textContent = room;
+
+  $('mp-slots').innerHTML = slots
+    .map((s: LobbySlot | null, i: number) => {
+      const civ = s?.civ ? CIVS.find((c) => c.id === s.civ)! : null;
+      const who = s ? `${escHtml(s.name)}${i === you ? ' (You)' : ''}${i === host ? ' ★' : ''}` : 'Computer (AI)';
+      return `<li class="${s ? '' : 'ai'} ${i === you ? 'me' : ''}" ${civ ? `style="--civ:${civ.css}"` : ''}>
+          <div class="pos">${SLOT_NAMES[i]}</div>
+          <div class="who" title="${i === host ? 'Host: starts the game' : ''}">${who}</div>
+          <div class="civ">${civ ? civ.name : 'Random civilization'}</div>
+        </li>`;
+    })
+    .join('');
+
+  const civs = $('mp-civs');
+  civs.innerHTML = '';
+  const mine = slots[you]?.civ ?? null;
+  for (const civ of PLAYABLE_CIVS) {
+    const b = document.createElement('button');
+    b.textContent = civ.name;
+    b.style.setProperty('--civ', civ.css);
+    b.classList.toggle('active', civ.id === mine);
+    const takenBy = slots.findIndex((s, i) => i !== you && s?.civ === civ.id);
+    b.disabled = takenBy >= 0;
+    b.title = takenBy >= 0 ? `Taken by ${slots[takenBy]!.name}` : civ.bonus;
+    b.addEventListener('click', () => mp.send({ t: 'civ', civ: civ.id === mine ? null : civ.id }));
+    civs.appendChild(b);
+  }
+
+  const humans = slots.filter(Boolean).length;
+  const isHost = you === host;
+  $('mp-start').classList.toggle('hidden', !isHost);
+  const ai = ROOM_SIZE - humans;
+  $('mp-wait').textContent = isHost
+    ? `${humans} of ${ROOM_SIZE} players in the room${ai ? `, the computer will play the other ${ai}` : ''}. Start when everyone is here.`
+    : `Waiting for ${slots[host]?.name ?? 'the host'} to start the game…`;
+}
+
+function roomLink(): string {
+  return `${location.origin}${location.pathname}?room=${lobby?.room ?? ''}`;
+}
+
+async function copy(text: string, button: HTMLElement): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(text);
+    const old = button.textContent;
+    button.textContent = 'Copied!';
+    setTimeout(() => (button.textContent = old), 1200);
+  } catch {
+    window.prompt('Copy this:', text);
+  }
 }
 
 // ------------------------------------------------------------------ inițializare
@@ -352,6 +553,19 @@ document.querySelectorAll('.counter-rules').forEach((el) => (el.textContent = CO
 
 $('btn-start').addEventListener('click', () => selectedCiv && startMatch(selectedCiv));
 $('btn-watch').addEventListener('click', () => startMatch(null));
+$('btn-mp').addEventListener('click', showMultiplayer);
+$('mp-back').addEventListener('click', showMenu);
+$('mp-create').addEventListener('click', createRoom);
+$('mp-join').addEventListener('click', () => joinRoom($<HTMLInputElement>('mp-code').value));
+$('mp-code').addEventListener('keydown', (e) => e.key === 'Enter' && joinRoom($<HTMLInputElement>('mp-code').value));
+$('mp-start').addEventListener('click', () => mp.send({ t: 'start' }));
+$('mp-leave').addEventListener('click', () => {
+  leaveRoom();
+  setMpStatus('');
+  renderLobby();
+});
+$('mp-copy-code').addEventListener('click', (e) => copy(lobby?.room ?? '', e.currentTarget as HTMLElement));
+$('mp-copy-link').addEventListener('click', (e) => copy(roomLink(), e.currentTarget as HTMLElement));
 $('btn-menu').addEventListener('click', showMenu);
 $('btn-again').addEventListener('click', showMenu);
 $('btn-stats').addEventListener('click', openLiveStats);
@@ -363,6 +577,13 @@ $('btn-spectate').addEventListener('click', () => {
 document.querySelectorAll<HTMLButtonElement>('.speed button').forEach((b) =>
   b.addEventListener('click', () => setSpeed(Number(b.dataset.speed))),
 );
+
+// Un link de forma ...?room=<cod> deschide direct ecranul de multiplayer, cu codul completat.
+const linkRoom = new URLSearchParams(location.search).get('room');
+if (linkRoom && isRoomId(linkRoom)) {
+  showMultiplayer();
+  $<HTMLInputElement>('mp-code').value = linkRoom;
+}
 
 document.addEventListener('keydown', (e) => {
   if (!match || $('play').classList.contains('hidden')) return;

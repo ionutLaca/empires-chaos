@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { MatchController } from '../match';
+import type { MatchLike } from '../match';
 import { RtsCamera } from './camera';
 import { CastleView } from './castles';
 import { buildTerrain } from './terrain';
@@ -22,7 +22,9 @@ export class Renderer3D {
 
   constructor(
     private readonly container: HTMLElement,
-    private readonly match: MatchController,
+    private readonly match: MatchLike,
+    /** Textul de lângă numele civilizației pe castel (de ex. „You” sau numele jucătorului). */
+    tag: (slot: number) => string = (slot) => (slot === match.localSlot ? 'You' : ''),
   ) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -51,7 +53,7 @@ export class Renderer3D {
     this.scene.add(hemi, sun);
 
     this.scene.add(buildTerrain());
-    this.castles = match.sim.players.map((p) => new CastleView(p));
+    this.castles = match.sim.players.map((p) => new CastleView(p, p.slot === match.localSlot, tag(p.slot)));
     for (const c of this.castles) this.scene.add(c.group);
     this.units = new UnitsView(match.sim);
     this.scene.add(this.units.group);

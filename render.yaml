@@ -1,0 +1,17 @@
+# Serverul de multiplayer pe Render (https://render.com), planul gratuit.
+# Render citește fișierul ăsta când creezi un „Blueprint” din repo: New → Blueprint → alegi empires-chaos.
+# Serverul servește și jocul, deci merge și direct la adresa lui (https://<nume>.onrender.com).
+services:
+  - type: web
+    name: empires-chaos
+    runtime: node
+    plan: free
+    branch: main
+    # --include=dev: pentru build trebuie TypeScript și Vite (sunt în devDependencies)
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: 22
