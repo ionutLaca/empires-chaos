@@ -169,6 +169,7 @@ function updateHud(): void {
 
   const mine = me();
   if (mine) {
+    updateWrath();
     $('hud-gold').textContent = String(Math.floor(mine.gold));
     $('hud-income').textContent = `+${sim.income(mine.slot).toFixed(1)} / s`;
     updateShop();
@@ -289,6 +290,30 @@ function updateShop(): void {
   }
 }
 
+// ------------------------------------------------------------------ abilitatea castelului
+
+function updateWrath(): void {
+  const mine = me();
+  if (!match || !mine) return;
+  const cd = match.sim.wrathCooldown(mine.slot);
+  const b = $<HTMLButtonElement>('hud-wrath');
+  setText($('hud-wrath-cd'), cd === null ? '-' : cd > 0 ? `${Math.ceil(cd)}s` : 'READY');
+  b.disabled = cd !== 0;
+}
+
+function castWrath(): void {
+  const mine = me();
+  if (!match || !mine) return;
+  if (net) {
+    // În multiplayer abilitatea o folosește serverul; efectul vine cu următoarea stare.
+    mp.send({ t: 'wrath' });
+    return;
+  }
+  if (match.sim.castWrath(mine.slot)) updateHud();
+}
+
+$('hud-wrath').addEventListener('click', castWrath);
+
 /** Schimbă textul doar dacă e diferit (fără să atingem DOM-ul degeaba). */
 function setText(el: Element, text: string): void {
   if (el.textContent !== text) el.textContent = text;
@@ -323,6 +348,11 @@ function handleEvents(events: SimEvent[]): void {
     } else if (e.type === 'reinforcements') {
       const p = sim.players[e.slot];
       pushLog(`${fmtTime(sim.time)} – ${p.slot === match.localSlot ? 'You' : `The ${p.civ.name}`} sent an extra wave.`);
+    } else if (e.type === 'wrath') {
+      renderer?.showWrath(e.slot);
+      const p = sim.players[e.slot];
+      const who = p.slot === match.localSlot ? 'You' : `The ${p.civ.name}`;
+      pushLog(`${fmtTime(sim.time)} – ${who} unleashed Castle Wrath: ${e.killed} enem${e.killed === 1 ? 'y' : 'ies'} destroyed.`);
     } else if (e.type === 'gameOver') {
       const winner = sim.players[e.winner];
       pushLog(`${fmtTime(sim.time)} – The ${winner.civ.name} win the game!`);
@@ -599,4 +629,5 @@ document.addEventListener('keydown', (e) => {
   } else if (e.key === '1') setSpeed(1);
   else if (e.key === '2') setSpeed(2);
   else if (e.key === '3') setSpeed(4);
+  else if (e.code === 'KeyF') castWrath();
 });

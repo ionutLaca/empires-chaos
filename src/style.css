@@ -401,6 +401,16 @@ button.active {
   opacity: 0.55;
 }
 
+.upgrade.wrath {
+  margin-bottom: 8px;
+  border-color: #e17055;
+  background: linear-gradient(135deg, rgb(225 112 85 / 0.35), var(--panel-2));
+}
+
+.upgrade.wrath .up-cost {
+  color: #ffb199;
+}
+
 .upgrade.maxed {
   opacity: 0.4;
 }

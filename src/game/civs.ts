@@ -95,7 +95,7 @@ const siege = (name: string, extra: Partial<Base> = {}): UnitStats => ({
   attackCooldown: 3.5,
   range: 270,
   speed: SPEED.siege,
-  buildingMult: 4,
+  buildingMult: 5,
   ...extra,
   radius: R.catapult,
   bounty: 15,

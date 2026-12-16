@@ -53,8 +53,33 @@ export const TOWER = {
 
 export const PROJECTILE_SPEED = 420;
 
-/** Unitățile fac daune duble clădirilor, ca atacurile care ajung la castel să conteze. */
-export const BUILDING_DAMAGE_MULT = 2;
+/**
+ * Cât de tare lovește fiecare clasă de unități clădirile (castelul și turnurile).
+ * Pedestrașii și arcașii abia zgârie piatra, deci o cetate rezistă mult în fața lor;
+ * cavaleria (șarja) și mai ales mașinile de asediu sunt cele care dărâmă cetățile.
+ * Mașinile de asediu au multiplicatorul lor (`buildingMult` din civs.ts), care îl înlocuiește pe acesta.
+ */
+export const BUILDING_DAMAGE_BY_CLASS = {
+  infantry: 0.6,
+  archer: 0.35,
+  cavalry: 3,
+  siege: 5,
+} as const;
+
+/**
+ * Abilitatea de apărare a castelului („Castle Wrath”): ucide toate unitățile inamice din jurul cetății
+ * și de pe culoarele care pleacă din ea, până la o anumită distanță. Ajunge doar cât să apere baza.
+ */
+export const CASTLE_WRATH = {
+  /** Raza cercului din jurul castelului (terenul cetății și puțin peste). */
+  radius: 230,
+  /** Cât de departe merge pe fiecare culoar care pleacă din castel (de la centrul castelului). */
+  laneReach: 400,
+  /** Secunde între două folosiri. */
+  cooldown: 120,
+  /** Prima folosire e posibilă după atâtea secunde de joc. */
+  firstReady: 60,
+};
 
 /** Poziția jucătorului uman: 0 = sus, 1 = dreapta, 2 = jos, 3 = stânga. */
 export const HUMAN_SLOT = 2;

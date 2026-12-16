@@ -151,6 +151,7 @@ class Room {
     if (slot < 0 || !this.sim) return;
     if (msg.t === 'buy' && msg.id in UPGRADE_BY_ID) this.sim.buy(slot, msg.id as UpgradeId);
     else if (msg.t === 'reinforce') this.sim.callReinforcements(slot);
+    else if (msg.t === 'wrath') this.sim.castWrath(slot);
   }
 
   /** Avansează meciul cu timpul real scurs și trimite starea tuturor. */
@@ -285,6 +286,7 @@ export class RoomServer {
         return room?.start(ws);
       case 'buy':
       case 'reinforce':
+      case 'wrath':
         return room?.command(ws, msg);
     }
   }
