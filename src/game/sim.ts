@@ -83,6 +83,8 @@ export interface Unit {
 export type Target = Unit | Building;
 
 export interface Projectile {
+  /** Identificator unic (în multiplayer, clientul potrivește proiectilele între două stări primite de la server). */
+  id: number;
   owner: number;
   x: number;
   y: number;
@@ -185,6 +187,8 @@ export interface SimOptions {
   civs: CivId[];
   /** Poziția jucătorului uman; -1 înseamnă că toți patru sunt controlați de calculator. */
   humanSlot: number;
+  /** În multiplayer: toate pozițiile jucate de oameni (dacă e dat, înlocuiește `humanSlot`). */
+  humanSlots?: number[];
   seed?: number;
   /** Personalitatea fiecărui calculator (pe poziții); implicit sunt amestecate la întâmplare. */
   personalities?: Personality[];
@@ -215,7 +219,11 @@ export class Simulation {
   private nextUnitId = 1;
   private readonly rng: Rng;
   private readonly grid = new SpatialGrid<Unit>(WORLD_SIZE, 80);
-  private readonly ais: AiPlayer[] = [];
+  private ais: AiPlayer[] = [];
+  private nextProjectileId = 1;
+  /** Personalitatea pe care o primește fiecare poziție dacă ajunge controlată de calculator. */
+  private readonly personalityBySlot: Personality[];
+  private readonly seed: number;
   /** Pe culoarul din mijloc, după ce baza opusă cade, valurile merg pe rând spre stânga și spre dreapta. */
   private readonly middleTurn = [0, 0, 0, 0];
 
@@ -224,11 +232,14 @@ export class Simulation {
     const seed = opts.seed ?? Date.now();
     this.rng = new Rng(seed);
     const personalities = opts.personalities ?? this.rng.shuffle(PERSONALITIES);
+    this.personalityBySlot = personalities;
+    this.seed = seed;
+    const humans = opts.humanSlots ?? [opts.humanSlot];
     this.players = opts.civs.map((civId, slot) => ({
       slot,
       civ: CIV_BY_ID[civId],
-      isHuman: slot === opts.humanSlot,
-      personality: slot === opts.humanSlot ? null : personalities[slot],
+      isHuman: humans.includes(slot),
+      personality: humans.includes(slot) ? null : personalities[slot],
       gold: ECONOMY.startGold,
       levels: emptyLevels(),
       reinforcements: 0,
@@ -270,10 +281,29 @@ export class Simulation {
       eliminatedAt: null,
       place: null,
     }));
-    for (const p of this.players) {
-      if (p.personality) this.ais.push(new AiPlayer(p.slot, p.personality, new Rng(seed * 31 + p.slot * 7919 + 1)));
-    }
+    for (const p of this.players) if (p.personality) this.ais.push(this.makeAi(p.slot, p.personality));
     this.recordSample();
+  }
+
+  private makeAi(slot: number, personality: Personality): AiPlayer {
+    return new AiPlayer(slot, personality, new Rng(this.seed * 31 + slot * 7919 + 1));
+  }
+
+  /**
+   * Schimbă cine controlează o poziție în timpul meciului (multiplayer): când un om iese din joc,
+   * calculatorul îi preia imperiul; când se întoarce, îl primește înapoi.
+   */
+  setHuman(slot: number, human: boolean): void {
+    const p = this.players[slot];
+    if (p.isHuman === human) return;
+    p.isHuman = human;
+    if (human) {
+      p.personality = null;
+      this.ais = this.ais.filter((a) => a.slot !== slot);
+    } else {
+      p.personality = this.personalityBySlot[slot];
+      this.ais.push(this.makeAi(slot, p.personality));
+    }
   }
 
   get isOver(): boolean {
@@ -825,6 +855,7 @@ export class Simulation {
       this.dealDamage(t, this.unitDamage(u), u.owner, buildingMult, u.stats.unitClass);
     } else {
       this.projectiles.push({
+        id: this.nextProjectileId++,
         owner: u.owner,
         x: u.x,
         y: u.y,
@@ -860,6 +891,7 @@ export class Simulation {
     if (best) {
       b.cooldown = b.type === 'castle' ? CASTLE.attackCooldown : TOWER.attackCooldown;
       this.projectiles.push({
+        id: this.nextProjectileId++,
         owner: b.owner,
         x: b.x,
         y: b.y,

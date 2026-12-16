@@ -26,7 +26,8 @@ export class CastleView {
   private readonly keep: BuildingView;
   private readonly towers: BuildingView[];
 
-  constructor(player: PlayerState) {
+  /** `mine`: cetatea jucătorului din acest browser (are raza de atac desenată); `tag` apare lângă nume. */
+  constructor(player: PlayerState, mine: boolean, tag: string) {
     const c = player.castle;
     this.group.position.set(wx(c.x), 0, wz(c.y));
     const civColor = player.civ.color;
@@ -46,7 +47,7 @@ export class CastleView {
     keepGroup.rotation.y = -Math.atan2(front.y, front.x);
     const keepParts = buildKeep(civColor, stoneMat, roofMat);
     keepGroup.add(...keepParts);
-    this.keep = new BuildingView(c, keepGroup, KEEP_H + 40, 130, player.isHuman ? `${player.civ.name} (You)` : player.civ.name);
+    this.keep = new BuildingView(c, keepGroup, KEEP_H + 40, 130, tag ? `${player.civ.name} (${tag})` : player.civ.name);
     this.group.add(this.keep.group);
 
     this.towers = player.towers.map((t) => {
@@ -59,7 +60,7 @@ export class CastleView {
     });
 
     // Raza de atac a castelului tău, desenată pe sol.
-    if (player.isHuman) {
+    if (mine) {
       const r = CASTLE.radius;
       const ring = new THREE.Mesh(
         new THREE.RingGeometry(CASTLE.range + r - 2, CASTLE.range + r + 2, 128).rotateX(-Math.PI / 2),

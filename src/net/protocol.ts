@@ -1,0 +1,172 @@
+// Mesajele schimbate între browser și serverul de multiplayer, plus „fotografia” stării meciului
+// pe care serverul o trimite de ~15 ori pe secundă. Fișierul e folosit și de server, și de client.
+
+import { CIV_BY_ID, UNIT_KINDS, type CivId } from '../game/civs';
+import type { UpgradeId, UpgradeLevels } from '../game/economy';
+import type { PlayerStats, SimEvent, Simulation, StatsSample } from '../game/sim';
+
+/** Câți jucători are un meci. */
+export const ROOM_SIZE = 4;
+/** Calea pe care ascultă serverul conexiunile WebSocket. */
+export const MP_PATH = '/mp';
+/** La câți pași de simulare (1/30 s) trimite serverul o stare nouă: 2 = de 15 ori pe secundă. */
+export const SNAPSHOT_EVERY = 2;
+export const NAME_MAX = 20;
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const isRoomId = (s: unknown): s is string => typeof s === 'string' && UUID_RE.test(s);
+
+/** Numele poziției pe hartă (0 = sus, 1 = dreapta, 2 = jos, 3 = stânga). */
+export const SLOT_NAMES = ['North', 'East', 'South', 'West'];
+
+// ------------------------------------------------------------------ mesaje
+
+/** Un loc din cameră: un om (conectat sau nu) sau gol (null = îl joacă AI-ul). */
+export interface LobbySlot {
+  name: string;
+  civ: CivId | null;
+  connected: boolean;
+}
+
+export type ClientMsg =
+  /** `token` e un identificator păstrat de browser, ca jucătorul să-și recapete locul dacă se reconectează. */
+  | { t: 'create'; name: string; token: string }
+  | { t: 'join'; room: string; name: string; token: string }
+  | { t: 'civ'; civ: CivId | null }
+  | { t: 'start' }
+  | { t: 'leave' }
+  | { t: 'buy'; id: UpgradeId }
+  | { t: 'reinforce' };
+
+export type ServerMsg =
+  | { t: 'lobby'; room: string; you: number; host: number; slots: (LobbySlot | null)[] }
+  | { t: 'error'; message: string }
+  | { t: 'start'; room: string; you: number; civs: CivId[]; humans: number[]; names: (string | null)[]; history: StatsSample[]; snap: Snapshot }
+  | Snapshot;
+
+// ------------------------------------------------------------------ starea meciului
+
+export interface PlayerSnap {
+  gold: number;
+  levels: UpgradeLevels;
+  kills: number;
+  lost: number;
+  reinf: number;
+  stats: PlayerStats;
+  human: boolean;
+  /** Omul de pe această poziție e conectat acum (false: a ieșit și joacă AI-ul în locul lui). */
+  online: boolean;
+  place: number | null;
+  elim: number | null;
+  /** Castelul: [hp, maxHp, viu 1/0]. */
+  castle: [number, number, number];
+  /** Turnurile, în aceeași formă ca la castel. */
+  towers: [number, number, number][];
+}
+
+export interface Snapshot {
+  t: 'snap';
+  time: number;
+  wave: number;
+  next: number;
+  winner: number | null;
+  players: PlayerSnap[];
+  /** Unitățile, câte UNIT_FIELDS numere la rând (vezi encodeSnapshot). */
+  units: number[];
+  /** Proiectilele, câte PROJ_FIELDS numere la rând. */
+  proj: number[];
+  /** Evenimentele noi de la starea trimisă înainte. */
+  events: SimEvent[];
+  /** „Fotografiile” noi pentru grafice (`sim.history`) de la starea trimisă înainte. */
+  history: StatsSample[];
+}
+
+export const UNIT_FIELDS = 9;
+export const PROJ_FIELDS = 10;
+
+/** Zecimale reduse: mesajele sunt mult mai mici, iar diferența nu se vede. */
+const r1 = (n: number) => Math.round(n * 10) / 10;
+
+export function encodeSnapshot(sim: Simulation, online: boolean[], events: SimEvent[], history: StatsSample[]): Snapshot {
+  const units: number[] = [];
+  for (const u of sim.units) {
+    if (!u.alive) continue;
+    const t = u.target;
+    // id, owner, tip, x, y, viață, atacă acum (1/0), ținta x, ținta y (NaN nu există în JSON, deci -1 = fără țintă)
+    units.push(u.id, u.owner, UNIT_KINDS.indexOf(u.kind), r1(u.x), r1(u.y), r1(u.hp), u.attackFlash > 0 ? 1 : 0, t ? r1(t.x) : -1, t ? r1(t.y) : -1);
+  }
+  const proj: number[] = [];
+  for (const p of sim.projectiles) {
+    if (!p.alive) continue;
+    const t = p.target;
+    const targetType = t.isBuilding ? (t.type === 'castle' ? 1 : 2) : 0;
+    const source = p.source === 'unit' ? 0 : p.source === 'castle' ? 1 : 2;
+    proj.push(p.id, r1(p.x), r1(p.y), r1(p.originX), r1(p.originY), r1(t.x), r1(t.y), targetType, p.visual === 'stone' ? 1 : 0, source);
+  }
+  return {
+    t: 'snap',
+    time: sim.time,
+    wave: sim.wave,
+    next: sim.nextWaveAt,
+    winner: sim.winner,
+    players: sim.players.map((p) => ({
+      gold: r1(p.gold),
+      levels: { ...p.levels },
+      kills: p.kills,
+      lost: p.unitsLost,
+      reinf: p.reinforcements,
+      stats: { ...p.stats, unitsTrained: { ...p.stats.unitsTrained } },
+      human: p.isHuman,
+      online: online[p.slot] ?? false,
+      place: p.place,
+      elim: p.eliminatedAt,
+      castle: [r1(p.castle.hp), p.castle.maxHp, p.castle.alive ? 1 : 0],
+      towers: p.towers.map((t): [number, number, number] => [r1(t.hp), t.maxHp, t.alive ? 1 : 0]),
+    })),
+    units,
+    proj,
+    events,
+    history,
+  };
+}
+
+/**
+ * Copiază în simularea din browser tot ce nu ține de poziții: aur, upgrade-uri, viața clădirilor, statistici.
+ * (Pozițiile unităților și ale proiectilelor le calculează NetMatch, interpolând între două stări.)
+ */
+export function applyPlayers(sim: Simulation, snap: Snapshot): void {
+  sim.wave = snap.wave;
+  sim.nextWaveAt = snap.next;
+  sim.winner = snap.winner;
+  snap.players.forEach((ps, slot) => {
+    const p = sim.players[slot];
+    p.gold = ps.gold;
+    Object.assign(p.levels, ps.levels);
+    p.kills = ps.kills;
+    p.unitsLost = ps.lost;
+    p.reinforcements = ps.reinf;
+    p.stats = ps.stats;
+    p.isHuman = ps.human;
+    p.place = ps.place;
+    p.eliminatedAt = ps.elim;
+    [p.castle.hp, p.castle.maxHp] = ps.castle;
+    p.castle.alive = ps.castle[2] === 1;
+    ps.towers.forEach(([hp, maxHp, alive], i) => {
+      const t = p.towers[i];
+      t.hp = hp;
+      t.maxHp = maxHp;
+      t.alive = alive === 1;
+    });
+  });
+  sim.history.push(...snap.history);
+}
+
+// ------------------------------------------------------------------ verificarea mesajelor de la clienți
+
+/** Curăță numele introdus de jucător (fără caractere de control, lungime limitată). */
+export function cleanName(name: unknown): string {
+  const s = typeof name === 'string' ? name.replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, NAME_MAX) : '';
+  return s || 'Player';
+}
+
+export const isCivId = (c: unknown): c is CivId => typeof c === 'string' && c in CIV_BY_ID && !CIV_BY_ID[c as CivId].testOnly;

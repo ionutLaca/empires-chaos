@@ -15,6 +15,7 @@
         <div class="menu-buttons">
           <button id="btn-start" class="primary" disabled>Start game</button>
           <button id="btn-watch" title="Four computer players fight each other">Watch AI match</button>
+          <button id="btn-mp" title="Play with friends: create a room and share its code">Multiplayer</button>
         </div>
         <p class="hint">
           Your units spawn automatically in waves and march down three lanes: two along the edges and one through the middle.
@@ -22,6 +23,50 @@
           stronger walls and new unit tiers. Destroy the castles of the other three empires to win.
         </p>
         <p class="hint"><b>Counters:</b> <span class="counter-rules"></span></p>
+      </div>
+    </section>
+
+    <section id="mp" class="screen hidden">
+      <div class="menu-box mp-box">
+        <h1>Multiplayer</h1>
+        <p class="subtitle">Up to four players. Empty places are played by the computer.</p>
+
+        <div id="mp-entry">
+          <label class="mp-field">Your name <input id="mp-name" maxlength="20" autocomplete="nickname" placeholder="Player" /></label>
+          <div class="mp-panels">
+            <div class="mp-panel">
+              <h2>Create a room</h2>
+              <p class="hint">You get a room code to send to your friends.</p>
+              <button id="mp-create" class="primary">Create room</button>
+            </div>
+            <div class="mp-panel">
+              <h2>Join a room</h2>
+              <p class="hint">Paste the room code you received.</p>
+              <input id="mp-code" class="mp-code" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" spellcheck="false" autocomplete="off" />
+              <button id="mp-join" class="primary">Join room</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="mp-lobby" class="hidden">
+          <div class="mp-room">
+            <span>Room code</span>
+            <code id="mp-room-id"></code>
+            <button id="mp-copy-code">Copy code</button>
+            <button id="mp-copy-link">Copy link</button>
+          </div>
+          <ol id="mp-slots" class="mp-slots"></ol>
+          <h2>Your civilization</h2>
+          <div id="mp-civs" class="mp-civs"></div>
+          <p id="mp-wait" class="hint"></p>
+          <div class="menu-buttons">
+            <button id="mp-start" class="primary">Start game</button>
+            <button id="mp-leave">Leave room</button>
+          </div>
+        </div>
+
+        <p id="mp-status" class="mp-status" role="status"></p>
+        <div class="menu-buttons"><button id="mp-back">Back to menu</button></div>
       </div>
     </section>
 
@@ -42,6 +87,7 @@
           <div id="hud-shop" class="shop"></div>
         </div>
         <div id="hud-players"></div>
+        <p id="hud-mp" class="hint hidden">Multiplayer: the game runs on the server, so there is no pause or speed control.</p>
         <div class="speed" role="group" aria-label="Game speed">
           <button data-speed="0" title="Space">Pause</button>
           <button data-speed="1" title="Key 1">1x</button>
