@@ -21,6 +21,7 @@ Alte comenzi:
 | Comandă | Ce face |
 |---|---|
 | `npm run build` | Verifică tipurile și creează versiunea finală în `dist/` |
+| `npm run lan` | Construiește jocul și îl pornește cu multiplayer, pentru jocul cu alții din aceeași rețea (vezi Multiplayer) |
 | `npm start` | Pornește serverul de producție: jocul din `dist/` + camerele de multiplayer, pe portul 8787 (sau `PORT`) |
 | `npm test` | Rulează testele simulării și ale serverului de multiplayer |
 | `npx tsx tests/balance.ts 40` | Simulează 40 de meciuri între 4 calculatoare și arată câte victorii are fiecare civilizație |
@@ -53,15 +54,44 @@ imperiul înapoi. O cameră dispare după 2 minute fără niciun om conectat.
   de un server care să pună jucătorii în legătură, nu merge în unele rețele fără încă un server (TURN), iar un
   jucător ar trebui să fie „gazda” care rulează meciul (dacă iese el, se termină meciul pentru toți).
 
-### Cum îl rulezi
+### Joc cu colegii, în aceeași rețea (birou, acasă)
 
-- **Acasă / în aceeași rețea:** `npm run dev` pornește și camerele (în același proces cu Vite). Cu
-  `npm run dev -- --host`, prietenii din aceeași rețea Wi-Fi intră la adresa „Network” afișată în terminal.
-- **Pe internet:** jocul de pe GitHub Pages e doar un site static, deci camerele au nevoie de un server Node.js
-  care să ruleze `npm ci && npm run build && npm start` (de ex. Render, Railway sau Fly.io; ascultă pe portul din
-  variabila `PORT`). Acel server servește și jocul, deci poți folosi direct adresa lui.
-  Ca varianta de pe GitHub Pages să folosească serverul: în GitHub, Settings → Secrets and variables → Actions →
-  Variables, adaugă `MP_SERVER_URL` = `wss://adresa-serverului/mp`, apoi rulează din nou publicarea.
+Pe calculatorul tău (celelalte nu au nevoie de nimic instalat, doar de un browser):
+
+```bash
+npm install        # doar prima dată
+npm run lan
+```
+
+Comanda construiește jocul și pornește serverul, apoi afișează adresele:
+
+```
+  On this computer:   http://localhost:8787
+  For other players:  http://192.168.1.23:8787
+```
+
+Tu deschizi prima adresă, apeși **Multiplayer → Create room** și apoi **Copy link**: linkul conține deja adresa
+calculatorului tău în rețea și codul camerei, deci îl trimiți colegilor pe chat și ei doar dau click → **Join room**.
+Serverul merge cât timp terminalul e deschis (Ctrl+C îl oprește). Alt port: `PORT=9000 npm run lan`
+(pe Windows, în PowerShell: `$env:PORT=9000; npm run lan`).
+
+Dacă ceilalți nu se pot conecta:
+- **Firewall:** prima dată, Windows întreabă dacă Node.js are voie să primească conexiuni: alege **Allow**, cu
+  rețeaua „Private” (sau „Domain” la birou). Pe macOS apare o întrebare asemănătoare.
+- Unele rețele de birou (sau Wi-Fi pentru oaspeți) nu lasă calculatoarele să se vadă între ele. Atunci conectați-vă
+  toți la aceeași rețea (prin cablu sau prin VPN-ul firmei) ori folosiți un server pe internet (mai jos).
+- Dacă apar mai multe adrese „For other players”, e cea din aceeași rețea cu colegii (de obicei 192.168.x.x sau 10.x.x.x).
+
+În timpul dezvoltării merge și `npm run dev -- --host` (cu reîncărcare automată la modificări), cu adresa „Network”
+din terminal.
+
+### Pe internet
+
+Jocul de pe GitHub Pages e doar un site static, deci camerele au nevoie de un server Node.js care să ruleze
+`npm ci && npm run build && npm start` (de ex. Render, Railway sau Fly.io; ascultă pe portul din variabila `PORT`).
+Acel server servește și jocul, deci poți folosi direct adresa lui. Ca varianta de pe GitHub Pages să folosească
+serverul: în GitHub, Settings → Secrets and variables → Actions → Variables, adaugă `MP_SERVER_URL` =
+`wss://adresa-serverului/mp`, apoi rulează din nou publicarea.
 
 ## Cum se joacă
 

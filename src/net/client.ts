@@ -15,7 +15,8 @@ export function serverUrl(): string {
 export function playerToken(): string {
   let t = localStorage.getItem('ec-token');
   if (!t) {
-    t = crypto.randomUUID();
+    // crypto.randomUUID există doar pe https și localhost; colegii din rețea intră pe http://<ip>, unde lipsește.
+    t = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
     localStorage.setItem('ec-token', t);
   }
   return t;
