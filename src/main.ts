@@ -3,7 +3,7 @@ import { ACTION_NAMES } from './game/ai';
 import { CIVS, PLAYABLE_CIVS, type CivDef, type CivId } from './game/civs';
 import { HUMAN_SLOT } from './game/config';
 import { CLASS_NAMES, COUNTER_RULES } from './game/counters';
-import { UPGRADES, UPGRADE_BY_ID, upgradeLevel, type UpgradeId } from './game/economy';
+import { ECONOMY, UPGRADES, UPGRADE_BY_ID, upgradeLevel, type UpgradeId } from './game/economy';
 import { Rng } from './game/rng';
 import { Simulation, type SimEvent } from './game/sim';
 import { MatchController, type MatchLike } from './match';
@@ -271,7 +271,7 @@ function updateShop(): void {
       setText(b.querySelector('.up-cost')!, cost === null ? '-' : `${cost} g`);
       setText(b.querySelector('.up-desc')!, 'Send an extra wave right now, with the same troops as a normal wave');
       const n = me.reinforcements;
-      setText(b.querySelector('.up-level')!, `Called ${n} time${n === 1 ? '' : 's'} · price grows with each wave`);
+      setText(b.querySelector('.up-level')!, `Called ${n} time${n === 1 ? '' : 's'} · +${ECONOMY.reinforcementPerUse} g after each call`);
       b.disabled = cost === null || me.gold < cost;
       continue;
     }
