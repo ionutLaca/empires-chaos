@@ -396,7 +396,7 @@ export class Simulation {
   /** Costul unui val în plus („Reinforcements”), sau null dacă nu se poate cumpăra. */
   reinforcementCost(slot: number): number | null {
     if (!this.players[slot].castle.alive || this.isOver) return null;
-    return reinforcementCost(this.wave);
+    return reinforcementCost(this.players[slot].reinforcements);
   }
 
   /** Trimite imediat un val în plus, cu aceleași unități ca ultimul val normal. */

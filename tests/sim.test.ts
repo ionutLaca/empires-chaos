@@ -223,9 +223,15 @@ describe('economia', () => {
     expect(me.gold).toBe(1000 - ECONOMY.reinforcementBase);
     expect(sim.unitCount(HUMAN)).toBe(3 * 5);
     expect(sim.takeEvents()).toContainEqual({ type: 'reinforcements', slot: HUMAN });
+    // Costul crește cu fiecare folosire, nu cu valul.
+    expect(sim.reinforcementCost(HUMAN)).toBe(ECONOMY.reinforcementBase + ECONOMY.reinforcementPerUse);
     run(sim, 4);
-    // Costul crește cu numărul valului.
-    expect(sim.reinforcementCost(HUMAN)).toBe(ECONOMY.reinforcementBase + ECONOMY.reinforcementPerWave);
+    expect(sim.reinforcementCost(HUMAN)).toBe(ECONOMY.reinforcementBase + ECONOMY.reinforcementPerUse);
+    expect(sim.callReinforcements(HUMAN)).toBe(true);
+    expect(sim.reinforcementCost(HUMAN)).toBe(ECONOMY.reinforcementBase + 2 * ECONOMY.reinforcementPerUse);
+    // Fiecare jucător are prețul lui.
+    const other = sim.players.find((p) => p.slot !== HUMAN)!;
+    expect(sim.reinforcementCost(other.slot)).toBe(ECONOMY.reinforcementBase);
   });
 
   it('uciderea unităților aduce aur', () => {
