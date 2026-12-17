@@ -676,6 +676,7 @@ export class Simulation {
     for (const u of this.units) if (u.alive) this.updateUnit(u, dt);
     for (const p of this.players) {
       if (!p.castle.alive) continue;
+      this.regenCastle(p, dt);
       this.updateBuilding(p.castle, dt);
       for (const t of p.towers) if (t.alive) this.updateBuilding(t, dt);
     }
@@ -1110,6 +1111,16 @@ export class Simulation {
   }
 
   // ---------------------------------------------------------------- castele și proiectile
+
+  /** Viața refăcută pe secundă de castel, din „Fortify Castle” (0 fără upgrade). */
+  castleRegen(slot: number): number {
+    return EFFECTS.fortifyRegenPerLevel * this.players[slot].levels.fortify;
+  }
+
+  private regenCastle(p: PlayerState, dt: number): void {
+    const c = p.castle;
+    if (c.hp < c.maxHp) c.hp = Math.min(c.maxHp, c.hp + this.castleRegen(p.slot) * dt);
+  }
 
   private updateBuilding(b: Building, dt: number): void {
     b.cooldown -= dt;

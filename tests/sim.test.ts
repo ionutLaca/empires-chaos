@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CIVS, PLAYABLE_CIVS, UNIT_KINDS, type CivId } from '../src/game/civs';
 import { COUNTERS, STRONG, WEAK, counterMultiplier, strongAgainst, weakAgainst } from '../src/game/counters';
 import { BASE, BUILDING_DAMAGE_BY_CLASS, CASTLE, CASTLE_WRATH, MAP_MARGIN, REINFORCEMENTS, SIM_DT, TOWER, WORLD_SIZE } from '../src/game/config';
-import { ECONOMY, UPGRADE_BY_ID } from '../src/game/economy';
+import { ECONOMY, EFFECTS, UPGRADE_BY_ID } from '../src/game/economy';
 import { HERO, HEROES } from '../src/game/heroes';
 import type { Personality } from '../src/game/ai';
 import { CASTLE_POS, CENTER, CENTER_NODE, LANE_EDGES, NODES, baseGates, laneRoute, laneTargets, onWalkableGround, shortestPath } from '../src/game/map';
@@ -607,6 +607,29 @@ describe('cetățile: zid, porți și turnuri', () => {
     castle.alive = false;
     (sim as unknown as { destroyCastle(slot: number, by: number): void }).destroyCastle(0, 2);
     expect(sim.towersAlive(0)).toBe(0);
+  });
+});
+
+describe('Fortify Castle reface viața castelului', () => {
+  it('fără upgrade nu se reface nimic; regenerarea crește cu fiecare nivel și nu trece de maxim', () => {
+    const sim = new Simulation({ civs: CIVS4, humanSlot: -1, seed: 11 });
+    const p = sim.players[0];
+    p.gold = 100000;
+    const castle = p.castle;
+    castle.hp = 1000;
+    const regen = (sim as unknown as { regenCastle(p: unknown, dt: number): void }).regenCastle.bind(sim);
+    regen(p, 1);
+    expect(castle.hp).toBe(1000);
+    sim.buy(0, 'fortify');
+    castle.hp = 1000;
+    regen(p, 1);
+    expect(castle.hp).toBeCloseTo(1000 + EFFECTS.fortifyRegenPerLevel);
+    sim.buy(0, 'fortify');
+    sim.buy(0, 'fortify');
+    expect(sim.castleRegen(0)).toBeCloseTo(3 * EFFECTS.fortifyRegenPerLevel);
+    castle.hp = castle.maxHp - 1;
+    regen(p, 10);
+    expect(castle.hp).toBe(castle.maxHp);
   });
 });
 

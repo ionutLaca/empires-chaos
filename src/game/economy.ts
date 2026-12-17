@@ -21,6 +21,8 @@ export const EFFECTS = {
   armorPerLevel: 1,
   fortifyHpPerLevel: 0.25,
   fortifyDamagePerLevel: 0.2,
+  /** Viață refăcută pe secundă de castel, pentru fiecare nivel de „Fortify Castle”. */
+  fortifyRegenPerLevel: 4,
 };
 
 export type UpgradeId = 'attack' | 'armor' | 'tier' | 'levyMelee' | 'levyRanged' | 'fortify' | 'trade';
@@ -87,8 +89,9 @@ export const UPGRADES: UpgradeDef[] = [
     name: 'Fortify Castle',
     maxLevel: 5,
     cost: (l) => 200 + 120 * l,
-    describe: () =>
-      `+${Math.round(EFFECTS.fortifyHpPerLevel * 100)}% health and +${Math.round(EFFECTS.fortifyDamagePerLevel * 100)}% damage for your castle and towers`,
+    describe: (l) =>
+      `+${Math.round(EFFECTS.fortifyHpPerLevel * 100)}% health and +${Math.round(EFFECTS.fortifyDamagePerLevel * 100)}% damage for your castle and towers; ` +
+      `castle regenerates ${EFFECTS.fortifyRegenPerLevel * (l + 1)} HP/s`,
   },
   {
     id: 'trade',
