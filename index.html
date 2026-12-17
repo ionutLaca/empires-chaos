@@ -84,10 +84,18 @@
           <div class="gold" title="Gold: you earn it over time and for every enemy you kill">
             <span class="coin" aria-hidden="true"></span><b id="hud-gold">0</b><span id="hud-income"></span>
           </div>
-          <button id="hud-wrath" class="upgrade wrath" title="Key F">
-            <span class="up-top"><b>Castle Wrath</b><span class="up-cost" id="hud-wrath-cd"></span></span>
-            <span class="up-desc">Destroys every enemy around your fortress and along your lanes near it</span>
-          </button>
+          <h2 class="hud-section">Abilities <span>free, recharge over time</span></h2>
+          <div class="abilities">
+            <button id="hud-wrath" class="upgrade ability wrath" title="Key F">
+              <span class="up-top"><b>Castle Wrath</b><span class="up-cost" id="hud-wrath-cd"></span></span>
+              <span class="up-desc">Destroys every enemy around your fortress and along your lanes near it</span>
+            </button>
+            <button id="hud-reinforce" class="upgrade ability reinforce" title="Key R">
+              <span class="up-top"><b>Reinforcements</b><span class="up-cost" id="hud-reinforce-cd"></span></span>
+              <span class="up-desc">Send an extra wave right now, with the same troops as a normal wave</span>
+            </button>
+          </div>
+          <h2 class="hud-section">Upgrades <span>cost gold</span></h2>
           <div id="hud-shop" class="shop"></div>
         </div>
         <div id="hud-players"></div>
