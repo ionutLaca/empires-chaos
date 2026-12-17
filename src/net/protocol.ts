@@ -58,6 +58,7 @@ export interface PlayerSnap {
   reinf: number;
   /** Când poate fi folosită din nou abilitatea castelului (timpul jocului). */
   wrath: number;
+  reinfReady: number;
   /** Când poate fi cumpărat din nou eroul (timpul jocului) și de câte ori a fost cumpărat. */
   hero: number;
   heroes: number;
@@ -124,6 +125,7 @@ export function encodeSnapshot(sim: Simulation, online: boolean[], events: SimEv
       kills: p.kills,
       lost: p.unitsLost,
       reinf: p.reinforcements,
+      reinfReady: p.reinforceReadyAt,
       wrath: p.wrathReadyAt,
       hero: p.heroReadyAt,
       heroes: p.heroesBought,
@@ -157,6 +159,7 @@ export function applyPlayers(sim: Simulation, snap: Snapshot): void {
     p.kills = ps.kills;
     p.unitsLost = ps.lost;
     p.reinforcements = ps.reinf;
+    p.reinforceReadyAt = ps.reinfReady;
     p.wrathReadyAt = ps.wrath;
     p.heroReadyAt = ps.hero;
     p.heroesBought = ps.heroes;

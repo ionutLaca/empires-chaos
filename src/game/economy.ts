@@ -13,15 +13,7 @@ export const ECONOMY = {
   castleBounty: 250,
   /** Aur pentru distrugerea unui turn de apărare. */
   towerBounty: 80,
-  /** „Reinforcements”: un val în plus, trimis imediat. Costul crește cu fiecare folosire, separat pentru fiecare jucător. */
-  reinforcementBase: 250,
-  reinforcementPerUse: 100,
 };
-
-/** Costul următorului val în plus, după de câte ori l-a mai cumpărat jucătorul. */
-export function reinforcementCost(timesBought: number): number {
-  return ECONOMY.reinforcementBase + ECONOMY.reinforcementPerUse * timesBought;
-}
 
 /** Efectul fiecărui nivel de upgrade. */
 export const EFFECTS = {

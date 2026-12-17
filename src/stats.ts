@@ -39,7 +39,7 @@ function ordinal(n: number): string {
 }
 
 const trained = (p: PlayerState) => UNIT_KINDS.reduce((sum, k) => sum + p.stats.unitsTrained[k], 0);
-const spent = (p: PlayerState) => p.stats.goldOnUpgrades + p.stats.goldOnReinforcements + p.stats.goldOnHeroes;
+const spent = (p: PlayerState) => p.stats.goldOnUpgrades + p.stats.goldOnHeroes;
 const upgrades = (p: PlayerState) => Object.values(p.levels).reduce((sum, l) => sum + l, 0);
 
 function rowGroups(sim: Simulation): { title: string; rows: Row[] }[] {
@@ -74,6 +74,7 @@ function rowGroups(sim: Simulation): { title: string; rows: Row[] }[] {
           format: (v) => v.toFixed(2),
           best: 'high',
         },
+        { label: 'Extra waves called', hint: 'Reinforcements ability', value: (p) => p.reinforcements, best: 'high' },
         { label: 'Largest army', hint: 'Most units on the map at once', value: (p) => p.stats.peakArmy, best: 'high' },
       ],
     },
@@ -91,7 +92,6 @@ function rowGroups(sim: Simulation): { title: string; rows: Row[] }[] {
       rows: [
         { label: 'Gold earned', hint: 'Income plus bounties', value: (p) => p.stats.goldEarned, best: 'high' },
         { label: 'Spent on upgrades', value: (p) => p.stats.goldOnUpgrades },
-        { label: 'Spent on extra waves', value: (p) => p.stats.goldOnReinforcements },
         { label: 'Spent on heroes', value: (p) => p.stats.goldOnHeroes, title: (p) => `Hero summoned ${p.heroesBought} time${p.heroesBought === 1 ? '' : 's'}` },
         {
           label: 'Gold left unspent',

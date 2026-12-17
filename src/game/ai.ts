@@ -4,6 +4,7 @@
 // Nu trișează: are același aur, aceleași prețuri și aceleași unități ca jucătorul uman.
 
 import type { UnitClass } from './civs';
+import { WAVE_INTERVAL } from './config';
 import { COUNTERS, UNIT_CLASSES } from './counters';
 import { UPGRADE_BY_ID, type UpgradeId } from './economy';
 import { CASTLE_POS, NODES, laneRoute, laneTargets } from './map';
@@ -14,14 +15,14 @@ export type Personality = 'aggressive' | 'defensive' | 'economic' | 'balanced';
 export const PERSONALITIES: Personality[] = ['aggressive', 'defensive', 'economic', 'balanced'];
 
 /**
- * Ce poate face calculatorul: un upgrade, „levy” (Conscription: alege pe loc infanterie sau arcași)
- * sau „reinforcements” (un val în plus, trimis imediat).
+ * Ce poate cumpăra calculatorul: un upgrade, „levy” (Conscription: alege pe loc infanterie sau arcași) sau eroul.
+ * Abilitățile (Castle Wrath, Reinforcements) sunt gratuite și le folosește separat, când sunt gata.
  */
-export type AiAction = Exclude<UpgradeId, 'levyMelee' | 'levyRanged'> | 'levy' | 'reinforcements' | 'hero';
+export type AiAction = Exclude<UpgradeId, 'levyMelee' | 'levyRanged'> | 'levy' | 'hero';
 
 /** Deschiderea: ce cumpără, în ordine, la începutul meciului. Fiecare pas e încă un nivel. */
 const OPENINGS: Record<Personality, AiAction[]> = {
-  aggressive: ['attack', 'levy', 'attack', 'tier', 'hero', 'levy', 'armor', 'attack', 'levy', 'tier', 'reinforcements', 'attack', 'armor'],
+  aggressive: ['attack', 'levy', 'attack', 'tier', 'hero', 'levy', 'armor', 'attack', 'levy', 'tier', 'attack', 'armor'],
   defensive: ['armor', 'fortify', 'attack', 'armor', 'tier', 'trade', 'hero', 'fortify', 'armor', 'attack', 'levy', 'tier', 'fortify'],
   economic: ['trade', 'trade', 'attack', 'armor', 'tier', 'trade', 'hero', 'levy', 'trade', 'attack', 'armor', 'tier', 'trade'],
   balanced: ['attack', 'armor', 'trade', 'tier', 'hero', 'levy', 'attack', 'armor', 'trade', 'levy', 'tier', 'attack', 'armor'],
@@ -29,17 +30,17 @@ const OPENINGS: Record<Personality, AiAction[]> = {
 
 /** După deschidere, cumpără pe rând din lista asta, la nesfârșit (sare peste ce e deja la nivel maxim). */
 const LATE_GAME: Record<Personality, AiAction[]> = {
-  aggressive: ['attack', 'hero', 'levy', 'reinforcements', 'armor', 'attack', 'fortify'],
-  defensive: ['armor', 'fortify', 'hero', 'attack', 'levy', 'armor', 'reinforcements'],
-  economic: ['trade', 'attack', 'hero', 'armor', 'levy', 'fortify', 'reinforcements'],
-  balanced: ['attack', 'armor', 'hero', 'levy', 'fortify', 'reinforcements'],
+  aggressive: ['attack', 'hero', 'levy', 'armor', 'attack', 'fortify'],
+  defensive: ['armor', 'fortify', 'hero', 'attack', 'levy', 'armor'],
+  economic: ['trade', 'attack', 'hero', 'armor', 'levy', 'fortify'],
+  balanced: ['attack', 'armor', 'hero', 'levy', 'fortify'],
 };
 
 const THINK_INTERVAL = 1;
 /** Inamicii mai aproape de atât de castel înseamnă că baza e atacată. */
 const DANGER_RADIUS = 300;
 const DANGER_UNITS = 8;
-/** Câți inamici lângă castel justifică un val în plus, pentru apărare. */
+/** Câți inamici lângă castel justifică un val în plus pe loc, pentru apărare. */
 const DANGER_REINFORCE = 12;
 /** Câtă viață poate pierde castelul în ultimele HP_WINDOW secunde până devine îngrijorător. */
 const HP_WINDOW = 10;
@@ -52,6 +53,8 @@ const DEFENSE_COOLDOWN = 15;
 /** Câți inamici în zona abilității castelului merită o folosire (sau mai puțini, dacă cetatea pierde viață). */
 const WRATH_ENEMIES = 12;
 const WRATH_ENEMIES_HURT = 6;
+/** Fără pericol, cheamă valul în plus imediat după un val normal (în atâtea secunde), ca să atace împreună. */
+const REINFORCE_WITH_WAVE = 1.5;
 
 export const ACTION_NAMES: Record<AiAction, string> = {
   attack: UPGRADE_BY_ID.attack.name,
@@ -60,7 +63,6 @@ export const ACTION_NAMES: Record<AiAction, string> = {
   levy: UPGRADE_BY_ID.levyMelee.name,
   fortify: UPGRADE_BY_ID.fortify.name,
   trade: UPGRADE_BY_ID.trade.name,
-  reinforcements: 'Reinforcements',
   hero: 'Hero',
 };
 
@@ -95,6 +97,7 @@ export class AiPlayer {
 
     const danger = this.assessDanger(sim);
     this.useWrath(sim, danger.hpLost);
+    this.useReinforcements(sim, danger.enemiesNear);
     this.defending = danger.underAttack && sim.time >= this.defenseReadyAt;
     if (this.defending) {
       // Apărarea are prioritate: strânge aur doar pentru ea, până o cumpără sau trece pericolul.
@@ -118,6 +121,16 @@ export class AiPlayer {
     if (sim.wrathCooldown(this.slot) !== 0) return;
     const enemies = sim.enemiesInWrathZone(this.slot);
     if (enemies >= WRATH_ENEMIES || (enemies >= WRATH_ENEMIES_HURT && hpLost >= HP_LOSS_ALARM)) sim.castWrath(this.slot);
+  }
+
+  /**
+   * „Reinforcements” e gratuit și se reîncarcă repede: îl cheamă pe loc când are mulți inamici lângă castel,
+   * altfel imediat după un val normal, ca cele două valuri să atace împreună.
+   */
+  private useReinforcements(sim: Simulation, enemiesNear: number): void {
+    if (sim.reinforceCooldown(this.slot) !== 0) return;
+    const sinceWave = sim.time - (sim.nextWaveAt - WAVE_INTERVAL);
+    if (enemiesNear >= DANGER_REINFORCE || (sim.wave > 0 && sinceWave <= REINFORCE_WITH_WAVE)) sim.callReinforcements(this.slot);
   }
 
   /**
@@ -204,13 +217,9 @@ export class AiPlayer {
 
   private defenseAction(sim: Simulation, enemiesNear: number, hpLost: number): AiAction | null {
     const c = sim.players[this.slot].castle;
-    const gold = sim.players[this.slot].gold;
-    const reinforce = sim.reinforcementCost(this.slot);
-    // Un atac mare: un val în plus iese chiar din castel, deci ajută imediat (doar dacă are aurul acum).
-    if (enemiesNear >= DANGER_REINFORCE && reinforce !== null && gold >= reinforce) return 'reinforcements';
-    // Eroul iese tot din castel și se bate întâi cu cei care asediază cetatea.
+    // Un atac mare: eroul iese din castel și se bate întâi cu cei care asediază cetatea.
     const hero = sim.heroCost(this.slot);
-    if (enemiesNear >= DANGER_REINFORCE && hero !== null && gold >= hero) return 'hero';
+    if (enemiesNear >= DANGER_REINFORCE && hero !== null && sim.players[this.slot].gold >= hero) return 'hero';
     if ((c.hp / c.maxHp < 0.85 || hpLost >= HP_LOSS_ALARM) && this.available(sim, 'fortify')) return 'fortify';
     if (this.available(sim, 'armor')) return 'armor';
     if (this.available(sim, 'levy')) return 'levy';
@@ -236,14 +245,12 @@ export class AiPlayer {
   }
 
   private available(sim: Simulation, a: AiAction): boolean {
-    if (a === 'reinforcements') return sim.reinforcementCost(this.slot) !== null;
     if (a === 'hero') return sim.heroCost(this.slot) !== null;
     if (a === 'levy') return sim.upgradeCost(this.slot, 'levyMelee') !== null;
     return sim.upgradeCost(this.slot, a) !== null;
   }
 
   private tryBuy(sim: Simulation, a: AiAction): boolean {
-    if (a === 'reinforcements') return sim.callReinforcements(this.slot);
     if (a === 'hero') return sim.buyHero(this.slot, this.chooseHeroLane(sim));
     if (a === 'levy') return sim.buy(this.slot, this.chooseLevy(sim));
     return sim.buy(this.slot, a);
