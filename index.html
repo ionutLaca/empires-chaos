@@ -17,12 +17,15 @@
           <button id="btn-watch" title="Four computer players fight each other">Watch AI match</button>
           <button id="btn-mp" title="Play with friends: create a room and share its code">Multiplayer</button>
         </div>
-        <p class="hint">
-          Your units spawn automatically in waves and march down three lanes: two along the edges and one through the middle.
-          Earn gold over time and for every kill, and spend it on upgrades: better weapons and armor, more soldiers,
-          stronger walls and new unit tiers. Destroy the castles of the other three empires to win.
+        <p class="hint how-to">
+          How to play
+          <span class="info" aria-label="How to play"><span class="info-body">
+            Your units spawn automatically in waves and march down three lanes: two along the edges and one through the middle.
+            Earn gold over time and for every kill, and spend it on upgrades: better weapons and armor, more soldiers,
+            stronger walls and new unit tiers. Destroy the castles of the other three empires to win.
+            <br /><br /><b>Counters:</b> <span class="counter-rules"></span>
+          </span></span>
         </p>
-        <p class="hint"><b>Counters:</b> <span class="counter-rules"></span></p>
       </div>
     </section>
 
@@ -35,13 +38,11 @@
           <label class="mp-field">Your name <input id="mp-name" maxlength="20" autocomplete="nickname" placeholder="Player" /></label>
           <div class="mp-panels">
             <div class="mp-panel">
-              <h2>Create a room</h2>
-              <p class="hint">You get a room code to send to your friends.</p>
+              <h2>Create a room <span class="info" aria-label="More info"><span class="info-body">You get a room code to send to your friends.</span></span></h2>
               <button id="mp-create" class="primary">Create room</button>
             </div>
             <div class="mp-panel">
-              <h2>Join a room</h2>
-              <p class="hint">Paste the room code you received.</p>
+              <h2>Join a room <span class="info" aria-label="More info"><span class="info-body">Paste the room code you received.</span></span></h2>
               <input id="mp-code" class="mp-code" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" spellcheck="false" autocomplete="off" />
               <button id="mp-join" class="primary">Join room</button>
             </div>
@@ -81,28 +82,38 @@
         </div>
         <p id="hud-watch" class="hint hidden">Spectator mode: four computer players fight each other.</p>
         <div id="hud-economy">
-          <div class="gold" title="Gold: you earn it over time and for every enemy you kill">
+          <div class="gold">
             <span class="coin" aria-hidden="true"></span><b id="hud-gold">0</b><span id="hud-income"></span>
+            <span class="info" aria-label="About gold"><span class="info-body"><b>Gold</b>: you earn it over time and for every enemy you kill.</span></span>
           </div>
-          <h2 class="hud-section">Abilities <span>free, recharge over time</span></h2>
+          <h2 class="hud-section">Abilities <span class="info" aria-label="More info"><span class="info-body">Abilities are free: use one, then wait for it to recharge.</span></span></h2>
           <div class="abilities">
             <button id="hud-wrath" class="upgrade ability wrath" title="Key F">
-              <span class="up-top"><b>Castle Wrath</b><span class="up-cost" id="hud-wrath-cd"></span></span>
-              <span class="up-desc">Destroys every enemy around your fortress and along your lanes near it</span>
+              <span class="up-top"
+                ><span class="up-name"><b>Castle Wrath</b>
+                  <span class="info" aria-label="More info"><span class="info-body">Destroys every enemy around your fortress and along your lanes near it.<br />Shortcut: <b>F</b></span></span></span
+                ><span class="up-cost" id="hud-wrath-cd"></span
+              ></span>
             </button>
             <button id="hud-reinforce" class="upgrade ability reinforce" title="Key R">
-              <span class="up-top"><b>Reinforcements</b><span class="up-cost" id="hud-reinforce-cd"></span></span>
-              <span class="up-desc">Send an extra wave right now, with the same troops as a normal wave</span>
+              <span class="up-top"
+                ><span class="up-name"><b>Reinforcements</b>
+                  <span class="info" aria-label="More info"><span class="info-body">Send an extra wave right now, with the same troops as a normal wave.<br />Shortcut: <b>R</b></span></span></span
+                ><span class="up-cost" id="hud-reinforce-cd"></span
+              ></span>
             </button>
           </div>
-          <h2 class="hud-section">Hero <span>costs gold, then recharges</span></h2>
+          <h2 class="hud-section">Hero <span class="info" id="hud-hero-rules"><span class="info-body"></span></span></h2>
           <div id="hud-hero" class="upgrade hero">
-            <span class="up-top"><b id="hud-hero-name">Hero</b><span class="up-cost" id="hud-hero-cost"></span></span>
-            <span class="up-desc" id="hud-hero-desc"></span>
+            <span class="up-top"
+              ><span class="up-name"><b id="hud-hero-name">Hero</b>
+                <span class="info" aria-label="About this hero"><span class="info-body" id="hud-hero-desc"></span></span></span
+              ><span class="up-cost" id="hud-hero-cost"></span
+            ></span>
             <span class="up-level" id="hud-hero-status"></span>
             <span class="hero-lanes" id="hud-hero-lanes" role="group" aria-label="Send the hero down a lane"></span>
           </div>
-          <h2 class="hud-section">Upgrades <span>cost gold</span></h2>
+          <h2 class="hud-section">Upgrades <span class="info" aria-label="More info"><span class="info-body">Upgrades cost gold. Each one can be bought several times, up to its maximum level.</span></span></h2>
           <div id="hud-shop" class="shop"></div>
         </div>
         <div id="hud-players"></div>
@@ -118,10 +129,13 @@
           <button id="btn-stats" title="Key T">Statistics</button>
           <button id="btn-menu">Main menu</button>
         </div>
-        <p class="hint">
-          <b>Camera:</b> drag or WASD / arrows to move, mouse wheel to zoom, Q / E or right-drag to rotate, H to reset. On touch: pinch to zoom, twist two fingers or hold ⟲ / ⟳ to rotate.<br />
-          <b>Game:</b> Space = pause, 1 / 2 / 3 = speed, T = statistics.<br />
-          <b>Counters:</b> <span class="counter-rules"></span>
+        <p class="hint how-to">
+          Controls and counters
+          <span class="info" aria-label="Controls and counters"><span class="info-body">
+            <b>Camera:</b> drag or WASD / arrows to move, mouse wheel to zoom, Q / E or right-drag to rotate, H to reset. On touch: pinch to zoom, twist two fingers or hold ⟲ / ⟳ to rotate.<br />
+            <b>Game:</b> Space = pause, 1 / 2 / 3 = speed, T = statistics, F = Castle Wrath, R = Reinforcements.<br />
+            <b>Counters:</b> <span class="counter-rules"></span>
+          </span></span>
         </p>
       </aside>
     </section>

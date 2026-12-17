@@ -38,11 +38,12 @@ button {
   cursor: pointer;
 }
 
-button:hover:not(:disabled) {
+button:hover:not(:disabled, .off) {
   border-color: var(--accent);
 }
 
-button:disabled {
+button:disabled,
+button.off {
   opacity: 0.45;
   cursor: not-allowed;
 }
@@ -376,11 +377,17 @@ button.active {
 
 .upgrade .up-top {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: 8px;
+  column-gap: 8px;
 }
 
 .upgrade .up-cost {
+  margin-left: auto;
+}
+
+.upgrade .up-cost {
+  white-space: nowrap;
   color: var(--gold);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -397,8 +404,17 @@ button.active {
   color: var(--muted);
 }
 
-.upgrade:disabled {
+.upgrade.off {
   opacity: 0.55;
+}
+
+.upgrade .up-name {
+  min-width: 0;
+}
+
+.upgrade .up-name .info {
+  margin-left: 6px;
+  vertical-align: baseline;
 }
 
 .hud-section {
@@ -409,14 +425,6 @@ button.active {
   color: var(--text, #e8e2d0);
 }
 
-.hud-section span {
-  margin-left: 6px;
-  font-size: 0.68rem;
-  text-transform: none;
-  letter-spacing: 0;
-  font-weight: 400;
-  color: var(--muted);
-}
 
 .abilities {
   display: grid;
@@ -448,10 +456,6 @@ button.active {
   background: linear-gradient(135deg, rgb(212 167 44 / 0.3), var(--panel-2));
 }
 
-.upgrade.hero .up-desc b {
-  color: var(--text);
-  font-weight: 600;
-}
 
 .hero-lanes {
   display: grid;
@@ -473,6 +477,89 @@ button.active {
 
 .upgrade.maxed .up-cost {
   color: var(--muted);
+}
+
+/* ---------------- iconițe „i” cu explicații (src/infoTip.ts) */
+
+.info {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  color: var(--muted);
+  font: italic 700 11px/1 Georgia, 'Times New Roman', serif;
+  text-transform: none;
+  letter-spacing: 0;
+  vertical-align: middle;
+  cursor: help;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.info::before {
+  content: 'i';
+}
+
+/* Zonă de atingere mai mare decât iconița, pentru degete. */
+.info::after {
+  content: '';
+  position: absolute;
+  inset: -8px;
+}
+
+.info:hover,
+.info:focus-visible,
+.info.open {
+  color: var(--accent);
+  outline: none;
+}
+
+.info-body {
+  display: none;
+}
+
+#info-pop {
+  position: fixed;
+  z-index: 1000;
+  padding: 8px 10px;
+  background: #111418;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.5);
+  color: var(--text);
+  font-size: 0.8rem;
+  font-weight: 400;
+  line-height: 1.4;
+  text-align: left;
+}
+
+#info-pop b {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.how-to {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+
+.mp-panel h2,
+.hud-section {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.gold .info {
+  margin-left: 4px;
 }
 
 /* ---------------- overlay */
@@ -756,7 +843,7 @@ button.active {
   }
 
   .shop {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

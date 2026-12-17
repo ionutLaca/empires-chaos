@@ -4,6 +4,7 @@ import { CIVS, PLAYABLE_CIVS, type CivDef, type CivId } from './game/civs';
 import { HUMAN_SLOT } from './game/config';
 import { CLASS_NAMES, COUNTER_RULES } from './game/counters';
 import { HERO } from './game/heroes';
+import { infoBody, infoIcon, initInfoTips, refreshInfoTip } from './infoTip';
 import { UPGRADES, UPGRADE_BY_ID, upgradeLevel, type UpgradeId } from './game/economy';
 import { Rng } from './game/rng';
 import { Simulation, type SimEvent } from './game/sim';
@@ -177,6 +178,7 @@ function updateHud(): void {
     $('hud-gold').textContent = String(Math.floor(mine.gold));
     $('hud-income').textContent = `+${sim.income(mine.slot).toFixed(1)} / s`;
     updateShop();
+    refreshInfoTip();
   }
 
   $('hud-players').innerHTML = sim.players
@@ -235,11 +237,11 @@ function buildShop(): void {
     b.className = 'upgrade';
     b.dataset.id = entry.id;
     b.innerHTML = `
-      <span class="up-top"><b></b><span class="up-cost"></span></span>
-      <span class="up-desc"></span>
+      <span class="up-top"><span class="up-name"><b></b></span><span class="up-cost"></span></span>
       <span class="up-level"></span>`;
     b.querySelector('b')!.textContent = entry.name;
-    b.addEventListener('click', () => buyShopItem(entry.id));
+    b.querySelector('.up-name')!.appendChild(infoIcon('', `About ${entry.name}`));
+    b.addEventListener('click', () => !isOff(b) && buyShopItem(entry.id));
     shop.appendChild(b);
     shopButtons.set(entry.id, b);
   }
@@ -273,9 +275,9 @@ function updateShop(): void {
     if (id === 'tier') levelText = `Tier ${level + 1} / ${def.maxLevel + 1}`;
     else if (def.pool) levelText = `Level ${level} / ${def.maxLevel} (shared) · ${me.levels[id]} of these`;
     setText(b.querySelector('.up-cost')!, maxed ? 'MAX' : cost === null ? '-' : `${cost} g`);
-    setText(b.querySelector('.up-desc')!, maxed ? 'Fully upgraded.' : def.describe(me.levels[id], me.civ));
+    setText(infoBody(b), maxed ? 'Fully upgraded.' : `${def.describe(me.levels[id], me.civ)}.`);
     setText(b.querySelector('.up-level')!, levelText);
-    b.disabled = !sim.canBuy(me.slot, id);
+    setOff(b, !sim.canBuy(me.slot, id));
     b.classList.toggle('maxed', maxed);
   }
 }
@@ -287,7 +289,7 @@ function updateAbilities(): void {
   if (!match || !mine) return;
   const show = (id: string, cd: number | null) => {
     setText($(`${id}-cd`), cd === null ? '-' : cd > 0 ? `${Math.ceil(cd)}s` : 'READY');
-    $<HTMLButtonElement>(id).disabled = cd !== 0;
+    setOff($(id), cd !== 0);
   };
   show('hud-wrath', match.sim.wrathCooldown(mine.slot));
   show('hud-reinforce', match.sim.reinforceCooldown(mine.slot));
@@ -304,7 +306,7 @@ function castWrath(): void {
   if (match.sim.castWrath(mine.slot)) updateHud();
 }
 
-$('hud-wrath').addEventListener('click', castWrath);
+$('hud-wrath').addEventListener('click', () => !isOff($('hud-wrath')) && castWrath());
 
 function callReinforcements(): void {
   const mine = me();
@@ -316,11 +318,12 @@ function callReinforcements(): void {
   if (match.sim.callReinforcements(mine.slot)) updateHud();
 }
 
-$('hud-reinforce').addEventListener('click', callReinforcements);
+$('hud-reinforce').addEventListener('click', () => !isOff($('hud-reinforce')) && callReinforcements());
 
 // ------------------------------------------------------------------ eroul
 
-const ECONOMY_HERO_NOTE = `${HERO.cooldown}s cooldown, one hero at a time`;
+infoBody($('hud-hero-rules')).textContent =
+  `A hero costs gold. After you summon one, you wait ${HERO.cooldown} s before you can summon the next. Only one hero at a time.`;
 
 /** Butoanele culoarelor pe care poate fi trimis eroul (create o dată pe meci). */
 const heroLaneButtons: { lane: number; button: HTMLButtonElement }[] = [];
@@ -371,7 +374,7 @@ function updateHero(): void {
   else if (cd > 0) status = `Can be summoned again in ${Math.ceil(cd)}s`;
   else status = mine.gold >= (cost ?? Infinity) ? 'Ready: pick a lane to send him down' : 'Ready when you have the gold';
   setText($('hud-hero-cost'), cost === null ? (cd ? `${Math.ceil(cd)}s` : '-') : `${cost} g`);
-  setText($('hud-hero-status'), `${status} · ${ECONOMY_HERO_NOTE}`);
+  setText($('hud-hero-status'), status);
   const canBuy = cost !== null && mine.gold >= cost;
   for (const { lane, button } of heroLaneButtons) {
     const target = sim.players[lane];
@@ -382,6 +385,20 @@ function updateHero(): void {
   }
 }
 
+
+/**
+ * Butoanele de upgrade și de abilități nu primesc `disabled`: un buton dezactivat nu mai primește
+ * nici hover, nici atingeri, deci nici iconița „i” din el n-ar mai merge. Le marcăm doar ca inactive.
+ */
+function setOff(b: HTMLElement, off: boolean): void {
+  if (isOff(b) === off) return;
+  b.classList.toggle('off', off);
+  b.setAttribute('aria-disabled', String(off));
+}
+
+function isOff(b: HTMLElement): boolean {
+  return b.classList.contains('off');
+}
 
 /** Schimbă textul doar dacă e diferit (fără să atingem DOM-ul degeaba). */
 function setText(el: Element, text: string): void {
@@ -658,6 +675,7 @@ if (import.meta.env.DEV) Object.assign(window, { ec: () => match, ecr: () => ren
 
 renderMenu();
 document.querySelectorAll('.counter-rules').forEach((el) => (el.textContent = COUNTER_RULES));
+initInfoTips();
 
 $('btn-start').addEventListener('click', () => selectedCiv && startMatch(selectedCiv));
 $('btn-watch').addEventListener('click', () => startMatch(null));
