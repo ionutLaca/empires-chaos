@@ -203,7 +203,7 @@ export class UnitsView {
   private readonly right = new THREE.Vector3();
 
   constructor(private readonly sim: Simulation) {
-    this.civColors = sim.players.map((p) => new THREE.Color(p.civ.color));
+    this.civColors = sim.players.map((p) => new THREE.Color(p.color));
     const make = (geo: THREE.BufferGeometry, mat: THREE.Material, count: number, shadows = true) => {
       const mesh = new THREE.InstancedMesh(geo, mat, count);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);

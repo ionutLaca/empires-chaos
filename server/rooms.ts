@@ -109,8 +109,7 @@ class Room {
   setCiv(socket: WebSocket, civ: CivId | null): void {
     const slot = this.slotOf(socket);
     if (slot < 0 || this.started) return;
-    // Două imperii nu pot avea aceeași civilizație (s-ar confunda culorile).
-    if (civ && this.slots.some((m, i) => i !== slot && m?.civ === civ)) return;
+    // Mai mulți jucători pot alege aceeași civilizație (primesc culori diferite în joc).
     this.slots[slot]!.civ = civ;
     this.broadcastLobby();
   }
