@@ -76,7 +76,7 @@ export const CASTLE_WRATH = {
   /** Cât de departe merge pe fiecare culoar care pleacă din castel (de la centrul castelului). */
   laneReach: 400,
   /** Secunde între două folosiri. */
-  cooldown: 180,
+  cooldown: 120,
   /** Prima folosire e posibilă după atâtea secunde de joc. */
   firstReady: 60,
   /** Eroii inamici nu mor pe loc: pierd atâta din viața maximă. */
