@@ -441,6 +441,32 @@ button.active {
   color: #ffb199;
 }
 
+.upgrade.hero {
+  margin-bottom: 8px;
+  border: 1px solid #d4a72c;
+  border-radius: 6px;
+  background: linear-gradient(135deg, rgb(212 167 44 / 0.3), var(--panel-2));
+}
+
+.upgrade.hero .up-desc b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.hero-lanes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.hero-lanes button {
+  padding: 4px 2px;
+  font-size: 0.72rem;
+  line-height: 1.2;
+  border-color: var(--civ, var(--border));
+}
+
 .upgrade.maxed {
   opacity: 0.4;
 }

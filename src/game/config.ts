@@ -79,6 +79,8 @@ export const CASTLE_WRATH = {
   cooldown: 120,
   /** Prima folosire e posibilă după atâtea secunde de joc. */
   firstReady: 60,
+  /** Eroii inamici nu mor pe loc: pierd atâta din viața maximă. */
+  heroDamage: 0.4,
 };
 
 /** Abilitatea „Reinforcements”: un val în plus, gratuit, trimis imediat; se reîncarcă mai repede decât Castle Wrath. */

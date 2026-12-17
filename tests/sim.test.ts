@@ -3,6 +3,7 @@ import { CIVS, PLAYABLE_CIVS, UNIT_KINDS, type CivId } from '../src/game/civs';
 import { COUNTERS, STRONG, WEAK, counterMultiplier, strongAgainst, weakAgainst } from '../src/game/counters';
 import { BASE, BUILDING_DAMAGE_BY_CLASS, CASTLE, CASTLE_WRATH, MAP_MARGIN, REINFORCEMENTS, SIM_DT, TOWER, WORLD_SIZE } from '../src/game/config';
 import { ECONOMY, UPGRADE_BY_ID } from '../src/game/economy';
+import { HERO, HEROES } from '../src/game/heroes';
 import type { Personality } from '../src/game/ai';
 import { CASTLE_POS, CENTER, CENTER_NODE, LANE_EDGES, NODES, baseGates, laneRoute, laneTargets, onWalkableGround, shortestPath } from '../src/game/map';
 import { Simulation, playerLooks } from '../src/game/sim';
@@ -680,6 +681,88 @@ describe('abilitatea castelului (Castle Wrath)', () => {
   });
 });
 
+describe('eroii', () => {
+  const human0 = () => new Simulation({ civs: CIVS4, humanSlot: 0, seed: 5 });
+  const run = (sim: Simulation, seconds: number) => {
+    for (let i = 0; i < seconds / SIM_DT; i++) sim.step(SIM_DT);
+  };
+
+  it('fiecare civilizație are un erou cu o aură și două abilități', () => {
+    for (const civ of CIVS) {
+      expect(civ.hero).toBe(HEROES[civ.id]);
+      expect(civ.units.hero.kind).toBe('hero');
+      expect(civ.hero.abilities).toHaveLength(2);
+    }
+    expect(new Set(PLAYABLE_CIVS.map((c) => c.hero.name)).size).toBe(PLAYABLE_CIVS.length);
+  });
+
+  it('se cumpără cu aur, pleacă pe culoarul ales și are cooldown', () => {
+    const sim = human0();
+    const p = sim.players[0];
+    expect(sim.buyHero(0, 1)).toBe(false); // aur insuficient
+    p.gold = 2000;
+    expect(sim.buyHero(0, 0)).toBe(false); // nu e un culoar al bazei 0
+    expect(sim.buyHero(0, 2)).toBe(true);
+    expect(p.gold).toBe(2000 - HERO.cost);
+    const hero = sim.heroOf(0)!;
+    expect(hero.stats.name).toBe('Julius Caesar');
+    expect(hero.targetBase).toBe(2);
+    expect(sim.takeEvents()).toContainEqual({ type: 'hero', slot: 0, lane: 2 });
+    // Un singur erou odată, apoi cooldown și după ce moare.
+    expect(sim.heroCost(0)).toBeNull();
+    hero.hp = 0;
+    hero.alive = false;
+    run(sim, 0.1);
+    expect(sim.heroCooldown(0)).toBeGreaterThan(HERO.cooldown - 1);
+    expect(sim.buyHero(0, 1)).toBe(false);
+    run(sim, HERO.cooldown);
+    expect(sim.buyHero(0, 1)).toBe(true);
+    // Merge spre culoarul din dreapta (prin colț), nu prin centru.
+    run(sim, 3);
+    expect(sim.heroOf(0)!.x).toBeGreaterThan(sim.players[0].castle.x + 30);
+  });
+
+  it('aura ajută soldații aliați din jurul eroului', () => {
+    // Jucătorul uman (nu cumpără nimic singur, deci daunele nu cresc din upgrade-uri).
+    const sim = new Simulation({ civs: ['daci', 'romani', 'egipteni', 'vikingi'], humanSlot: 0, seed: 3 });
+    const hero = sim.spawnUnit(0, 'hero', MID, MID);
+    const near = sim.spawnUnit(0, 'melee', MID + 30, MID);
+    const far = sim.spawnUnit(0, 'melee', MID + 400, MID);
+    run(sim, SIM_DT);
+    expect(hero.stats.name).toBe('Decebalus');
+    expect(sim.unitDamage(near)).toBeCloseTo(near.stats.damage * 1.15);
+    expect(sim.unitDamage(far)).toBeCloseTo(far.stats.damage);
+  });
+
+  it('își folosește singur abilitățile când are inamici în jur', () => {
+    const sim = new Simulation({ civs: ['romani', 'daci', 'egipteni', 'vikingi'], humanSlot: -1, seed: 3 });
+    const hero = sim.spawnUnit(1, 'hero', MID, MID);
+    hero.abilityReadyAt = [0, 0];
+    const enemies = Array.from({ length: 5 }, (_, i) => sim.spawnUnit(2, 'melee', MID + 20 + i * 6, MID + 10));
+    const hp = enemies.map((u) => u.hp);
+    run(sim, 0.5);
+    const events = sim.takeEvents().filter((e) => e.type === 'heroAbility');
+    expect(events).toContainEqual(expect.objectContaining({ slot: 1, ability: 0 }));
+    expect(enemies.some((u, i) => u.hp < hp[i] - 100 || !u.alive)).toBe(true);
+  });
+
+  it('Castle Wrath nu ucide pe loc un erou, doar îl rănește', () => {
+    const sim = human0();
+    sim.time = CASTLE_WRATH.firstReady;
+    const c = sim.players[0].castle;
+    const hero = sim.spawnUnit(1, 'hero', c.x + 60, c.y + 150);
+    expect(sim.castWrath(0)).toBe(true);
+    expect(hero.alive).toBe(true);
+    expect(hero.hp).toBeCloseTo(hero.maxHp * (1 - CASTLE_WRATH.heroDamage));
+  });
+
+  it('calculatorul cumpără eroul în timpul meciului', () => {
+    const sim = new Simulation({ civs: CIVS4, humanSlot: -1, seed: 8 });
+    run(sim, 240);
+    expect(sim.players.some((p) => p.heroesBought > 0)).toBe(true);
+  });
+});
+
 describe('statisticile meciului', () => {
   // Un singur meci întreg, folosit de ambele teste (durează câteva secunde).
   let played: Simulation | null = null;
@@ -690,11 +773,11 @@ describe('statisticile meciului', () => {
     expect(sim.isOver).toBe(true);
     for (const p of sim.players) {
       const st = p.stats;
-      const trained = st.unitsTrained.melee + st.unitsTrained.ranged + st.unitsTrained.heavy + st.unitsTrained.siege;
+      const trained = st.unitsTrained.melee + st.unitsTrained.ranged + st.unitsTrained.heavy + st.unitsTrained.siege + st.unitsTrained.hero;
       expect(trained).toBeGreaterThan(0);
       expect(p.unitsLost).toBeLessThanOrEqual(trained);
       // Aurul de acum = aurul de start + ce a câștigat - ce a cheltuit.
-      expect(p.gold).toBeCloseTo(ECONOMY.startGold + st.goldEarned - st.goldOnUpgrades, 3);
+      expect(p.gold).toBeCloseTo(ECONOMY.startGold + st.goldEarned - st.goldOnUpgrades - st.goldOnHeroes, 3);
       expect(st.peakArmy).toBeGreaterThan(0);
     }
     // Fiecare unitate pierdută a fost ucisă de cineva; fiecare castel distrus, la fel.
