@@ -81,6 +81,14 @@ export const CASTLE_WRATH = {
   firstReady: 60,
 };
 
+/** Abilitatea „Reinforcements”: un val în plus, gratuit, trimis imediat; se reîncarcă mai repede decât Castle Wrath. */
+export const REINFORCEMENTS = {
+  /** Secunde între două folosiri. */
+  cooldown: 60,
+  /** Prima folosire e posibilă după atâtea secunde de joc. */
+  firstReady: 30,
+};
+
 /** Poziția jucătorului uman: 0 = sus, 1 = dreapta, 2 = jos, 3 = stânga. */
 export const HUMAN_SLOT = 2;
 

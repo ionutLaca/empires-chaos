@@ -56,6 +56,7 @@ export interface PlayerSnap {
   reinf: number;
   /** Când poate fi folosită din nou abilitatea castelului (timpul jocului). */
   wrath: number;
+  reinfReady: number;
   stats: PlayerStats;
   human: boolean;
   /** Omul de pe această poziție e conectat acum (false: a ieșit și joacă AI-ul în locul lui). */
@@ -119,6 +120,7 @@ export function encodeSnapshot(sim: Simulation, online: boolean[], events: SimEv
       kills: p.kills,
       lost: p.unitsLost,
       reinf: p.reinforcements,
+      reinfReady: p.reinforceReadyAt,
       wrath: p.wrathReadyAt,
       stats: { ...p.stats, unitsTrained: { ...p.stats.unitsTrained } },
       human: p.isHuman,
@@ -150,6 +152,7 @@ export function applyPlayers(sim: Simulation, snap: Snapshot): void {
     p.kills = ps.kills;
     p.unitsLost = ps.lost;
     p.reinforcements = ps.reinf;
+    p.reinforceReadyAt = ps.reinfReady;
     p.wrathReadyAt = ps.wrath;
     p.stats = ps.stats;
     p.isHuman = ps.human;

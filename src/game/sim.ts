@@ -1,8 +1,8 @@
 import { AiPlayer, PERSONALITIES, type Personality } from './ai';
-import { BASE, BUILDING_DAMAGE_BY_CLASS, CASTLE, CASTLE_WRATH, FIRST_WAVE_DELAY, LANE_WIDTH, PROJECTILE_SPEED, TOWER, WAVE_INTERVAL, WORLD_SIZE, waveComposition } from './config';
+import { BASE, BUILDING_DAMAGE_BY_CLASS, CASTLE, CASTLE_WRATH, FIRST_WAVE_DELAY, LANE_WIDTH, PROJECTILE_SPEED, REINFORCEMENTS, TOWER, WAVE_INTERVAL, WORLD_SIZE, waveComposition } from './config';
 import { CIV_BY_ID, isRangedKind, type CivDef, type CivId, type UnitClass, type UnitKind, type UnitStats } from './civs';
 import { counterMultiplier } from './counters';
-import { ECONOMY, EFFECTS, UPGRADE_BY_ID, emptyLevels, reinforcementCost, upgradeLevel, type UpgradeId, type UpgradeLevels } from './economy';
+import { ECONOMY, EFFECTS, UPGRADE_BY_ID, emptyLevels, upgradeLevel, type UpgradeId, type UpgradeLevels } from './economy';
 import {
   CASTLE_POS,
   CENTER_NODE,
@@ -120,6 +120,8 @@ export interface PlayerState {
   levels: UpgradeLevels;
   /** De câte ori a cumpărat un val în plus. */
   reinforcements: number;
+  /** Momentul (timpul jocului) de la care abilitatea „Reinforcements” poate fi folosită din nou. */
+  reinforceReadyAt: number;
   /** Momentul (timpul jocului) de la care abilitatea castelului („Castle Wrath”) poate fi folosită din nou. */
   wrathReadyAt: number;
   kills: number;
@@ -144,7 +146,6 @@ export interface PlayerStats {
   /** Tot aurul primit: venitul pe secundă și recompensele pentru ucideri și clădiri. */
   goldEarned: number;
   goldOnUpgrades: number;
-  goldOnReinforcements: number;
   /** Cea mai mare armată avută pe hartă în același timp. */
   peakArmy: number;
 }
@@ -172,7 +173,6 @@ const emptyStats = (): PlayerStats => ({
   castlesDestroyed: 0,
   goldEarned: 0,
   goldOnUpgrades: 0,
-  goldOnReinforcements: 0,
   peakArmy: 0,
 });
 
@@ -246,6 +246,7 @@ export class Simulation {
       gold: ECONOMY.startGold,
       levels: emptyLevels(),
       reinforcements: 0,
+      reinforceReadyAt: REINFORCEMENTS.firstReady,
       wrathReadyAt: CASTLE_WRATH.firstReady,
       castle: {
         isBuilding: true,
@@ -393,19 +394,23 @@ export class Simulation {
     return true;
   }
 
-  /** Costul unui val în plus („Reinforcements”), sau null dacă nu se poate cumpăra. */
-  reinforcementCost(slot: number): number | null {
-    if (!this.players[slot].castle.alive || this.isOver) return null;
-    return reinforcementCost(this.players[slot].reinforcements);
+  // ---------------------------------------------------------------- abilitatea „Reinforcements”
+
+  /** Secundele rămase până când „Reinforcements” poate fi folosit (0 = gata), sau null dacă nu se mai poate. */
+  reinforceCooldown(slot: number): number | null {
+    const p = this.players[slot];
+    if (!p.castle.alive || this.isOver) return null;
+    return Math.max(0, p.reinforceReadyAt - this.time);
   }
 
-  /** Trimite imediat un val în plus, cu aceleași unități ca ultimul val normal. */
+  /**
+   * Trimite imediat un val în plus, gratuit, cu aceleași unități ca ultimul val normal; apoi abilitatea se reîncarcă.
+   * Valurile normale nu se schimbă. Întoarce false dacă nu e gata.
+   */
   callReinforcements(slot: number): boolean {
-    const cost = this.reinforcementCost(slot);
+    if (this.reinforceCooldown(slot) !== 0) return false;
     const p = this.players[slot];
-    if (cost === null || p.gold < cost) return false;
-    p.gold -= cost;
-    p.stats.goldOnReinforcements += cost;
+    p.reinforceReadyAt = this.time + REINFORCEMENTS.cooldown;
     p.reinforcements++;
     this.spawnPlayerWave(p, waveComposition(Math.max(0, this.wave - 1)));
     this.events.push({ type: 'reinforcements', slot });

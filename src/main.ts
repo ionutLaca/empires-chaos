@@ -3,7 +3,7 @@ import { ACTION_NAMES } from './game/ai';
 import { CIVS, PLAYABLE_CIVS, type CivDef, type CivId } from './game/civs';
 import { HUMAN_SLOT } from './game/config';
 import { CLASS_NAMES, COUNTER_RULES } from './game/counters';
-import { ECONOMY, UPGRADES, UPGRADE_BY_ID, upgradeLevel, type UpgradeId } from './game/economy';
+import { UPGRADES, UPGRADE_BY_ID, upgradeLevel, type UpgradeId } from './game/economy';
 import { Rng } from './game/rng';
 import { Simulation, type SimEvent } from './game/sim';
 import { MatchController, type MatchLike } from './match';
@@ -169,7 +169,7 @@ function updateHud(): void {
 
   const mine = me();
   if (mine) {
-    updateWrath();
+    updateAbilities();
     $('hud-gold').textContent = String(Math.floor(mine.gold));
     $('hud-income').textContent = `+${sim.income(mine.slot).toFixed(1)} / s`;
     updateShop();
@@ -212,8 +212,7 @@ function aiDetails(slot: number): string {
  * Butoanele de upgrade sunt create o singură dată pe meci și apoi doar actualizate.
  * (Dacă le-am reconstrui la fiecare actualizare a HUD-ului, click-urile s-ar pierde.)
  */
-type ShopId = UpgradeId | 'reinforcements';
-const shopButtons = new Map<ShopId, HTMLButtonElement>();
+const shopButtons = new Map<UpgradeId, HTMLButtonElement>();
 
 function buildShop(): void {
   const shop = $('hud-shop');
@@ -222,14 +221,11 @@ function buildShop(): void {
   const mine = me();
   if (!mine) return;
   const units = mine.civ.units;
-  const entries: { id: ShopId; name: string }[] = [
-    ...UPGRADES.map((up) => ({
+  const entries: { id: UpgradeId; name: string }[] = UPGRADES.map((up) => ({
       id: up.id,
       // Conscription are câte un buton pentru fiecare tip de soldat, cu nivelul maxim comun.
       name: up.id === 'levyMelee' ? `${up.name}: ${units.melee.name}` : up.id === 'levyRanged' ? `${up.name}: ${units.ranged.name}` : up.name,
-    })),
-    { id: 'reinforcements', name: 'Reinforcements' },
-  ];
+  }));
   for (const entry of entries) {
     const b = document.createElement('button');
     b.className = 'upgrade';
@@ -246,18 +242,17 @@ function buildShop(): void {
   updateShop();
 }
 
-function buyShopItem(id: ShopId): void {
+function buyShopItem(id: UpgradeId): void {
   if (!match) return;
   const sim = match.sim;
   const mine = me();
   if (!mine) return;
   if (net) {
     // În multiplayer cumpărăturile le face serverul; aurul și nivelurile noi vin cu următoarea stare.
-    mp.send(id === 'reinforcements' ? { t: 'reinforce' } : { t: 'buy', id });
+    mp.send({ t: 'buy', id });
     return;
   }
-  const ok = id === 'reinforcements' ? sim.callReinforcements(mine.slot) : sim.buy(mine.slot, id);
-  if (ok) updateHud();
+  if (sim.buy(mine.slot, id)) updateHud();
 }
 
 function updateShop(): void {
@@ -266,15 +261,6 @@ function updateShop(): void {
   const me = sim.players[match.localSlot];
   if (!me) return;
   for (const [id, b] of shopButtons) {
-    if (id === 'reinforcements') {
-      const cost = sim.reinforcementCost(me.slot);
-      setText(b.querySelector('.up-cost')!, cost === null ? '-' : `${cost} g`);
-      setText(b.querySelector('.up-desc')!, 'Send an extra wave right now, with the same troops as a normal wave');
-      const n = me.reinforcements;
-      setText(b.querySelector('.up-level')!, `Called ${n} time${n === 1 ? '' : 's'} · +${ECONOMY.reinforcementPerUse} g after each call`);
-      b.disabled = cost === null || me.gold < cost;
-      continue;
-    }
     const def = UPGRADE_BY_ID[id];
     const level = upgradeLevel(me.levels, id);
     const cost = sim.upgradeCost(me.slot, id);
@@ -290,15 +276,17 @@ function updateShop(): void {
   }
 }
 
-// ------------------------------------------------------------------ abilitatea castelului
+// ------------------------------------------------------------------ abilități (gratuite, cu reîncărcare)
 
-function updateWrath(): void {
+function updateAbilities(): void {
   const mine = me();
   if (!match || !mine) return;
-  const cd = match.sim.wrathCooldown(mine.slot);
-  const b = $<HTMLButtonElement>('hud-wrath');
-  setText($('hud-wrath-cd'), cd === null ? '-' : cd > 0 ? `${Math.ceil(cd)}s` : 'READY');
-  b.disabled = cd !== 0;
+  const show = (id: string, cd: number | null) => {
+    setText($(`${id}-cd`), cd === null ? '-' : cd > 0 ? `${Math.ceil(cd)}s` : 'READY');
+    $<HTMLButtonElement>(id).disabled = cd !== 0;
+  };
+  show('hud-wrath', match.sim.wrathCooldown(mine.slot));
+  show('hud-reinforce', match.sim.reinforceCooldown(mine.slot));
 }
 
 function castWrath(): void {
@@ -313,6 +301,18 @@ function castWrath(): void {
 }
 
 $('hud-wrath').addEventListener('click', castWrath);
+
+function callReinforcements(): void {
+  const mine = me();
+  if (!match || !mine) return;
+  if (net) {
+    mp.send({ t: 'reinforce' });
+    return;
+  }
+  if (match.sim.callReinforcements(mine.slot)) updateHud();
+}
+
+$('hud-reinforce').addEventListener('click', callReinforcements);
 
 /** Schimbă textul doar dacă e diferit (fără să atingem DOM-ul degeaba). */
 function setText(el: Element, text: string): void {
@@ -630,4 +630,5 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === '2') setSpeed(2);
   else if (e.key === '3') setSpeed(4);
   else if (e.code === 'KeyF') castWrath();
+  else if (e.code === 'KeyR') callReinforcements();
 });

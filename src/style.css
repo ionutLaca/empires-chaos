@@ -401,8 +401,38 @@ button.active {
   opacity: 0.55;
 }
 
+.hud-section {
+  margin: 10px 0 6px;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text, #e8e2d0);
+}
+
+.hud-section span {
+  margin-left: 6px;
+  font-size: 0.68rem;
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.abilities {
+  display: grid;
+  gap: 6px;
+}
+
+.upgrade.reinforce {
+  border-color: #6c9bd2;
+  background: linear-gradient(135deg, rgb(108 155 210 / 0.32), var(--panel-2));
+}
+
+.upgrade.reinforce .up-cost {
+  color: #a9cbf2;
+}
+
 .upgrade.wrath {
-  margin-bottom: 8px;
   border-color: #e17055;
   background: linear-gradient(135deg, rgb(225 112 85 / 0.35), var(--panel-2));
 }

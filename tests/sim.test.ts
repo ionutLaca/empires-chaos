@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CIVS, PLAYABLE_CIVS, UNIT_KINDS, type CivId } from '../src/game/civs';
 import { COUNTERS, STRONG, WEAK, counterMultiplier, strongAgainst, weakAgainst } from '../src/game/counters';
-import { BASE, BUILDING_DAMAGE_BY_CLASS, CASTLE, CASTLE_WRATH, MAP_MARGIN, SIM_DT, TOWER, WORLD_SIZE } from '../src/game/config';
+import { BASE, BUILDING_DAMAGE_BY_CLASS, CASTLE, CASTLE_WRATH, MAP_MARGIN, REINFORCEMENTS, SIM_DT, TOWER, WORLD_SIZE } from '../src/game/config';
 import { ECONOMY, UPGRADE_BY_ID } from '../src/game/economy';
 import type { Personality } from '../src/game/ai';
 import { CASTLE_POS, CENTER, CENTER_NODE, LANE_EDGES, NODES, baseGates, laneRoute, laneTargets, onWalkableGround, shortestPath } from '../src/game/map';
@@ -213,25 +213,25 @@ describe('economia', () => {
     expect(sim.upgradeCost(HUMAN, 'levyRanged')).toBeNull();
   });
 
-  it('Reinforcements trimite imediat un val în plus, contra cost', () => {
+  it('Reinforcements e o abilitate gratuită: un val în plus, apoi se reîncarcă', () => {
     const sim = newSim();
     const me = sim.players[HUMAN];
-    expect(sim.reinforcementCost(HUMAN)).toBe(ECONOMY.reinforcementBase);
+    expect(sim.reinforceCooldown(HUMAN)).toBe(REINFORCEMENTS.firstReady);
     expect(sim.callReinforcements(HUMAN)).toBe(false);
-    me.gold = 1000;
+    sim.time = REINFORCEMENTS.firstReady;
+    const gold = me.gold;
     expect(sim.callReinforcements(HUMAN)).toBe(true);
-    expect(me.gold).toBe(1000 - ECONOMY.reinforcementBase);
+    expect(me.gold).toBe(gold);
+    expect(me.reinforcements).toBe(1);
     expect(sim.unitCount(HUMAN)).toBe(3 * 5);
     expect(sim.takeEvents()).toContainEqual({ type: 'reinforcements', slot: HUMAN });
-    // Costul crește cu fiecare folosire, nu cu valul.
-    expect(sim.reinforcementCost(HUMAN)).toBe(ECONOMY.reinforcementBase + ECONOMY.reinforcementPerUse);
-    run(sim, 4);
-    expect(sim.reinforcementCost(HUMAN)).toBe(ECONOMY.reinforcementBase + ECONOMY.reinforcementPerUse);
-    expect(sim.callReinforcements(HUMAN)).toBe(true);
-    expect(sim.reinforcementCost(HUMAN)).toBe(ECONOMY.reinforcementBase + 2 * ECONOMY.reinforcementPerUse);
-    // Fiecare jucător are prețul lui.
+    expect(sim.reinforceCooldown(HUMAN)).toBe(REINFORCEMENTS.cooldown);
+    expect(sim.callReinforcements(HUMAN)).toBe(false);
+    // Fiecare jucător are reîncărcarea lui.
     const other = sim.players.find((p) => p.slot !== HUMAN)!;
-    expect(sim.reinforcementCost(other.slot)).toBe(ECONOMY.reinforcementBase);
+    expect(sim.reinforceCooldown(other.slot)).toBe(0);
+    // Se reîncarcă mai repede decât Castle Wrath.
+    expect(REINFORCEMENTS.cooldown).toBeLessThan(CASTLE_WRATH.cooldown);
   });
 
   it('uciderea unităților aduce aur', () => {
@@ -450,10 +450,10 @@ describe('calculatorul', () => {
     expect(me.levels.trade).toBe(0);
   });
 
-  it('la un atac mare trimite un val în plus, dacă are aurul', () => {
+  it('la un atac mare cheamă imediat Reinforcements, dacă abilitatea e gata', () => {
     const sim = allAi('balanced');
     const me = sim.players[0];
-    me.gold = 5000;
+    sim.time = REINFORCEMENTS.firstReady + 5;
     for (let i = 0; i < 14; i++) sim.spawnUnit(1, 'melee', me.castle.x - 130 + i * 20, me.castle.y + 110);
     run(sim, 0.1);
     expect(me.reinforcements).toBe(1);
@@ -694,7 +694,7 @@ describe('statisticile meciului', () => {
       expect(trained).toBeGreaterThan(0);
       expect(p.unitsLost).toBeLessThanOrEqual(trained);
       // Aurul de acum = aurul de start + ce a câștigat - ce a cheltuit.
-      expect(p.gold).toBeCloseTo(ECONOMY.startGold + st.goldEarned - st.goldOnUpgrades - st.goldOnReinforcements, 3);
+      expect(p.gold).toBeCloseTo(ECONOMY.startGold + st.goldEarned - st.goldOnUpgrades, 3);
       expect(st.peakArmy).toBeGreaterThan(0);
     }
     // Fiecare unitate pierdută a fost ucisă de cineva; fiecare castel distrus, la fel.
