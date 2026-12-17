@@ -183,7 +183,8 @@ function updateHud(): void {
     .map((p) => {
       const c = p.castle;
       const hp = Math.round((c.hp / c.maxHp) * 100);
-      const status = c.alive ? `${Math.ceil(c.hp)} / ${c.maxHp}` : `Eliminated · ${ordinal(p.place!)} place`;
+      const regen = sim.castleRegen(p.slot);
+      const status = c.alive ? `${Math.ceil(c.hp)} / ${c.maxHp}${regen > 0 ? ` (+${regen}/s)` : ''}` : `Eliminated · ${ordinal(p.place!)} place`;
       const tag = playerTag(p.slot);
       return `
         <div class="player ${c.alive ? '' : 'dead'} ${p.slot === match!.localSlot ? 'me' : ''}" style="--civ:${p.css}">
