@@ -296,7 +296,7 @@ const REGROUP_LAG = 25;
 /** ...până ajunge la mai puțin de atât... */
 const REGROUP_DONE = 8;
 /** ...dar nu la nesfârșit (de exemplu, un soldat blocat în îmbulzeala unei lupte): după atâtea secunde pleacă. */
-const REGROUP_MAX_WAIT = 3;
+const REGROUP_MAX_WAIT = 5;
 /** Un soldat care a ajuns mai departe de atât de formație (urmărind inamici) iese din ea. */
 const LEAVE_FORMATION = 200;
 /** Cât de repede se rotește formația la cotituri (radiani pe secundă). */
@@ -1026,12 +1026,18 @@ export class Simulation {
     // 3. altfel merge pe culoarul ei și atacă primul inamic care îi iese în cale.
     //    Dacă urmărirea a dus-o pe alt culoar, continuă pe culoarul unde a ajuns (vezi followPath).
     const leash = LEASH_FACTOR * (u.formation ? FORMATIONS[u.formation.type].leash : 1);
-    if (u.target && (!u.target.alive || this.gap(u, u.target) > aggro * leash)) u.target = null;
+    // Ținta e păstrată și dacă e mai departe, cât timp formația lui luptă (se ajută între ei).
+    const helping = u.formation?.fighting && u.formation.members.some((m) => m !== u && m.target === u.target);
+    if (u.target && (!u.target.alive || (!helping && this.gap(u, u.target) > aggro * leash))) u.target = null;
     if (u.retargetIn <= 0) {
       u.retargetIn = RETARGET_INTERVAL;
       const old = u.target;
       u.target = this.findTarget(u, aggro) ?? (old?.alive && this.canEngage(u, old, this.gap(u, old)) ? old : null);
     }
+
+    // În formație: când formația dă de inamici, toți soldații ei intră în luptă (formația se sparge),
+    // atacând cel mai apropiat inamic cu care se luptă deja tovarășii lor. Se reface după luptă (updateFormation).
+    if (!u.target && u.formation?.fighting) u.target = this.formationTarget(u, u.formation);
 
     const t = u.target;
     if (t) {
@@ -1113,6 +1119,22 @@ export class Simulation {
     }
   }
 
+  /** Cel mai apropiat inamic cu care se luptă deja cineva din formație (null dacă nu e niciunul la care poate ajunge). */
+  private formationTarget(u: Unit, f: Formation): Target | null {
+    let best: Target | null = null;
+    let bestGap = Infinity;
+    for (const m of f.members) {
+      const t = m.target;
+      if (!t || !t.alive || m === u) continue;
+      const g = this.gap(u, t);
+      if (g < bestGap && this.canEngage(u, t, g)) {
+        bestGap = g;
+        best = t;
+      }
+    }
+    return best;
+  }
+
   /** Unitatea iese din formație și merge mai departe pe cont propriu. */
   private leaveFormation(u: Unit): void {
     u.formation = null;
@@ -1185,6 +1207,21 @@ export class Simulation {
    * (chiar dacă acolo e o bază distrusă), fără să mai treacă înapoi pe același culoar.
    */
   private replan(u: Walker): void {
+    // Baza spre care mergea a căzut, dar unitatea e încă pe drumul ei: merge mai departe pe același culoar
+    // (prin baza distrusă, spre următorul inamic), fără să se întoarcă pe unde a venit.
+    const next = u.path[u.waypoint];
+    const nextNode = next ? NODES.indexOf(next) : -1;
+    if (nextNode >= 0 && !this.isOffRoute(u)) {
+      const from = NODES.indexOf(u.segmentStart);
+      const prev = from >= 0 ? from : u.waypoint > 0 ? NODES.indexOf(u.path[u.waypoint - 1]) : -1;
+      const ahead = this.bestRoute(u, [nextNode], prev >= 0 ? [prev, nextNode] : undefined);
+      if (ahead) {
+        u.targetBase = ahead[ahead.length - 1];
+        u.path = ahead.map((n) => NODES[n]);
+        u.waypoint = 0;
+        return;
+      }
+    }
     let edge = LANE_EDGES[0];
     let edgeDist = Infinity;
     for (const e of LANE_EDGES) {

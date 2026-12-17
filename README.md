@@ -159,7 +159,8 @@ Jocul se oprește și fiecare jucător alege, într-un pop-up, una din variantel
 | Shield Wall | Defensivă | Bloc strâns de câte 4, cu arcașii la mijloc; +3 armură; soldații nu urmăresc departe inamicii; merge cu 10% sub pasul celui mai lent, iar dacă grupul are mașini de asediu, le așteaptă și merge cu pasul lor |
 | War Chest | Fără formație | Aur în loc de formație: 150 + 40 × numărul valului |
 
-Formația se oprește când cineva din ea luptă și luptă împreună; la cetatea inamică se desface și fiecare atacă pe cont propriu.
+Când formația dă de inamici, se sparge: toți soldații ei atacă inamicii cu care se luptă tovarășii lor. După luptă, formația se reface
+(așteaptă cel mult 5 secunde soldații rămași în urmă) și pleacă mai departe. La cetatea inamică se desface și fiecare atacă pe cont propriu.
 Cine fuge prea departe după inamici iese din formație. Cifrele sunt provizorii (fără balansare).
 
 ### Calculatorul

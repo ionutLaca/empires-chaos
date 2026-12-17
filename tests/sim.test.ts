@@ -383,6 +383,36 @@ describe('mișcarea unităților', () => {
     expect([1, 3]).toContain(u.targetBase);
   });
 
+  it('când cade un castel, unitățile care merg pe culoar nu se întorc din drum', () => {
+    const sim = new Simulation({ civs: CIVS4, humanSlot: -1, seed: 1, formationEvent: 'off' });
+    // Pozițiile unităților care nu luptă, în ultima jumătate de secundă.
+    const free = () => new Map(sim.units.filter((u) => !u.target).map((u) => [u.id, { x: u.x, y: u.y }]));
+    const recent: Map<number, { x: number; y: number }>[] = [];
+    while (sim.aliveSlots().length === 4) {
+      sim.step(SIM_DT);
+      recent.push(free());
+      if (recent.length > 15) recent.shift();
+    }
+    const before = recent[0];
+    const fall = free();
+    run(sim, 1.5);
+    let moving = 0;
+    for (const u of sim.units) {
+      const b = before.get(u.id);
+      const m = fall.get(u.id);
+      if (u.target || !b || !m) continue;
+      const v1 = { x: m.x - b.x, y: m.y - b.y };
+      const v2 = { x: u.x - m.x, y: u.y - m.y };
+      const l1 = Math.hypot(v1.x, v1.y);
+      const l2 = Math.hypot(v2.x, v2.y);
+      if (l1 < 5 || l2 < 5) continue;
+      moving++;
+      // Direcția de mers nu se întoarce (cosinusul unghiului dintre cele două deplasări nu e negativ).
+      expect((v1.x * v2.x + v1.y * v2.y) / (l1 * l2)).toBeGreaterThan(-0.5);
+    }
+    expect(moving).toBeGreaterThan(10);
+  }, 120_000);
+
   it('dacă baza opusă e distrusă, valurile de pe mijloc merg pe rând la stânga și la dreapta', () => {
     const sim = newSim();
     // Distrugem castelul de jos (opusul bazei de sus) înainte de primul val.
@@ -980,6 +1010,29 @@ describe('evenimentul formațiilor de luptă', () => {
     expect(Math.hypot(f.x - pos.x, f.y - pos.y)).toBeLessThan(0.01);
   });
 
+  it('când formația dă de inamici, toți soldații ei atacă, apoi formația se reface și pleacă mai departe', () => {
+    const { sim } = humanWave('line');
+    const f = sim.formations.find((x) => x.owner === HUMAN)!;
+    run(sim, 1);
+    // Un inamic în fața formației, care nu moare deocamdată.
+    const ahead = { x: f.x + Math.cos(f.heading) * 30, y: f.y + Math.sin(f.heading) * 30 };
+    const enemy = sim.spawnUnit(0, 'melee', ahead.x, ahead.y);
+    enemy.hp = 1e9;
+    run(sim, 2);
+    const fighters = f.members.filter((m) => m.kind !== 'siege');
+    expect(fighters.length).toBeGreaterThan(3);
+    expect(fighters.every((m) => m.target === enemy)).toBe(true);
+    // Inamicul moare: formația se reface (fiecare la locul lui) și merge mai departe.
+    enemy.hp = 0;
+    enemy.alive = false;
+    run(sim, 6);
+    expect(f.alive).toBe(true);
+    expect(f.fighting).toBe(false);
+    const pos = { x: f.x, y: f.y };
+    run(sim, 1);
+    expect(Math.hypot(f.x - pos.x, f.y - pos.y)).toBeGreaterThan(10);
+  });
+
   it('cine fuge prea departe iese din formație și merge singur pe culoar', () => {
     const { sim } = humanWave('line');
     const f = sim.formations.find((x) => x.owner === HUMAN)!;
@@ -1016,3 +1069,4 @@ describe('evenimentul formațiilor de luptă', () => {
     expect(FORMATIONS.shieldWall.pace([50, 60])).toBeCloseTo(45, 5);
   });
 });
+
