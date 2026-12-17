@@ -1,6 +1,7 @@
 # Dependabot verifică o dată pe săptămână dacă există versiuni noi (mai ales reparații de securitate)
 # pentru pachetele npm și pentru acțiunile din .github/workflows, și deschide câte un PR pentru ele.
-# PR-urile lui trec prin aceleași verificări ca restul; le aprobi și le faci merge tu.
+# Repo-ul nu are verificări automate pe PR-uri, așa că PR-urile lui se testează (npm ci, npm test, npm run build)
+# înainte de merge; le aprobi și le faci merge tu.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -12,6 +13,13 @@ updates:
       # Versiunile mici (minor/patch) vin într-un singur PR pe săptămână, ca să nu fie prea multe.
       npm-minor-patch:
         update-types: [minor, patch]
+    ignore:
+      # Tipurile pentru Node trebuie să aibă aceeași versiune mare ca Node-ul pe care rulează serverul
+      # (22: NODE_VERSION în render.yaml și node-version în deploy.yml). Cu tipuri mai noi, codul ar putea folosi
+      # funcții care lipsesc în Node 22 și serverul ar cădea pe Render. Când trecem pe alt Node, schimbăm toate
+      # trei deodată (inclusiv @types/node în package.json); actualizările mici (22.x) vin în continuare.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
 
   - package-ecosystem: github-actions
     directory: /
