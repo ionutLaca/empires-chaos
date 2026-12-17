@@ -4,7 +4,7 @@
 // Nu trișează: are același aur, aceleași prețuri și aceleași unități ca jucătorul uman.
 
 import type { UnitClass } from './civs';
-import { WAVE_INTERVAL } from './config';
+import { CASTLE_WRATH, WAVE_INTERVAL } from './config';
 import { COUNTERS, UNIT_CLASSES } from './counters';
 import { UPGRADE_BY_ID, type UpgradeId } from './economy';
 import { CASTLE_POS, NODES, laneRoute, laneTargets } from './map';
@@ -50,9 +50,22 @@ const HP_LOSS_ALARM = 0.05;
  * Altfel, cum fiecare castel e atacat des (trei culoare duc spre el), n-ar mai cumpăra decât apărare.
  */
 const DEFENSE_COOLDOWN = 15;
-/** Câți inamici în zona abilității castelului merită o folosire (sau mai puțini, dacă cetatea pierde viață). */
+/** Câți inamici în zona abilității castelului merită o folosire. */
 const WRATH_ENEMIES = 12;
-const WRATH_ENEMIES_HURT = 6;
+/** Cu mai puțini inamici, o folosește doar ca să nu piardă un turn sau castelul. */
+const WRATH_ENEMIES_SAVE = 3;
+/** Cât de des verifică momentul pentru Castle Wrath (mai des decât restul deciziilor, ca să nu-l scape). */
+const WRATH_CHECK = 0.25;
+/** Pe câte secunde măsoară cât de repede pierde viață fiecare clădire. */
+const WRATH_DPS_WINDOW = 2;
+/** Folosește abilitatea dacă un turn sau castelul ar cădea în mai puțin de atâtea secunde. */
+const WRATH_SAFETY = 3;
+/** Sau dacă o clădire lovită a coborât sub atâta din viața maximă. */
+const WRATH_LOW_HP = 0.2;
+/** Cât mai așteaptă, cel mult, să vină și alți inamici după ce zona are destui. */
+const WRATH_MAX_WAIT = 8;
+/** Inamicii aflați la cel mult atâta în afara zonei, în drum spre baza lui, ajung curând în ea. */
+const WRATH_INCOMING = 220;
 /** Fără pericol, cheamă valul în plus imediat după un val normal (în atâtea secunde), ca să atace împreună. */
 const REINFORCE_WITH_WAVE = 1.5;
 
@@ -77,6 +90,13 @@ export class AiPlayer {
   private nextThink = 0;
   private defenseReadyAt = 0;
   private readonly hpHistory: { t: number; hp: number }[] = [];
+  private nextWrathCheck = 0;
+  /** Viața fiecărei clădiri (castelul, apoi turnurile), în ultimele WRATH_DPS_WINDOW secunde. */
+  private readonly buildingHp: { t: number; hp: number[] }[] = [];
+  /** De când are zona destui inamici cât să merite abilitatea (null = încă nu are). */
+  private wrathWaitSince: number | null = null;
+  /** Câți inamici erau în zonă la verificarea trecută. */
+  private wrathLastCount = 0;
 
   constructor(
     readonly slot: number,
@@ -91,12 +111,15 @@ export class AiPlayer {
   }
 
   update(sim: Simulation): void {
+    if (sim.time >= this.nextWrathCheck && sim.players[this.slot].castle.alive) {
+      this.nextWrathCheck = sim.time + WRATH_CHECK;
+      this.useWrath(sim);
+    }
     if (sim.time < this.nextThink) return;
     this.nextThink = sim.time + THINK_INTERVAL;
     if (!sim.players[this.slot].castle.alive) return;
 
     const danger = this.assessDanger(sim);
-    this.useWrath(sim, danger.hpLost);
     this.useReinforcements(sim, danger.enemiesNear);
     this.defending = danger.underAttack && sim.time >= this.defenseReadyAt;
     if (this.defending) {
@@ -114,13 +137,61 @@ export class AiPlayer {
   }
 
   /**
-   * Abilitatea castelului („Castle Wrath”) se reîncarcă greu, așa că o păstrează pentru un atac mare:
-   * multe unități inamice lângă cetate, sau mai puține dacă deja îi dărâmă turnurile sau castelul.
+   * Abilitatea castelului („Castle Wrath”) se reîncarcă greu, așa că o păstrează pentru un atac mare și,
+   * când îl vede venind, așteaptă să intre cât mai mulți inamici în zonă: cât timp mai sosesc alții
+   * (numărul crește sau sunt încă pe drum, aproape), până la WRATH_MAX_WAIT secunde.
+   * Nu așteaptă niciodată cu prețul unei clădiri: dacă un turn sau castelul ar cădea în câteva secunde,
+   * o folosește pe loc, chiar și pe câțiva inamici.
    */
-  private useWrath(sim: Simulation, hpLost: number): void {
-    if (sim.wrathCooldown(this.slot) !== 0) return;
-    const enemies = sim.enemiesInWrathZone(this.slot);
-    if (enemies >= WRATH_ENEMIES || (enemies >= WRATH_ENEMIES_HURT && hpLost >= HP_LOSS_ALARM)) sim.castWrath(this.slot);
+  private useWrath(sim: Simulation): void {
+    const threat = this.buildingThreat(sim);
+    if (sim.wrathCooldown(this.slot) !== 0) {
+      this.wrathWaitSince = null;
+      return;
+    }
+    let inZone = 0;
+    let incoming = 0;
+    const c = sim.players[this.slot].castle;
+    const reach = CASTLE_WRATH.laneReach + WRATH_INCOMING;
+    for (const u of sim.units) {
+      if (!u.alive || u.owner === this.slot) continue;
+      if (sim.inWrathZone(this.slot, u)) inZone++;
+      else if (u.targetBase === this.slot && Math.hypot(u.x - c.x, u.y - c.y) <= reach) incoming++;
+    }
+    const growing = inZone > this.wrathLastCount;
+    this.wrathLastCount = inZone;
+
+    if (threat && inZone >= WRATH_ENEMIES_SAVE) {
+      sim.castWrath(this.slot);
+      return;
+    }
+    if (inZone < WRATH_ENEMIES) {
+      this.wrathWaitSince = null;
+      return;
+    }
+    this.wrathWaitSince ??= sim.time;
+    const moreComing = growing || incoming >= Math.max(3, inZone * 0.25);
+    if (!moreComing || sim.time - this.wrathWaitSince >= WRATH_MAX_WAIT) sim.castWrath(this.slot);
+  }
+
+  /**
+   * True dacă un turn sau castelul e pe cale să cadă: la ritmul în care pierde viață acum
+   * ar ajunge la zero în mai puțin de WRATH_SAFETY secunde, sau e lovit și are deja viața foarte mică.
+   */
+  private buildingThreat(sim: Simulation): boolean {
+    const p = sim.players[this.slot];
+    const buildings = [p.castle, ...p.towers];
+    this.buildingHp.push({ t: sim.time, hp: buildings.map((b) => (b.alive ? b.hp : 0)) });
+    while (this.buildingHp.length > 1 && this.buildingHp[0].t < sim.time - WRATH_DPS_WINDOW) this.buildingHp.shift();
+    const first = this.buildingHp[0];
+    const span = sim.time - first.t;
+    if (span <= 0) return false;
+    return buildings.some((b, i) => {
+      if (!b.alive) return false;
+      const lost = first.hp[i] - b.hp;
+      if (lost <= 0) return false;
+      return b.hp < b.maxHp * WRATH_LOW_HP || b.hp / (lost / span) < WRATH_SAFETY;
+    });
   }
 
   /**
