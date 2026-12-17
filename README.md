@@ -291,7 +291,8 @@ deci o unitate ≈ 12 cm.
 Unitățile merg fiecare cu viteza ei (formațiile și marșul în grup vor veni mai târziu, ca upgrade).
 
 **Atlanteans** e o civilizație de test: câștigă un meci în aproximativ un minut (≈12 secunde la viteza 4x),
-ca să poți verifica rapid finalul meciului. O poți alege doar tu; calculatorul nu o primește niciodată.
+ca să poți verifica rapid finalul meciului. Nu apare în meniu: se vede doar dacă adaugi `?test` la adresa jocului
+(de ex. `http://localhost:5173/?test`). O poți alege doar tu; calculatorul nu o primește niciodată.
 
 ## Structura codului
 
