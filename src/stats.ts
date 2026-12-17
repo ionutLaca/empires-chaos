@@ -4,7 +4,7 @@ import { Simulation, type PlayerState, type StatsSample } from './game/sim';
 // Ecranul de statistici: un tabel cu rezumatul fiecărui jucător și un grafic cu evoluția meciului în timp.
 // Se construiește din `sim.players[].stats` și `sim.history`; nu modifică simularea.
 
-const UNIT_KINDS: UnitKind[] = ['melee', 'ranged', 'heavy', 'siege'];
+const UNIT_KINDS: UnitKind[] = ['melee', 'ranged', 'heavy', 'siege', 'hero'];
 
 type Metric = keyof StatsSample['players'][number];
 
@@ -39,7 +39,7 @@ function ordinal(n: number): string {
 }
 
 const trained = (p: PlayerState) => UNIT_KINDS.reduce((sum, k) => sum + p.stats.unitsTrained[k], 0);
-const spent = (p: PlayerState) => p.stats.goldOnUpgrades + p.stats.goldOnReinforcements;
+const spent = (p: PlayerState) => p.stats.goldOnUpgrades + p.stats.goldOnReinforcements + p.stats.goldOnHeroes;
 const upgrades = (p: PlayerState) => Object.values(p.levels).reduce((sum, l) => sum + l, 0);
 
 function rowGroups(sim: Simulation): { title: string; rows: Row[] }[] {
@@ -92,6 +92,7 @@ function rowGroups(sim: Simulation): { title: string; rows: Row[] }[] {
         { label: 'Gold earned', hint: 'Income plus bounties', value: (p) => p.stats.goldEarned, best: 'high' },
         { label: 'Spent on upgrades', value: (p) => p.stats.goldOnUpgrades },
         { label: 'Spent on extra waves', value: (p) => p.stats.goldOnReinforcements },
+        { label: 'Spent on heroes', value: (p) => p.stats.goldOnHeroes, title: (p) => `Hero summoned ${p.heroesBought} time${p.heroesBought === 1 ? '' : 's'}` },
         {
           label: 'Gold left unspent',
           value: (p) => p.gold,

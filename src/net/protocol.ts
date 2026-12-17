@@ -38,7 +38,9 @@ export type ClientMsg =
   | { t: 'buy'; id: UpgradeId }
   | { t: 'reinforce' }
   /** Abilitatea castelului („Castle Wrath”). */
-  | { t: 'wrath' };
+  | { t: 'wrath' }
+  /** Cumpără eroul și îl trimite pe culoarul spre baza `lane`. */
+  | { t: 'hero'; lane: number };
 
 export type ServerMsg =
   | { t: 'lobby'; room: string; you: number; host: number; slots: (LobbySlot | null)[] }
@@ -56,6 +58,9 @@ export interface PlayerSnap {
   reinf: number;
   /** Când poate fi folosită din nou abilitatea castelului (timpul jocului). */
   wrath: number;
+  /** Când poate fi cumpărat din nou eroul (timpul jocului) și de câte ori a fost cumpărat. */
+  hero: number;
+  heroes: number;
   stats: PlayerStats;
   human: boolean;
   /** Omul de pe această poziție e conectat acum (false: a ieșit și joacă AI-ul în locul lui). */
@@ -120,6 +125,8 @@ export function encodeSnapshot(sim: Simulation, online: boolean[], events: SimEv
       lost: p.unitsLost,
       reinf: p.reinforcements,
       wrath: p.wrathReadyAt,
+      hero: p.heroReadyAt,
+      heroes: p.heroesBought,
       stats: { ...p.stats, unitsTrained: { ...p.stats.unitsTrained } },
       human: p.isHuman,
       online: online[p.slot] ?? false,
@@ -151,6 +158,8 @@ export function applyPlayers(sim: Simulation, snap: Snapshot): void {
     p.unitsLost = ps.lost;
     p.reinforcements = ps.reinf;
     p.wrathReadyAt = ps.wrath;
+    p.heroReadyAt = ps.hero;
+    p.heroesBought = ps.heroes;
     p.stats = ps.stats;
     p.isHuman = ps.human;
     p.place = ps.place;

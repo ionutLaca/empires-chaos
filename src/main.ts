@@ -3,12 +3,14 @@ import { ACTION_NAMES } from './game/ai';
 import { CIVS, PLAYABLE_CIVS, type CivDef, type CivId } from './game/civs';
 import { HUMAN_SLOT } from './game/config';
 import { CLASS_NAMES, COUNTER_RULES } from './game/counters';
+import { HERO } from './game/heroes';
 import { ECONOMY, UPGRADES, UPGRADE_BY_ID, upgradeLevel, type UpgradeId } from './game/economy';
 import { Rng } from './game/rng';
 import { Simulation, type SimEvent } from './game/sim';
 import { MatchController, type MatchLike } from './match';
 import { MpClient, playerToken } from './net/client';
 import { NetMatch } from './net/netMatch';
+import { laneTargets } from './game/map';
 import { NAME_MAX, ROOM_SIZE, SLOT_NAMES, isRoomId, type LobbySlot, type ServerMsg } from './net/protocol';
 import { fmtTime, renderStats } from './stats';
 import { Renderer3D } from './render3d/Renderer3D';
@@ -100,6 +102,7 @@ function showMatch(m: MatchLike): void {
   // Pe castele: „You” și numele celorlalți oameni (fără „AI”, care s-ar schimba dacă cineva iese).
   renderer = new Renderer3D($('game-container'), m, (slot) => (slot === m.localSlot ? 'You' : (net?.names[slot] ?? '')));
   buildShop();
+  buildHero();
 
   setSpeed(1);
   hudTimer = window.setInterval(updateHud, 200);
@@ -170,6 +173,7 @@ function updateHud(): void {
   const mine = me();
   if (mine) {
     updateWrath();
+    updateHero();
     $('hud-gold').textContent = String(Math.floor(mine.gold));
     $('hud-income').textContent = `+${sim.income(mine.slot).toFixed(1)} / s`;
     updateShop();
@@ -314,6 +318,71 @@ function castWrath(): void {
 
 $('hud-wrath').addEventListener('click', castWrath);
 
+// ------------------------------------------------------------------ eroul
+
+const ECONOMY_HERO_NOTE = `${HERO.cooldown}s cooldown, one hero at a time`;
+
+/** Butoanele culoarelor pe care poate fi trimis eroul (create o dată pe meci). */
+const heroLaneButtons: { lane: number; button: HTMLButtonElement }[] = [];
+
+function buildHero(): void {
+  const lanes = $('hud-hero-lanes');
+  lanes.innerHTML = '';
+  heroLaneButtons.length = 0;
+  const mine = me();
+  if (!mine) return;
+  const hero = mine.civ.hero;
+  $('hud-hero-name').textContent = `Hero: ${hero.name}`;
+  const ability = (name: string, text: string) => `<br><b>${escHtml(name)}</b>: ${escHtml(text)}`;
+  $('hud-hero-desc').innerHTML =
+    `${escHtml(hero.title)}. Fights on the lane you pick and uses his abilities on his own.` +
+    ability(`${hero.aura.name} (aura)`, hero.aura.description) +
+    hero.abilities.map((a) => ability(a.name, `${a.description} (every ${a.cooldown} s)`)).join('');
+  for (const lane of laneTargets(mine.slot)) {
+    const b = document.createElement('button');
+    b.addEventListener('click', () => sendHero(lane));
+    lanes.appendChild(b);
+    heroLaneButtons.push({ lane, button: b });
+  }
+  updateHero();
+}
+
+function sendHero(lane: number): void {
+  const mine = me();
+  if (!match || !mine) return;
+  if (net) {
+    // În multiplayer eroul îl cumpără serverul; aurul și eroul apar cu următoarea stare.
+    mp.send({ t: 'hero', lane });
+    return;
+  }
+  if (match.sim.buyHero(mine.slot, lane)) updateHud();
+}
+
+function updateHero(): void {
+  const mine = me();
+  if (!match || !mine) return;
+  const sim = match.sim;
+  const cost = sim.heroCost(mine.slot);
+  const cd = sim.heroCooldown(mine.slot);
+  const alive = sim.heroOf(mine.slot);
+  let status: string;
+  if (cd === null) status = '-';
+  else if (alive) status = `On the battlefield · ${Math.ceil(alive.hp)} / ${alive.maxHp} health`;
+  else if (cd > 0) status = `Can be summoned again in ${Math.ceil(cd)}s`;
+  else status = mine.gold >= (cost ?? Infinity) ? 'Ready: pick a lane to send him down' : 'Ready when you have the gold';
+  setText($('hud-hero-cost'), cost === null ? (cd ? `${Math.ceil(cd)}s` : '-') : `${cost} g`);
+  setText($('hud-hero-status'), `${status} · ${ECONOMY_HERO_NOTE}`);
+  const canBuy = cost !== null && mine.gold >= cost;
+  for (const { lane, button } of heroLaneButtons) {
+    const target = sim.players[lane];
+    setText(button, `${SLOT_NAMES[lane]}${target.castle.alive ? ` · ${target.civ.name}` : ' (fallen)'}`);
+    button.style.setProperty('--civ', target.civ.css);
+    button.title = `Send the hero down the lane towards the ${SLOT_NAMES[lane].toLowerCase()} (${target.civ.name})`;
+    button.disabled = !canBuy;
+  }
+}
+
+
 /** Schimbă textul doar dacă e diferit (fără să atingem DOM-ul degeaba). */
 function setText(el: Element, text: string): void {
   if (el.textContent !== text) el.textContent = text;
@@ -348,6 +417,14 @@ function handleEvents(events: SimEvent[]): void {
     } else if (e.type === 'reinforcements') {
       const p = sim.players[e.slot];
       pushLog(`${fmtTime(sim.time)} – ${p.slot === match.localSlot ? 'You' : `The ${p.civ.name}`} sent an extra wave.`);
+    } else if (e.type === 'hero') {
+      const p = sim.players[e.slot];
+      const who = p.slot === match.localSlot ? 'You' : `The ${p.civ.name}`;
+      pushLog(`${fmtTime(sim.time)} – ${who} sent ${p.civ.hero.name} towards the ${civOf(e.lane).name}.`);
+    } else if (e.type === 'heroDied') {
+      pushLog(`${fmtTime(sim.time)} – ${civOf(e.slot).hero.name} (${civOf(e.slot).name}) was slain by the ${civOf(e.by).name}.`);
+    } else if (e.type === 'heroAbility') {
+      renderer?.showHeroAbility(civOf(e.slot).hero.abilities[e.ability], e.x, e.y);
     } else if (e.type === 'wrath') {
       renderer?.showWrath(e.slot);
       const p = sim.players[e.slot];

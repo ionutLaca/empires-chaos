@@ -5,6 +5,8 @@ import { CastleView } from './castles';
 import { buildTerrain } from './terrain';
 import { UnitsView } from './units';
 import { WrathEffect } from './wrath';
+import { HeroFx } from './heroFx';
+import type { HeroAbility } from '../game/heroes';
 
 /**
  * Desenează meciul în 3D cu Three.js. Nu conține logică de joc: la fiecare cadru
@@ -17,6 +19,7 @@ export class Renderer3D {
   private readonly castles: CastleView[];
   private readonly units: UnitsView;
   private readonly wrath: WrathEffect[];
+  private readonly heroFx = new HeroFx();
   private readonly resizeObserver: ResizeObserver;
   private frameId = 0;
   private lastNow = performance.now();
@@ -61,6 +64,7 @@ export class Renderer3D {
     this.scene.add(this.units.group);
     this.wrath = match.sim.players.map((p) => new WrathEffect(p));
     for (const w of this.wrath) this.scene.add(w.group);
+    this.scene.add(this.heroFx.group);
 
     this.rts = new RtsCamera(this.renderer.domElement);
     this.lastSimTime = match.sim.time;
@@ -81,8 +85,14 @@ export class Renderer3D {
     this.wrath[slot]?.play();
   }
 
+  /** Efectul unei abilități de erou, centrat în (x, y) (coordonatele simulării). */
+  showHeroAbility(ability: HeroAbility, x: number, y: number): void {
+    this.heroFx.play(ability, x, y);
+  }
+
   dispose(): void {
     cancelAnimationFrame(this.frameId);
+    this.heroFx.dispose();
     for (const w of this.wrath) w.dispose();
     this.resizeObserver.disconnect();
     this.rts.dispose();
@@ -121,6 +131,7 @@ export class Renderer3D {
     for (const c of this.castles) c.update(animDt);
     this.units.update(animDt, this.rts.camera);
     for (const w of this.wrath) w.update(realDt);
+    this.heroFx.update(realDt);
     this.renderer.render(this.scene, this.rts.camera);
   };
 }

@@ -6,6 +6,7 @@
 import type { UnitClass } from './civs';
 import { COUNTERS, UNIT_CLASSES } from './counters';
 import { UPGRADE_BY_ID, type UpgradeId } from './economy';
+import { CASTLE_POS, NODES, laneRoute, laneTargets } from './map';
 import type { Rng } from './rng';
 import type { Simulation } from './sim';
 
@@ -16,22 +17,22 @@ export const PERSONALITIES: Personality[] = ['aggressive', 'defensive', 'economi
  * Ce poate face calculatorul: un upgrade, „levy” (Conscription: alege pe loc infanterie sau arcași)
  * sau „reinforcements” (un val în plus, trimis imediat).
  */
-export type AiAction = Exclude<UpgradeId, 'levyMelee' | 'levyRanged'> | 'levy' | 'reinforcements';
+export type AiAction = Exclude<UpgradeId, 'levyMelee' | 'levyRanged'> | 'levy' | 'reinforcements' | 'hero';
 
 /** Deschiderea: ce cumpără, în ordine, la începutul meciului. Fiecare pas e încă un nivel. */
 const OPENINGS: Record<Personality, AiAction[]> = {
-  aggressive: ['attack', 'levy', 'attack', 'tier', 'levy', 'armor', 'attack', 'levy', 'tier', 'reinforcements', 'attack', 'armor'],
-  defensive: ['armor', 'fortify', 'attack', 'armor', 'tier', 'trade', 'fortify', 'armor', 'attack', 'levy', 'tier', 'fortify'],
-  economic: ['trade', 'trade', 'attack', 'armor', 'tier', 'trade', 'levy', 'trade', 'attack', 'armor', 'tier', 'trade'],
-  balanced: ['attack', 'armor', 'trade', 'tier', 'levy', 'attack', 'armor', 'trade', 'levy', 'tier', 'attack', 'armor'],
+  aggressive: ['attack', 'levy', 'attack', 'tier', 'hero', 'levy', 'armor', 'attack', 'levy', 'tier', 'reinforcements', 'attack', 'armor'],
+  defensive: ['armor', 'fortify', 'attack', 'armor', 'tier', 'trade', 'hero', 'fortify', 'armor', 'attack', 'levy', 'tier', 'fortify'],
+  economic: ['trade', 'trade', 'attack', 'armor', 'tier', 'trade', 'hero', 'levy', 'trade', 'attack', 'armor', 'tier', 'trade'],
+  balanced: ['attack', 'armor', 'trade', 'tier', 'hero', 'levy', 'attack', 'armor', 'trade', 'levy', 'tier', 'attack', 'armor'],
 };
 
 /** După deschidere, cumpără pe rând din lista asta, la nesfârșit (sare peste ce e deja la nivel maxim). */
 const LATE_GAME: Record<Personality, AiAction[]> = {
-  aggressive: ['attack', 'levy', 'reinforcements', 'armor', 'attack', 'fortify'],
-  defensive: ['armor', 'fortify', 'attack', 'levy', 'armor', 'reinforcements'],
-  economic: ['trade', 'attack', 'armor', 'levy', 'fortify', 'reinforcements'],
-  balanced: ['attack', 'armor', 'levy', 'fortify', 'reinforcements'],
+  aggressive: ['attack', 'hero', 'levy', 'reinforcements', 'armor', 'attack', 'fortify'],
+  defensive: ['armor', 'fortify', 'hero', 'attack', 'levy', 'armor', 'reinforcements'],
+  economic: ['trade', 'attack', 'hero', 'armor', 'levy', 'fortify', 'reinforcements'],
+  balanced: ['attack', 'armor', 'hero', 'levy', 'fortify', 'reinforcements'],
 };
 
 const THINK_INTERVAL = 1;
@@ -60,6 +61,7 @@ export const ACTION_NAMES: Record<AiAction, string> = {
   fortify: UPGRADE_BY_ID.fortify.name,
   trade: UPGRADE_BY_ID.trade.name,
   reinforcements: 'Reinforcements',
+  hero: 'Hero',
 };
 
 export class AiPlayer {
@@ -142,6 +144,46 @@ export class AiPlayer {
     return melee > ranged ? 'levyMelee' : 'levyRanged';
   }
 
+  /**
+   * Culoarul pe care trimite eroul: dacă baza e asediată, culoarul de unde vin cei mai mulți inamici;
+   * altfel, spre inamicul cu cetatea cea mai slăbită (eroul ajută la dărâmat turnurile și castelul).
+   */
+  chooseHeroLane(sim: Simulation): number {
+    const lanes = laneTargets(this.slot);
+    const home = CASTLE_POS[this.slot];
+    const near = lanes.map(() => 0);
+    for (const u of sim.units) {
+      if (u.owner === this.slot || !u.alive || Math.hypot(u.x - home.x, u.y - home.y) > DANGER_RADIUS) continue;
+      // Culoarul care pleacă din cetate în direcția din care vine inamicul.
+      let best = 0;
+      let bestDot = -Infinity;
+      lanes.forEach((t, i) => {
+        const to = NODES[laneRoute(this.slot, t)[1]];
+        const dx = to.x - home.x;
+        const dy = to.y - home.y;
+        const dot = ((u.x - home.x) * dx + (u.y - home.y) * dy) / (Math.hypot(dx, dy) * (Math.hypot(u.x - home.x, u.y - home.y) || 1));
+        if (dot > bestDot) {
+          bestDot = dot;
+          best = i;
+        }
+      });
+      near[best]++;
+    }
+    const busiest = near.indexOf(Math.max(...near));
+    if (near[busiest] >= DANGER_UNITS) return lanes[busiest];
+    let pick = lanes[0];
+    let weakest = Infinity;
+    const defenses = sim.snapshot().players;
+    for (const t of lanes) {
+      if (!sim.players[t].castle.alive) continue;
+      if (defenses[t].defenses < weakest) {
+        weakest = defenses[t].defenses;
+        pick = t;
+      }
+    }
+    return pick;
+  }
+
   /** Câți inamici sunt lângă castel și câtă viață (din viața maximă) a pierdut castelul în ultimele secunde. */
   private assessDanger(sim: Simulation): { underAttack: boolean; enemiesNear: number; hpLost: number } {
     const c = sim.players[this.slot].castle;
@@ -166,6 +208,9 @@ export class AiPlayer {
     const reinforce = sim.reinforcementCost(this.slot);
     // Un atac mare: un val în plus iese chiar din castel, deci ajută imediat (doar dacă are aurul acum).
     if (enemiesNear >= DANGER_REINFORCE && reinforce !== null && gold >= reinforce) return 'reinforcements';
+    // Eroul iese tot din castel și se bate întâi cu cei care asediază cetatea.
+    const hero = sim.heroCost(this.slot);
+    if (enemiesNear >= DANGER_REINFORCE && hero !== null && gold >= hero) return 'hero';
     if ((c.hp / c.maxHp < 0.85 || hpLost >= HP_LOSS_ALARM) && this.available(sim, 'fortify')) return 'fortify';
     if (this.available(sim, 'armor')) return 'armor';
     if (this.available(sim, 'levy')) return 'levy';
@@ -192,12 +237,14 @@ export class AiPlayer {
 
   private available(sim: Simulation, a: AiAction): boolean {
     if (a === 'reinforcements') return sim.reinforcementCost(this.slot) !== null;
+    if (a === 'hero') return sim.heroCost(this.slot) !== null;
     if (a === 'levy') return sim.upgradeCost(this.slot, 'levyMelee') !== null;
     return sim.upgradeCost(this.slot, a) !== null;
   }
 
   private tryBuy(sim: Simulation, a: AiAction): boolean {
     if (a === 'reinforcements') return sim.callReinforcements(this.slot);
+    if (a === 'hero') return sim.buyHero(this.slot, this.chooseHeroLane(sim));
     if (a === 'levy') return sim.buy(this.slot, this.chooseLevy(sim));
     return sim.buy(this.slot, a);
   }

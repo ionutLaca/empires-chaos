@@ -164,6 +164,9 @@ export class NetMatch implements MatchLike {
         segmentStart: { x: 0, y: 0 },
         laneOffset: 0,
         attackFlash: 0,
+        buffs: [],
+        aura: null,
+        abilityReadyAt: [],
       };
       this.unitCache.set(id, u);
     }

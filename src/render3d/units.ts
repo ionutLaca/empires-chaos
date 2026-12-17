@@ -7,6 +7,8 @@ import { merge, paint, place } from './materials';
 const MAX_UNITS = 2500;
 const VISUAL_SCALE = 1.3;
 const MAX_PROJECTILES = 1500;
+/** Cel mult un erou pe jucător, deci câteva inele aurii sunt de ajuns. */
+const MAX_HEROES = 16;
 const SKIN = 0xe2b48a;
 const STEEL = 0xb8bcc4;
 const LEATHER = 0x6b4a2b;
@@ -187,6 +189,8 @@ export class UnitsView {
   private readonly hpFill: THREE.InstancedMesh;
   private readonly arrows: THREE.InstancedMesh;
   private readonly stones: THREE.InstancedMesh;
+  /** Inelul auriu de sub fiecare erou, ca să se vadă ușor printre soldați. */
+  private readonly heroRings: THREE.InstancedMesh;
   private readonly tracked = new Map<number, Tracked>();
   private readonly lastSeen = new Map<number, Unit>();
   private dying: Dying[] = [];
@@ -237,6 +241,13 @@ export class UnitsView {
       false,
     );
     this.stones = make(new THREE.DodecahedronGeometry(2.4, 0), new THREE.MeshLambertMaterial({ color: 0x5a554c }), MAX_PROJECTILES);
+    this.heroRings = make(
+      new THREE.RingGeometry(1, 1.35, 32).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0xffd54a, transparent: true, opacity: 0.85, depthWrite: false }),
+      MAX_HEROES,
+      false,
+    );
+    this.heroRings.renderOrder = 4;
   }
 
   /** dt = timpul de joc scurs (secunde), pentru animații; camera e folosită pentru barele de viață. */
@@ -244,6 +255,7 @@ export class UnitsView {
     this.right.set(1, 0, 0).applyQuaternion(camera.quaternion);
     const counts: Record<UnitModel, number> = { infantry: 0, archer: 0, rider: 0, brute: 0, catapult: 0 };
     let bars = 0;
+    let rings = 0;
 
     // Unitățile care au dispărut din simulare de la cadrul trecut au murit: le animăm căderea.
     const present = new Set<number>();
@@ -294,7 +306,16 @@ export class UnitsView {
       if (u.attackFlash > 0) this.c.lerp(this.white, 0.55);
       this.team[model].setColorAt(i, this.c);
 
-      if (u.hp < u.maxHp && bars < MAX_UNITS) {
+      if (u.kind === 'hero') {
+        // Eroul: inel auriu pe sol și bara de viață mereu vizibilă, mai lată.
+        if (rings < MAX_HEROES) {
+          this.p.set(wx(u.x), 4, wz(u.y));
+          this.s.setScalar(u.radius * 1.9);
+          this.m.compose(this.p, IDENTITY, this.s);
+          this.heroRings.setMatrixAt(rings++, this.m);
+        }
+        if (bars < MAX_UNITS) this.addBar(bars++, wx(u.x), (BAR_HEIGHT[model] / VISUAL_SCALE) * scale + 4, wz(u.y), 22, 2.4, u.hp / u.maxHp, camera);
+      } else if (u.hp < u.maxHp && bars < MAX_UNITS) {
         this.addBar(bars++, wx(u.x), (BAR_HEIGHT[model] / VISUAL_SCALE) * scale, wz(u.y), model === 'catapult' || model === 'rider' ? 13 : 10, 1.6, u.hp / u.maxHp, camera);
       }
     }
@@ -327,6 +348,8 @@ export class UnitsView {
       }
       if (this.team[k].instanceColor) this.team[k].instanceColor.needsUpdate = true;
     }
+    this.heroRings.count = rings;
+    this.heroRings.instanceMatrix.needsUpdate = true;
     this.hpBg.count = bars;
     this.hpFill.count = bars;
     this.hpBg.instanceMatrix.needsUpdate = true;
@@ -414,3 +437,4 @@ function lerpAngle(a: number, b: number, t: number): number {
   while (d < -Math.PI) d += Math.PI * 2;
   return a + d * t;
 }
+const IDENTITY = new THREE.Quaternion();

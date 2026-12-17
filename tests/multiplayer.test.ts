@@ -145,6 +145,24 @@ describe('multiplayer rooms', { timeout: 15_000 }, () => {
     expect(snap.players[0].wrath).toBeGreaterThan(snap.time);
   });
 
+  it('buys the hero on the server and sends him down the chosen lane', async () => {
+    const url = await startServer();
+    const a = await client(url);
+    a.send({ t: 'create', name: 'Ana', token: 'token-ana-123' });
+    const { room } = await a.next('lobby');
+    a.send({ t: 'start' });
+    await a.next('start');
+
+    const sim = rooms.rooms.get(room)!.sim!;
+    sim.players[0].gold = 1000;
+    a.send({ t: 'hero', lane: 2 });
+    const snap = await a.next('snap', (m) => m.events.some((e) => e.type === 'hero'));
+    expect(snap.events).toContainEqual({ type: 'hero', slot: 0, lane: 2 });
+    expect(snap.players[0].heroes).toBe(1);
+    expect(snap.players[0].hero).toBeGreaterThan(snap.time);
+    expect(sim.heroOf(0)?.targetBase).toBe(2);
+  });
+
   it('rejects unknown room codes', async () => {
     const url = await startServer();
     const a = await client(url);
