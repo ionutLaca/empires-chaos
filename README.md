@@ -145,6 +145,23 @@ Deocamdată e o versiune de bază; mai târziu vom adăuga tipuri de armură (li
 
 - Mașinile de asediu sunt lente, dar au rază mare, trag întâi în castele și fac daune de 4 ori mai mari clădirilor.
 
+### Evenimentul „Battle Formations”
+
+Fără formație, fiecare unitate merge cu viteza ei, iar grupul se întinde pe culoar. În jumătate din meciuri apare,
+o singură dată, evenimentul formațiilor: devreme (înaintea unuia din valurile 3–6) sau târziu (valurile 12–18).
+Jocul se oprește și fiecare jucător alege, într-un pop-up, una din variantele de mai jos. Jocul rămâne oprit până aleg toți
+(și în multiplayer); calculatoarele aleg pe loc, după personalitate.
+
+| Alegere | Stil | Ce face |
+|---|---|---|
+| Wedge | Agresivă | Formă de V, cu grele și pedestrași în vârf; pasul mediu al grupului; +20% daune în primele 4 secunde ale fiecărei lupte; −1 armură |
+| Battle Line | Balansată | Rânduri de câte 3, pedestrașii în față, arcașii în spate; pasul celui mai lent soldat; +5% daune, +1 armură |
+| Shield Wall | Defensivă | Bloc strâns de câte 4, cu arcașii la mijloc; +3 armură; soldații nu urmăresc departe inamicii; merge cu 10% sub pasul celui mai lent, iar dacă grupul are mașini de asediu, le așteaptă și merge cu pasul lor |
+| War Chest | Fără formație | Aur în loc de formație: 150 + 40 × numărul valului |
+
+Formația se oprește când cineva din ea luptă și luptă împreună; la cetatea inamică se desface și fiecare atacă pe cont propriu.
+Cine fuge prea departe după inamici iese din formație. Cifrele sunt provizorii (fără balansare).
+
 ### Calculatorul
 
 Calculatorul nu trișează: are același aur, aceleași prețuri și aceleași unități ca tine. Fiecare imperiu
