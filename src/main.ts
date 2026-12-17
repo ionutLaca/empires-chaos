@@ -316,7 +316,7 @@ function buildShop(): void {
       <span class="up-top"><span class="up-name"><b></b></span><span class="up-cost"></span></span>
       <span class="up-level"></span>`;
     b.querySelector('b')!.textContent = entry.name;
-    // La upgrade-uri iconița stă mereu în dreapta cardului, după preț.
+    // Iconița stă în dreapta cardului, după preț, ca la abilități și la erou.
     b.querySelector('.up-top')!.appendChild(infoIcon('', `About ${entry.name}`));
     b.addEventListener('click', () => !isOff(b) && buyShopItem(entry.id));
     shop.appendChild(b);

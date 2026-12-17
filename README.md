@@ -89,7 +89,9 @@ ferestre de browser.
 - **Unitățile nu calcă pe iarbă:** merg doar pe culoare, prin piața din centru și pe terenul din jurul cetăților.
   Un inamic aflat pe alt culoar, peste iarbă, e ignorat (dacă nu e deja în raza de tragere a arcașilor).
 - Valurile cresc puțin cu timpul; diferența dintre imperii o fac upgrade-urile cumpărate cu aur.
-- Când un castel cade, armata lui dispare, iar unitățile care mergeau spre el pornesc spre următorul inamic.
+- Când un castel cade, turnurile cetății cad odată cu el, dar armata lui (și eroul) rămâne pe hartă și luptă mai departe
+  până moare; jucătorul eliminat nu mai primește valuri noi și nici aur. Unitățile care mergeau spre castelul căzut
+  pornesc spre următorul inamic.
 - Pe un culoar de pe margine spre o bază distrusă, unitățile trec prin ea și merg mai departe pe margine, în același sens,
   până la primul inamic (ruta lungă). Astfel, și când rămân doar două castele vecine, fiecare atacă pe toate cele 3 culoare.
 - Un singur nivel de dificultate: toți jucătorii, inclusiv calculatorul, au exact statisticile civilizației lor (x1),
@@ -149,7 +151,7 @@ Deocamdată e o versiune de bază; mai târziu vom adăuga tipuri de armură (li
 
 ### Evenimentul „Battle Formations”
 
-Fără formație, fiecare unitate merge cu viteza ei, iar grupul se întinde pe culoar. În jumătate din meciuri apare,
+Fără formație, fiecare unitate merge cu viteza ei, iar grupul se întinde pe culoar. În 80% din meciuri apare,
 o singură dată, evenimentul formațiilor: devreme (înaintea unuia din valurile 3–6) sau târziu (valurile 12–18).
 Jocul se oprește și fiecare jucător alege, într-un pop-up, una din variantele de mai jos. Jocul rămâne oprit până aleg toți
 (și în multiplayer); calculatoarele aleg pe loc, după personalitate.

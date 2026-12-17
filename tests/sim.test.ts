@@ -669,6 +669,37 @@ describe('cetățile: zid, porți și turnuri', () => {
     (sim as unknown as { destroyCastle(slot: number, by: number): void }).destroyCastle(0, 2);
     expect(sim.towersAlive(0)).toBe(0);
   });
+
+  it('când castelul cade, armata lui rămâne pe hartă și luptă mai departe, dar fără valuri noi și fără aur', () => {
+    const sim = newSim();
+    while (sim.wave < 1) sim.step(SIM_DT);
+    const army = sim.units.filter((u) => u.owner === 0);
+    expect(army.length).toBeGreaterThan(0);
+    const castle = sim.players[0].castle;
+    castle.hp = 0;
+    castle.alive = false;
+    (sim as unknown as { destroyCastle(slot: number, by: number): void }).destroyCastle(0, 2);
+    sim.step(SIM_DT);
+    expect(army.every((u) => u.alive)).toBe(true);
+
+    // Un soldat al jucătorului eliminat atacă inamicul de lângă el și îl ucide, dar nu mai primește aur.
+    const gold = sim.players[0].gold;
+    const kills = sim.players[0].kills;
+    const mine = sim.spawnUnit(0, 'melee', MID, MID);
+    const enemy = sim.spawnUnit(1, 'melee', MID + 12, MID);
+    enemy.hp = 1;
+    mine.retargetIn = 0;
+    run(sim, 2);
+    expect(enemy.alive).toBe(false);
+    expect(sim.players[0].kills).toBeGreaterThan(kills);
+    expect(sim.players[0].gold).toBe(gold);
+
+    // Valurile următoare nu mai aduc unități noi pentru el.
+    const before = new Set(sim.units.map((u) => u.id));
+    const wave = sim.wave;
+    while (sim.wave === wave) sim.step(SIM_DT);
+    expect(sim.units.some((u) => u.owner === 0 && !before.has(u.id))).toBe(false);
+  });
 });
 
 describe('Fortify Castle reface viața castelului', () => {
@@ -726,7 +757,8 @@ describe('cetățile țin la unitățile normale, cad la cavalerie și asediu', 
 });
 
 describe('abilitatea castelului (Castle Wrath)', () => {
-  const human0 = () => new Simulation({ civs: CIVS4, humanSlot: 0, seed: 5 });
+  // Fără evenimentul formațiilor: cu un om în joc, pop-up-ul ar opri jocul până alege.
+  const human0 = () => new Simulation({ civs: CIVS4, humanSlot: 0, seed: 5, formationEvent: 'off' });
   const run = (sim: Simulation, seconds: number) => {
     for (let i = 0; i < seconds / SIM_DT; i++) sim.step(SIM_DT);
   };
@@ -773,7 +805,8 @@ describe('abilitatea castelului (Castle Wrath)', () => {
 });
 
 describe('eroii', () => {
-  const human0 = () => new Simulation({ civs: CIVS4, humanSlot: 0, seed: 5 });
+  // Fără evenimentul formațiilor: cu un om în joc, pop-up-ul ar opri jocul până alege.
+  const human0 = () => new Simulation({ civs: CIVS4, humanSlot: 0, seed: 5, formationEvent: 'off' });
   const run = (sim: Simulation, seconds: number) => {
     for (let i = 0; i < seconds / SIM_DT; i++) sim.step(SIM_DT);
   };
@@ -945,11 +978,11 @@ describe('evenimentul formațiilor de luptă', () => {
     return { sim, mine: sim.units.filter((u) => u.owner === HUMAN && !before.has(u.id)) };
   };
 
-  it('apare în aproximativ jumătate din meciuri, devreme (valurile 3-6) sau târziu (12-18)', () => {
+  it('apare în aproximativ 80% din meciuri, devreme (valurile 3-6) sau târziu (12-18)', () => {
     const waves = Array.from({ length: 400 }, (_, i) => new Simulation({ civs: CIVS4, humanSlot: -1, seed: i }).formationWave);
     const happened = waves.filter((w): w is number => w !== null);
-    expect(happened.length).toBeGreaterThan(150);
-    expect(happened.length).toBeLessThan(250);
+    expect(happened.length).toBeGreaterThan(280);
+    expect(happened.length).toBeLessThan(360);
     for (const w of happened) expect((w >= 3 && w <= 6) || (w >= 12 && w <= 18)).toBe(true);
     expect(happened.some((w) => w <= 6)).toBe(true);
     expect(happened.some((w) => w >= 12)).toBe(true);
