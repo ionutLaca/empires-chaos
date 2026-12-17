@@ -115,7 +115,7 @@ function summaryTable(sim: Simulation, tags: (slot: number) => string): string {
   const head = players
     .map((p) => {
       const tag = tags(p.slot);
-      return `<th style="--civ:${p.civ.css}"><span class="swatch"></span>${p.civ.name}${tag ? ` <small>(${esc(tag)})</small>` : ''}</th>`;
+      return `<th style="--civ:${p.css}"><span class="swatch"></span>${p.name}${tag ? ` <small>(${esc(tag)})</small>` : ''}</th>`;
     })
     .join('');
   const body = rowGroups(sim)
@@ -187,7 +187,7 @@ function chartSvg(sim: Simulation, samples: StatsSample[], metric: Metric): stri
   const lines = players
     .map((p) => {
       const pts = samples.filter((s) => visible(p.slot, s)).map((s) => `${x(s.time).toFixed(1)},${y(s.players[p.slot][metric]).toFixed(1)}`);
-      return `<polyline class="series" style="--civ:${p.civ.css}" points="${pts.join(' ')}"/>`;
+      return `<polyline class="series" style="--civ:${p.css}" points="${pts.join(' ')}"/>`;
     })
     .join('');
 
@@ -208,9 +208,9 @@ function chartSvg(sim: Simulation, samples: StatsSample[], metric: Metric): stri
   const labels = ends
     .map(
       (e) =>
-        `<circle class="end" style="--civ:${e.p.civ.css}" cx="${e.x}" cy="${e.dotY}" r="4"/>` +
-        `<rect class="end-swatch" style="--civ:${e.p.civ.css}" x="${W - PAD.right + 8}" y="${e.y - 4}" width="8" height="8" rx="2"/>` +
-        `<text class="end-label" x="${W - PAD.right + 20}" y="${e.y + 4}">${e.p.civ.name}</text>`,
+        `<circle class="end" style="--civ:${e.p.css}" cx="${e.x}" cy="${e.dotY}" r="4"/>` +
+        `<rect class="end-swatch" style="--civ:${e.p.css}" x="${W - PAD.right + 8}" y="${e.y - 4}" width="8" height="8" rx="2"/>` +
+        `<text class="end-label" x="${W - PAD.right + 20}" y="${e.y + 4}">${e.p.name}</text>`,
     )
     .join('');
 
@@ -246,7 +246,7 @@ function drawChart(root: HTMLElement, sim: Simulation, samples: StatsSample[], m
       .sort((a, b) => b.v - a.v)
       .map(
         ({ p, v }) =>
-          `<div style="--civ:${p.civ.css}"><span class="swatch"></span>${p.civ.name}<b>${metric === 'defenses' ? Math.round(v) + '%' : fmtNum(v)}</b></div>`,
+          `<div style="--civ:${p.css}"><span class="swatch"></span>${p.name}<b>${metric === 'defenses' ? Math.round(v) + '%' : fmtNum(v)}</b></div>`,
       )
       .join('');
     tip.innerHTML = `<div class="tip-time">${fmtTime(s.time)}</div>${rows}`;

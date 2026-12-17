@@ -69,20 +69,20 @@ describe('multiplayer rooms', { timeout: 15_000 }, () => {
     expect(lobbyB.you).toBe(1);
     expect(lobbyB.slots.map((s) => s?.name ?? null)).toEqual(['Ana', 'Bogdan', null, null]);
 
-    // Două imperii nu pot avea aceeași civilizație.
+    // Mai mulți jucători pot alege aceeași civilizație.
     a.send({ t: 'civ', civ: 'daci' });
     await b.next('lobby', (m) => m.slots[0]?.civ === 'daci');
     b.send({ t: 'civ', civ: 'daci' });
-    b.send({ t: 'civ', civ: 'vikingi' });
-    await a.next('lobby', (m) => m.slots[1]?.civ === 'vikingi');
+    await a.next('lobby', (m) => m.slots[1]?.civ === 'daci');
 
     // Doar gazda poate porni meciul.
     b.send({ t: 'start' });
     a.send({ t: 'start' });
     const [startA, startB] = await Promise.all([a.next('start'), b.next('start')]);
-    expect(startA.civs[0]).toBe('daci');
-    expect(startB.civs[1]).toBe('vikingi');
-    expect(new Set(startA.civs).size).toBe(4);
+    expect(startA.civs.slice(0, 2)).toEqual(['daci', 'daci']);
+    expect(startB.civs).toEqual(startA.civs);
+    // Calculatorul primește civilizațiile rămase, fără dubluri.
+    expect(new Set(startA.civs).size).toBe(3);
     expect(startA.humans).toEqual([0, 1]);
     expect(startB.you).toBe(1);
 
