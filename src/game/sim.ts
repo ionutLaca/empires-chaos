@@ -1040,6 +1040,14 @@ export class Simulation {
     if (!u.target && u.formation?.fighting) u.target = this.formationTarget(u, u.formation);
 
     const t = u.target;
+    if (t && u.formation && !u.formation.fighting) {
+      // Formația merge mai departe (inamicul nu e la îndemână, de exemplu peste câmp, pe alt culoar):
+      // arcașii trag din mers dacă au ținta în rază, dar nimeni nu se oprește și nu iese din rânduri după ea.
+      if (this.gap(u, t) <= u.stats.range && u.cooldown <= 0) this.attack(u, t);
+      const pos = this.rankPosition(u.formation, u.rank);
+      this.moveToward(u, pos.x, pos.y, u.stats.speed, dt);
+      return;
+    }
     if (t) {
       const gap = this.gap(u, t);
       if (gap <= u.stats.range) {
@@ -1072,13 +1080,12 @@ export class Simulation {
     // Fiecare soldat ține doar de formația cu care a ieșit din castel: oricât s-ar îndepărta în luptă
     // (sau oricât de aproape ar trece de alte formații), se întoarce la locul lui din ea.
     f.members = f.members.filter((m) => m.alive && m.formation === f);
-    // Mașinile de asediu merg la urmă, în ritmul lor: formația nu le așteaptă (în afară de zidul de scuturi).
-    // Dacă au rămas doar mașini de asediu, formația merge cu pasul lor.
+    // Mașinile de asediu merg la urmă, în ritmul lor: formația nu le așteaptă și nu se oprește pentru ele
+    // (zidul de scuturi doar merge cu pasul lor cât le are). Dacă au rămas doar mașini de asediu, formația merge cu pasul lor.
     const def = FORMATIONS[f.type];
     const soldiers = f.members.filter((m) => m.kind !== 'siege');
     const marchers = soldiers.length > 0 ? soldiers : f.members;
     const siege = f.members.filter((m) => m.kind === 'siege');
-    const waited = def.waitsForSiege ? f.members : marchers;
     // Formația se termină când nu mai are pe nimeni, sau când a ajuns la o cetate inamică (asaltul se dă liber, pe la porți).
     const atFortress = this.players.some((p) => p.slot !== f.owner && p.castle.alive && dist(f, p.castle) < ASSAULT_DISTANCE);
     if (f.members.length === 0 || atFortress) {
@@ -1087,11 +1094,19 @@ export class Simulation {
       return;
     }
 
-    const fighting = f.members.some((m) => m.target !== null);
+    // Formația se oprește să lupte doar când un soldat (nu o mașină de asediu) are un inamic la care se poate ajunge pe jos:
+    // un inamic de peste câmp, de pe alt culoar, nu o oprește (arcașii trag în el din mers).
+    const fighting = soldiers.some((m) => m.target !== null && m.target.alive && this.walkLineClear(m, m.target, m.owner));
     if (fighting && !f.fighting && def.chargeSeconds) f.chargeUntil = this.time + def.chargeSeconds;
+    if (!fighting && f.fighting) {
+      // Formația se reface după luptă fără mașinile de asediu: ele merg de acum pe cont propriu.
+      for (const m of siege) this.leaveFormation(m);
+      f.members = f.members.filter((m) => m.formation === f);      // Se reface acolo unde a ajuns lupta (dacă lupta a dus-o înainte pe culoar), ca soldații să nu se întoarcă din drum.
+      this.advanceToFight(f, soldiers);
+    }
     f.fighting = fighting;
     let lag = 0;
-    for (const m of waited) {
+    for (const m of marchers) {
       const pos = this.rankPosition(f, m.rank);
       lag = Math.max(lag, Math.hypot(pos.x - m.x, pos.y - m.y));
     }
@@ -1102,7 +1117,11 @@ export class Simulation {
 
     if (!fighting && !regrouping) {
       const before = { x: f.x, y: f.y };
-      const pace = def.waitsForSiege && siege.length > 0 ? Math.min(...siege.map((m) => m.stats.speed)) : def.pace(marchers.map((m) => m.stats.speed));
+      const stillSiege = f.members.filter((m) => m.kind === 'siege');
+      const pace =
+        def.waitsForSiege && stillSiege.length > 0 && soldiers.length > 0
+          ? Math.min(...stillSiege.map((m) => m.stats.speed))
+          : def.pace(marchers.map((m) => m.stats.speed));
       this.followPath(f, pace, dt);
       // Formația se întoarce lin spre direcția în care merge.
       const wp = f.path[f.waypoint];
@@ -1117,6 +1136,26 @@ export class Simulation {
       m.waypoint = f.waypoint;
       m.segmentStart = f.segmentStart;
     }
+  }
+
+  /** Mută punctul de conducere înainte pe culoar, până în dreptul mijlocului grupului (niciodată înapoi). */
+  private advanceToFight(f: Formation, soldiers: Unit[]): void {
+    const wp = f.path[f.waypoint];
+    if (!wp || soldiers.length === 0) return;
+    const a = f.segmentStart;
+    const sx = wp.x - a.x;
+    const sy = wp.y - a.y;
+    const len2 = sx * sx + sy * sy;
+    if (len2 < 1) return;
+    const cx = soldiers.reduce((sum, m) => sum + m.x, 0) / soldiers.length;
+    const cy = soldiers.reduce((sum, m) => sum + m.y, 0) / soldiers.length;
+    const along = (p: { x: number; y: number }) => ((p.x - a.x) * sx + (p.y - a.y) * sy) / len2;
+    // Punctul de conducere e în fața grupului: adunăm adâncimea formației la mijlocul ei.
+    const depth = Math.max(0, ...soldiers.map((m) => m.rank.back)) / 2 / Math.sqrt(len2);
+    const target = Math.min(1, along({ x: cx, y: cy }) + depth);
+    if (target <= along(f)) return;
+    f.x = a.x + sx * target;
+    f.y = a.y + sy * target;
   }
 
   /** Cel mai apropiat inamic cu care se luptă deja cineva din formație (null dacă nu e niciunul la care poate ajunge). */
@@ -1543,6 +1582,8 @@ export class Simulation {
       if (!u.alive) continue;
       this.grid.query(u.x, u.y, 22, (o) => {
         if (o === u || !o.alive || o.id < u.id) return;
+        // Unitățile aliate din grupuri diferite trec una pe lângă alta (o formație nu blochează alta pe culoar).
+        if (o.owner === u.owner && o.formation !== u.formation && (o.formation || u.formation)) return;
         let dx = o.x - u.x;
         let dy = o.y - u.y;
         let d = Math.hypot(dx, dy);

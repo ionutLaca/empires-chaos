@@ -23,8 +23,8 @@ export interface FormationDef {
   /** Viteza formației, din vitezele soldaților ei (fără mașinile de asediu, în afară de `waitsForSiege`). */
   pace(speeds: number[]): number;
   /**
-   * True: mașinile de asediu fac parte din formație (formația le așteaptă și merge cu pasul lor, fără alt minus).
-   * Altfel vin la urmă, în ritmul lor.
+   * True: cât timp formația are mașini de asediu, merge cu pasul lor (fără alt minus), dar nu le așteaptă.
+   * Altfel mașinile vin la urmă, în ritmul lor. După prima luptă, mașinile de asediu ies din orice formație.
    */
   waitsForSiege?: boolean;
   /** Bonusul permanent al soldaților care merg în formație. */
@@ -69,7 +69,7 @@ export const FORMATIONS: Record<FormationId, FormationDef> = {
     name: 'Shield Wall',
     style: 'Defensive',
     describe:
-      'A tight U of shields: melee in front and on the flanks, archers inside. Slower, but much better armored, and the soldiers hold their ranks instead of chasing. Siege engines march with the block, at their own pace.',
+      'A tight U of shields: melee in front and on the flanks, archers inside. Slower, but much better armored, and the soldiers hold their ranks instead of chasing. With siege engines, it marches at their pace.',
     // 10% sub pasul celui mai lent soldat; cu mașini de asediu, exact pasul lor (sunt oricum cele mai lente).
     pace: (s) => Math.min(...s) * 0.9,
     waitsForSiege: true,
