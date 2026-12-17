@@ -611,7 +611,7 @@ describe('cetățile: zid, porți și turnuri', () => {
 });
 
 describe('Fortify Castle reface viața castelului', () => {
-  it('fără upgrade nu se reface nimic; regenerarea crește cu fiecare nivel și nu trece de maxim', () => {
+  it('fără upgrade nu se reface nimic; regenerarea (castel și turnuri) crește cu fiecare nivel și nu trece de maxim', () => {
     const sim = new Simulation({ civs: CIVS4, humanSlot: -1, seed: 11 });
     const p = sim.players[0];
     p.gold = 100000;
@@ -630,6 +630,13 @@ describe('Fortify Castle reface viața castelului', () => {
     castle.hp = castle.maxHp - 1;
     regen(p, 10);
     expect(castle.hp).toBe(castle.maxHp);
+    const [t, dead] = p.towers;
+    t.hp = 100;
+    dead.hp = 0;
+    dead.alive = false;
+    regen(p, 1);
+    expect(t.hp).toBeCloseTo(100 + 3 * EFFECTS.fortifyTowerRegenPerLevel);
+    expect(dead.hp).toBe(0);
   });
 });
 

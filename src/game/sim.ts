@@ -1117,9 +1117,19 @@ export class Simulation {
     return EFFECTS.fortifyRegenPerLevel * this.players[slot].levels.fortify;
   }
 
+  /** Viața refăcută pe secundă de fiecare turn, din „Fortify Castle” (0 fără upgrade). */
+  towerRegen(slot: number): number {
+    return EFFECTS.fortifyTowerRegenPerLevel * this.players[slot].levels.fortify;
+  }
+
+  /** Regenerarea din „Fortify Castle”: castelul și turnurile încă în picioare. */
   private regenCastle(p: PlayerState, dt: number): void {
-    const c = p.castle;
-    if (c.hp < c.maxHp) c.hp = Math.min(c.maxHp, c.hp + this.castleRegen(p.slot) * dt);
+    const heal = (b: Building, perSecond: number) => {
+      if (b.hp < b.maxHp) b.hp = Math.min(b.maxHp, b.hp + perSecond * dt);
+    };
+    heal(p.castle, this.castleRegen(p.slot));
+    const towerRegen = this.towerRegen(p.slot);
+    for (const t of p.towers) if (t.alive) heal(t, towerRegen);
   }
 
   private updateBuilding(b: Building, dt: number): void {
