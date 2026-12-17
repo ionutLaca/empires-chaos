@@ -525,6 +525,7 @@ export class Simulation {
 
   /** Cumpără următorul nivel al unui upgrade. Întoarce false dacă nu se poate (aur insuficient, nivel maxim). */
   buy(slot: number, id: UpgradeId): boolean {
+    if (!Object.hasOwn(UPGRADE_BY_ID, id)) return false;
     const cost = this.upgradeCost(slot, id);
     const p = this.players[slot];
     if (cost === null || p.gold < cost) return false;

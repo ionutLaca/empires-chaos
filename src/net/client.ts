@@ -1,4 +1,4 @@
-import { MP_PATH, type ClientMsg, type ServerMsg } from './protocol';
+import { CLOSE_ROOM_ERROR, MP_PATH, type ClientMsg, type ServerMsg } from './protocol';
 
 /**
  * Adresa serverului de multiplayer. Implicit e același server de pe care s-a încărcat pagina
@@ -54,7 +54,8 @@ export class MpClient {
 
   constructor(
     private readonly onMessage: (msg: ServerMsg) => void,
-    private readonly onClose: (reason: string) => void,
+    /** `canRejoin`: false dacă serverul a închis camera (nu are rost să mai intri în ea). */
+    private readonly onClose: (reason: string, canRejoin: boolean) => void,
     /** Apelat dacă serverul doarme și trebuie așteptat (Render, plan gratuit). */
     private readonly onWaking: () => void = () => {},
   ) {}
@@ -86,7 +87,7 @@ export class MpClient {
     if (this.queue.length === 0) return; // între timp jucătorul a renunțat
     if (!awake) {
       this.queue = [];
-      this.onClose("Can't reach the multiplayer server.");
+      this.onClose("Can't reach the multiplayer server.", true);
       return;
     }
     let opened = false;
@@ -108,7 +109,7 @@ export class MpClient {
       if (this.ws !== ws) return; // am închis-o noi
       this.ws = null;
       this.queue = [];
-      this.onClose(opened ? e.reason || 'Connection to the server was lost.' : "Can't reach the multiplayer server.");
+      this.onClose(opened ? e.reason || 'Connection to the server was lost.' : "Can't reach the multiplayer server.", e.code !== CLOSE_ROOM_ERROR);
     };
   }
 }

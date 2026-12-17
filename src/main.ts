@@ -674,16 +674,20 @@ function onServerMessage(msg: ServerMsg): void {
   }
 }
 
-function onServerClosed(reason: string): void {
+function onServerClosed(reason: string, canRejoin: boolean): void {
   lobby = null;
   if (net && match === net) {
     const over = net.sim.isOver;
     stopMatch();
     $('play').classList.add('hidden');
     $('mp').classList.remove('hidden');
-    if (roomId) $<HTMLInputElement>('mp-code').value = roomId;
+    if (roomId && canRejoin) $<HTMLInputElement>('mp-code').value = roomId;
     setMpStatus(
-      over ? '' : `${reason} The computer is playing for you meanwhile: join the same room again to take your empire back.`,
+      over
+        ? ''
+        : canRejoin
+          ? `${reason} The computer is playing for you meanwhile: join the same room again to take your empire back.`
+          : reason,
     );
   } else {
     setMpStatus(reason);

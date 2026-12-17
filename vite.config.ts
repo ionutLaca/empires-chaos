@@ -1,4 +1,5 @@
 import { defineConfig, type Plugin } from 'vite';
+import { contentSecurityPolicy } from './server/app';
 import { RoomServer } from './server/rooms';
 
 /**
@@ -34,10 +35,34 @@ function multiplayer(): Plugin {
   };
 }
 
+/**
+ * Build-ul pentru GitHub Pages (cu VITE_MP_SERVER): Pages nu poate trimite antete de securitate, așa că punem
+ * politica de conținut (CSP) direct în pagină, cu voie de conectare la serverul de multiplayer de pe Render.
+ * Fără VITE_MP_SERVER, jocul e servit de server/app.ts, care trimite politica drept antet.
+ */
+function pageSecurityPolicy(): Plugin {
+  let mpServer = '';
+  return {
+    name: 'empires-csp',
+    apply: 'build',
+    configResolved: (config) => {
+      mpServer = String(config.env.VITE_MP_SERVER ?? '');
+    },
+    transformIndexHtml: () => {
+      if (!mpServer) return [];
+      const url = new URL(mpServer);
+      const ws = `${url.protocol}//${url.host}`;
+      const http = ws.replace(/^ws/, 'http'); // /health, prin care pagina trezește serverul
+      const csp = contentSecurityPolicy([ws, http], true);
+      return [{ tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: csp }, injectTo: 'head-prepend' }];
+    },
+  };
+}
+
 // base './' face ca build-ul să meargă și pe GitHub Pages (https://<user>.github.io/empires-chaos/)
 export default defineConfig({
   base: './',
-  plugins: [multiplayer()],
+  plugins: [multiplayer(), pageSecurityPolicy()],
   build: {
     chunkSizeWarningLimit: 2000,
   },

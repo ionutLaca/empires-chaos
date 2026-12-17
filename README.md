@@ -74,6 +74,41 @@ direct la adresa lui de pe Render.
 Local, `npm run dev` pornește și camerele, în același proces cu Vite, ca să poți testa multiplayer-ul cu două
 ferestre de browser.
 
+### Securitate
+
+Am urmat recomandările OWASP (Top 10, ASVS nivelul 1 și fișele pentru WebSocket, antete HTTP și atacuri de
+supraîncărcare). Regula de bază: **orice vine din browser e nesigur**. Testele din `tests/security.test.ts` trimit
+exact ce ar trimite cineva rău-intenționat și verifică că serverul rămâne în picioare.
+
+- **Trișatul în multiplayer**: serverul rulează meciul și verifică fiecare comandă (aur, cooldown, nivel maxim).
+  Mesajele cu civilizații, upgrade-uri sau culoare inventate sunt ignorate. Numele jucătorilor sunt curățate
+  (fără `<`, `>`, caractere de control sau invizibile) și afișate ca text.
+- **O eroare nu oprește tot serverul**: un link stricat primește `400`, un mesaj neprevăzut e ignorat, iar dacă
+  simularea unei camere dă de o eroare, se închide doar camera aceea (jucătorii văd un mesaj), celelalte merg
+  mai departe.
+- **Limite** (în `server/rooms.ts`, se pot schimba din variabilele de mediu de pe Render):
+
+  | Limită | Implicit | Variabila |
+  |---|---|---|
+  | Camere în total | 20 | `MAX_ROOMS` |
+  | Conexiuni în total | 100 | `MAX_CONNECTIONS` |
+  | Conexiuni de la aceeași adresă IP | 8 | `MAX_CONNECTIONS_PER_IP` |
+  | Camere deschise de aceeași adresă IP | 3 | `MAX_ROOMS_PER_IP` |
+  | Mesaje pe secundă de la un browser | 20 (peste 100, conexiunea se închide) | – |
+
+  Adresa IP vine din antetul `X-Forwarded-For` pus de Render. Cine scrie singur cereri îl poate falsifica și
+  ocoli limitele pe IP, dar nu și pe cele totale, care țin serverul în picioare oricum.
+- **Doar de pe site-urile noastre**: serverul acceptă conexiuni din browser doar de pe pagina servită de el,
+  de pe localhost și de pe `https://ionutlaca.github.io` (variabila `ALLOWED_ORIGINS`, separate prin virgulă).
+- **Antete de securitate** (`server/app.ts`): Content-Security-Policy (pagina rulează doar scripturile ei, deci un
+  cod strecurat în pagină nu pornește), interzis în iframe pe alte site-uri, `nosniff`, HSTS. GitHub Pages nu poate
+  trimite antete, așa că build-ul pentru Pages pune politica direct în pagină (`vite.config.ts`).
+- **Dependențe**: Dependabot (`.github/dependabot.yml`) deschide PR-uri când apar versiuni noi ale pachetelor npm
+  și ale acțiunilor din GitHub Actions.
+
+Singleplayer-ul rulează în întregime în browser, deci acolo oricine își poate schimba aurul; își strică doar
+propriul joc. Dacă vom avea vreodată clasament, se numără doar meciurile rulate de server.
+
 ## Cum se joacă
 
 - Alegi o civilizație; celelalte trei sunt controlate de calculator.
@@ -285,8 +320,10 @@ src/
   main.ts      meniul, panoul lateral și magazinul (HTML)
   stats.ts     ecranul de statistici: tabelul și graficul în timp (SVG)
 server/        serverul de multiplayer (Node.js)
-  rooms.ts     camerele: creare cu UUID, intrare, alegerea civilizației, rularea meciului, AI în locul celor plecați
-  index.ts     serverul de producție (`npm start`, și pe Render): jocul din dist/ și camerele pe același port
+  rooms.ts     camerele: creare cu UUID, intrare, alegerea civilizației, rularea meciului, AI în locul celor plecați,
+               plus limitele și verificarea site-ului de pe care vine conexiunea
+  app.ts       serverul HTTP: jocul din dist/, /health, antetele de securitate
+  index.ts     serverul de producție (`npm start`, și pe Render): pornește app.ts pe portul PORT
 tests/         teste (Vitest) și scriptul de echilibrare
 ```
 
