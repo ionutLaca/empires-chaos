@@ -30,7 +30,7 @@ export class CastleView {
   constructor(player: PlayerState, mine: boolean, tag: string) {
     const c = player.castle;
     this.group.position.set(wx(c.x), 0, wz(c.y));
-    const civColor = player.civ.color;
+    const civColor = player.color;
     const stoneMat = new THREE.MeshLambertMaterial({ vertexColors: true });
     const roofMat = new THREE.MeshLambertMaterial({ color: civColor });
 
@@ -47,7 +47,7 @@ export class CastleView {
     keepGroup.rotation.y = -Math.atan2(front.y, front.x);
     const keepParts = buildKeep(civColor, stoneMat, roofMat);
     keepGroup.add(...keepParts);
-    this.keep = new BuildingView(c, keepGroup, KEEP_H + 40, 130, tag ? `${player.civ.name} (${tag})` : player.civ.name);
+    this.keep = new BuildingView(c, keepGroup, KEEP_H + 40, 130, tag ? `${player.name} (${tag})` : player.name);
     this.group.add(this.keep.group);
 
     this.towers = player.towers.map((t) => {

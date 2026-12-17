@@ -186,8 +186,8 @@ function updateHud(): void {
       const status = c.alive ? `${Math.ceil(c.hp)} / ${c.maxHp}` : `Eliminated · ${ordinal(p.place!)} place`;
       const tag = playerTag(p.slot);
       return `
-        <div class="player ${c.alive ? '' : 'dead'} ${p.slot === match!.localSlot ? 'me' : ''}" style="--civ:${p.civ.css}">
-          <div class="top"><span>${p.civ.name}${tag ? ` (${escHtml(tag)})` : ''}</span><span>${c.alive ? hp + '%' : '✖'}</span></div>
+        <div class="player ${c.alive ? '' : 'dead'} ${p.slot === match!.localSlot ? 'me' : ''}" style="--civ:${p.css}">
+          <div class="top"><span>${p.name}${tag ? ` (${escHtml(tag)})` : ''}</span><span>${c.alive ? hp + '%' : '✖'}</span></div>
           <div class="hpbar"><i style="width:${hp}%"></i></div>
           <div class="meta">Castle: ${status}${c.alive ? `<br>Towers: ${sim.towersAlive(p.slot)} / ${p.towers.length} · ${sim.castleExposed(p.slot) ? 'Gate breached' : 'Gates holding'}` : ''}<br>Units: ${sim.unitCount(p.slot)} · Kills: ${p.kills}<br>Tier ${p.levels.tier + 1} · Attack ${p.levels.attack} · Armor ${p.levels.armor}${watchOnly ? aiDetails(p.slot) : ''}</div>
         </div>`;
@@ -375,9 +375,9 @@ function updateHero(): void {
   const canBuy = cost !== null && mine.gold >= cost;
   for (const { lane, button } of heroLaneButtons) {
     const target = sim.players[lane];
-    setText(button, `${SLOT_NAMES[lane]}${target.castle.alive ? ` · ${target.civ.name}` : ' (fallen)'}`);
-    button.style.setProperty('--civ', target.civ.css);
-    button.title = `Send the hero down the lane towards the ${SLOT_NAMES[lane].toLowerCase()} (${target.civ.name})`;
+    setText(button, `${SLOT_NAMES[lane]}${target.castle.alive ? ` · ${target.name}` : ' (fallen)'}`);
+    button.style.setProperty('--civ', target.css);
+    button.title = `Send the hero down the lane towards the ${SLOT_NAMES[lane].toLowerCase()} (${target.name})`;
     button.disabled = !canBuy;
   }
 }
@@ -412,34 +412,35 @@ function handleEvents(events: SimEvent[]): void {
     } else if (e.type === 'upgrade' && e.id === 'tier') {
       const p = sim.players[e.slot];
       const unit = e.level === 1 ? p.civ.units.heavy : p.civ.units.siege;
-      const who = p.slot === match.localSlot ? 'You' : `The ${p.civ.name}`;
+      const who = p.slot === match.localSlot ? 'You' : `The ${p.name}`;
       pushLog(`${fmtTime(sim.time)} – ${who} reached Tier ${e.level + 1} and unlocked the ${unit.name}.`);
     } else if (e.type === 'reinforcements') {
       const p = sim.players[e.slot];
-      pushLog(`${fmtTime(sim.time)} – ${p.slot === match.localSlot ? 'You' : `The ${p.civ.name}`} sent an extra wave.`);
+      pushLog(`${fmtTime(sim.time)} – ${p.slot === match.localSlot ? 'You' : `The ${p.name}`} sent an extra wave.`);
     } else if (e.type === 'hero') {
       const p = sim.players[e.slot];
-      const who = p.slot === match.localSlot ? 'You' : `The ${p.civ.name}`;
-      pushLog(`${fmtTime(sim.time)} – ${who} sent ${p.civ.hero.name} towards the ${civOf(e.lane).name}.`);
+      const who = p.slot === match.localSlot ? 'You' : `The ${p.name}`;
+      pushLog(`${fmtTime(sim.time)} – ${who} sent ${p.civ.hero.name} towards the ${sim.players[e.lane].name}.`);
     } else if (e.type === 'heroDied') {
-      pushLog(`${fmtTime(sim.time)} – ${civOf(e.slot).hero.name} (${civOf(e.slot).name}) was slain by the ${civOf(e.by).name}.`);
+      const p = sim.players[e.slot];
+      pushLog(`${fmtTime(sim.time)} – ${p.civ.hero.name} (${p.name}) was slain by the ${sim.players[e.by].name}.`);
     } else if (e.type === 'heroAbility') {
       renderer?.showHeroAbility(civOf(e.slot).hero.abilities[e.ability], e.x, e.y);
     } else if (e.type === 'wrath') {
       renderer?.showWrath(e.slot);
       const p = sim.players[e.slot];
-      const who = p.slot === match.localSlot ? 'You' : `The ${p.civ.name}`;
+      const who = p.slot === match.localSlot ? 'You' : `The ${p.name}`;
       pushLog(`${fmtTime(sim.time)} – ${who} unleashed Castle Wrath: ${e.killed} enem${e.killed === 1 ? 'y' : 'ies'} destroyed.`);
     } else if (e.type === 'gameOver') {
       const winner = sim.players[e.winner];
-      pushLog(`${fmtTime(sim.time)} – The ${winner.civ.name} win the game!`);
+      pushLog(`${fmtTime(sim.time)} – The ${winner.name} win the game!`);
       const human = me();
       if (!human) {
-        showOverlay('Game over', `The ${winner.civ.name} win after ${fmtTime(sim.time)}.`, false);
+        showOverlay('Game over', `The ${winner.name} win after ${fmtTime(sim.time)}.`, false);
       } else if (winner === human) {
-        showOverlay('Victory!', `The ${winner.civ.name} destroyed every enemy castle in ${fmtTime(sim.time)}.`, false);
+        showOverlay('Victory!', `The ${winner.name} destroyed every enemy castle in ${fmtTime(sim.time)}.`, false);
       } else {
-        showOverlay('Game over', `The ${winner.civ.name} win. You finished ${ordinal(human.place!)} of 4.`, false);
+        showOverlay('Game over', `The ${winner.name} win. You finished ${ordinal(human.place!)} of 4.`, false);
       }
     }
   }
@@ -553,8 +554,8 @@ function onServerMessage(msg: ServerMsg): void {
       lobby = msg;
       roomId = msg.room;
       setMpStatus('');
-      // Civilizația aleasă în meniul principal (dacă e liberă) devine alegerea din cameră.
-      if (first && selectedCiv && !msg.slots[msg.you]?.civ && !msg.slots.some((s) => s?.civ === selectedCiv)) {
+      // Civilizația aleasă în meniul principal devine alegerea din cameră.
+      if (first && selectedCiv && !msg.slots[msg.you]?.civ) {
         mp.send({ t: 'civ', civ: selectedCiv });
       }
       renderLobby();
@@ -619,9 +620,9 @@ function renderLobby(): void {
     b.textContent = civ.name;
     b.style.setProperty('--civ', civ.css);
     b.classList.toggle('active', civ.id === mine);
-    const takenBy = slots.findIndex((s, i) => i !== you && s?.civ === civ.id);
-    b.disabled = takenBy >= 0;
-    b.title = takenBy >= 0 ? `Taken by ${slots[takenBy]!.name}` : civ.bonus;
+    // Mai mulți jucători pot alege aceeași civilizație.
+    const also = slots.filter((s, i) => i !== you && s?.civ === civ.id).map((s) => s!.name);
+    b.title = also.length ? `${civ.bonus}\nAlso chosen by ${also.join(', ')}` : civ.bonus;
     b.addEventListener('click', () => mp.send({ t: 'civ', civ: civ.id === mine ? null : civ.id }));
     civs.appendChild(b);
   }
