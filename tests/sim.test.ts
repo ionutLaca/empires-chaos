@@ -1033,16 +1033,29 @@ describe('evenimentul formațiilor de luptă', () => {
     expect(Math.hypot(f.x - pos.x, f.y - pos.y)).toBeGreaterThan(10);
   });
 
-  it('cine fuge prea departe iese din formație și merge singur pe culoar', () => {
+  it('fiecare soldat ține doar de formația lui: oricât s-ar îndepărta, se întoarce la locul lui din ea', () => {
     const { sim } = humanWave('line');
     const f = sim.formations.find((x) => x.owner === HUMAN)!;
     const u = f.members[0];
     u.x = MID;
     u.y = MID;
-    sim.step(SIM_DT);
-    expect(u.formation).toBeNull();
-    expect(f.members).not.toContain(u);
-    expect(u.path.length).toBeGreaterThan(0);
+    run(sim, 0.5);
+    expect(u.formation).toBe(f);
+    expect(f.members).toContain(u);
+    // Se întoarce spre formație (nu se alătură altui grup și nu merge singur pe culoar).
+    const before = Math.hypot(u.x - f.x, u.y - f.y);
+    run(sim, 1);
+    if (!u.target) expect(Math.hypot(u.x - f.x, u.y - f.y)).toBeLessThan(before);
+  });
+
+  it('formația merge mai departe și când i-au rămas puțini soldați', () => {
+    const { sim } = humanWave('line');
+    const f = sim.formations.find((x) => x.owner === HUMAN)!;
+    for (const m of f.members.slice(1)) m.alive = false;
+    run(sim, 0.5);
+    expect(f.alive).toBe(true);
+    expect(f.members).toHaveLength(1);
+    expect(f.members[0].formation).toBe(f);
   });
 
   it('meciurile cu formații se termină, ca și celelalte', () => {

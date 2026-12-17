@@ -161,7 +161,8 @@ Jocul se oprește și fiecare jucător alege, într-un pop-up, una din variantel
 
 Când formația dă de inamici, se sparge: toți soldații ei atacă inamicii cu care se luptă tovarășii lor. După luptă, formația se reface
 (așteaptă cel mult 5 secunde soldații rămași în urmă) și pleacă mai departe. La cetatea inamică se desface și fiecare atacă pe cont propriu.
-Cine fuge prea departe după inamici iese din formație. Cifrele sunt provizorii (fără balansare).
+Fiecare soldat ține doar de formația cu care a ieșit din castel: oricât s-ar îndepărta în luptă sau oricât s-ar amesteca
+cu alte grupuri, se întoarce la locul lui din ea. Cifrele sunt provizorii (fără balansare).
 
 ### Calculatorul
 

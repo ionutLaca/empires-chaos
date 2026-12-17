@@ -297,8 +297,6 @@ const REGROUP_LAG = 25;
 const REGROUP_DONE = 8;
 /** ...dar nu la nesfârșit (de exemplu, un soldat blocat în îmbulzeala unei lupte): după atâtea secunde pleacă. */
 const REGROUP_MAX_WAIT = 5;
-/** Un soldat care a ajuns mai departe de atât de formație (urmărind inamici) iese din ea. */
-const LEAVE_FORMATION = 200;
 /** Cât de repede se rotește formația la cotituri (radiani pe secundă). */
 const TURN_RATE = 1.5;
 /** Ajunsă pe terenul unei cetăți inamice, formația se desface și fiecare atacă (pe la porți) pe cont propriu. */
@@ -1069,19 +1067,19 @@ export class Simulation {
   // ---------------------------------------------------------------- formații
 
   private updateFormation(f: Formation, dt: number): void {
-    // Cine a fugit prea departe (urmărind inamici) iese din formație și își continuă singur drumul.
-    for (const m of f.members) {
-      if (m.alive && m.formation === f && Math.hypot(m.x - f.x, m.y - f.y) > LEAVE_FORMATION) this.leaveFormation(m);
-    }
+    // Fiecare soldat ține doar de formația cu care a ieșit din castel: oricât s-ar îndepărta în luptă
+    // (sau oricât de aproape ar trece de alte formații), se întoarce la locul lui din ea.
     f.members = f.members.filter((m) => m.alive && m.formation === f);
     // Mașinile de asediu merg la urmă, în ritmul lor: formația nu le așteaptă (în afară de zidul de scuturi).
+    // Dacă au rămas doar mașini de asediu, formația merge cu pasul lor.
     const def = FORMATIONS[f.type];
-    const marchers = f.members.filter((m) => m.kind !== 'siege');
+    const soldiers = f.members.filter((m) => m.kind !== 'siege');
+    const marchers = soldiers.length > 0 ? soldiers : f.members;
     const siege = f.members.filter((m) => m.kind === 'siege');
     const waited = def.waitsForSiege ? f.members : marchers;
-    // Formația se desface când au rămas prea puțini sau când a ajuns la o cetate inamică (asaltul se dă liber).
+    // Formația se termină când nu mai are pe nimeni, sau când a ajuns la o cetate inamică (asaltul se dă liber, pe la porți).
     const atFortress = this.players.some((p) => p.slot !== f.owner && p.castle.alive && dist(f, p.castle) < ASSAULT_DISTANCE);
-    if (marchers.length < 2 || atFortress) {
+    if (f.members.length === 0 || atFortress) {
       for (const m of f.members) this.leaveFormation(m);
       f.alive = false;
       return;
