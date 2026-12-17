@@ -183,7 +183,7 @@ describe('economia', () => {
     expect(sim.armorOf(u)).toBe(armor + 1);
   });
 
-  it('Barracks deblochează unitățile grele (Tier 2) și mașinile de asediu (Tier 3)', () => {
+  it('Barracks deblochează unitățile grele (Tier 2) și mașinile de asediu (Tier 3), plus încă o unitate grea', () => {
     const sim = newSim();
     sim.players[HUMAN].gold = 10_000;
     sim.buy(HUMAN, 'tier');
@@ -192,8 +192,13 @@ describe('economia', () => {
     expect(mine().filter((u) => u.kind === 'heavy')).toHaveLength(3);
     expect(mine().filter((u) => u.kind === 'siege')).toHaveLength(0);
     sim.buy(HUMAN, 'tier');
-    run(sim, 18);
-    expect(mine().filter((u) => u.kind === 'siege').length).toBeGreaterThan(0);
+    const before = new Set(mine().map((u) => u.id));
+    const wave = sim.wave;
+    while (sim.wave === wave) sim.step(SIM_DT);
+    const fresh = mine().filter((u) => !before.has(u.id));
+    // Pe fiecare din cele 3 culoare: o mașină de asediu și două unități grele.
+    expect(fresh.filter((u) => u.kind === 'siege')).toHaveLength(3);
+    expect(fresh.filter((u) => u.kind === 'heavy')).toHaveLength(6);
   });
 
   it('Conscription: alegi la fiecare nivel ce recrutezi, cu nivel maxim și cost comune', () => {
@@ -954,9 +959,25 @@ describe('evenimentul formațiilor de luptă', () => {
         // La zidul de scuturi, arcașii sunt la mijloc: o parte din pedestrași merge în spatele lor.
         expect(Math.min(...back('melee'))).toBeLessThan(Math.min(...back('ranged')));
         if (pick !== 'shieldWall') expect(Math.max(...back('melee'))).toBeLessThan(Math.min(...back('ranged')));
-        else expect(Math.max(...back('melee'))).toBeGreaterThan(Math.max(...back('ranged')));
+        // Zidul de scuturi: niciun pedestraș în spatele arcașilor.
+        else expect(Math.max(...back('melee'))).toBeLessThanOrEqual(Math.max(...back('ranged')));
       }
     }
+  });
+
+  it('zidul de scuturi e un U: pedestrași în față și pe laturi, arcașii înăuntru', () => {
+    const kinds: UnitKind[] = ['heavy', 'melee', 'melee', 'melee', 'melee', 'melee', 'melee', 'ranged', 'ranged', 'ranged', 'ranged'];
+    const ranks = formationRanks('shieldWall', kinds);
+    const melee = ranks.filter((_r, i) => kinds[i] !== 'ranged');
+    const archers = ranks.filter((_r, i) => kinds[i] === 'ranged');
+    // Rândul din față: numai pedestrași, 4.
+    expect(ranks.filter((r) => r.back === 0)).toHaveLength(4);
+    expect(archers.every((a) => a.back > 0)).toBe(true);
+    // Laturile: pedestrașii de după primul rând stau la margini, arcașii între ei.
+    const edge = Math.max(...melee.map((m) => Math.abs(m.side)));
+    for (const m of melee.filter((m) => m.back > 0)) expect(Math.abs(m.side)).toBe(edge);
+    for (const a of archers) expect(Math.abs(a.side)).toBeLessThan(edge);
+    expect(Math.max(...melee.map((m) => m.back))).toBeLessThanOrEqual(Math.max(...archers.map((a) => a.back)));
   });
 
   it('pana are un singur soldat în vârf; linia de bătaie are rânduri de câte trei', () => {

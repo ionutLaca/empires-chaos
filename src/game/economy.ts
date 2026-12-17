@@ -48,7 +48,8 @@ export const UPGRADES: UpgradeDef[] = [
     cost: (l) => [450, 1000][l],
     describe: (l, civ) => {
       const u = l === 0 ? civ.units.heavy : civ.units.siege;
-      return `Tier ${l + 2}: unlocks the ${u.name} (${CLASS_NAMES[u.unitClass].toLowerCase()}), one per lane each wave`;
+      const unlock = `Tier ${l + 2}: unlocks the ${u.name} (${CLASS_NAMES[u.unitClass].toLowerCase()}), one per lane each wave`;
+      return l === 0 ? unlock : `${unlock}, plus a second ${civ.units.heavy.name}`;
     },
   },
   {

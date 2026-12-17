@@ -885,7 +885,8 @@ export class Simulation {
   private waveKinds(player: PlayerState, comp: { melee: number; ranged: number }): UnitKind[] {
     const { tier, levyMelee, levyRanged } = player.levels;
     return [
-      ...Array<UnitKind>(tier >= 1 ? 1 : 0).fill('heavy'),
+      // Tier 2 aduce o unitate grea pe culoar; Tier 3 încă una (pe lângă mașina de asediu).
+      ...Array<UnitKind>(tier >= 2 ? 2 : tier >= 1 ? 1 : 0).fill('heavy'),
       ...Array<UnitKind>(comp.melee + levyMelee).fill('melee'),
       ...Array<UnitKind>(comp.ranged + levyRanged).fill('ranged'),
       ...Array<UnitKind>(tier >= 2 ? 1 : 0).fill('siege'),

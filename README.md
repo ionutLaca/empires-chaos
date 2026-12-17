@@ -135,7 +135,7 @@ Deocamdată e o versiune de bază; mai târziu vom adăuga tipuri de armură (li
 
 | Upgrade | Efect | Cost | Nivel maxim |
 |---|---|---|---|
-| Barracks | Tier 2: o unitate grea pe fiecare culoar la fiecare val. Tier 3: și o mașină de asediu | 450, apoi 1000 | Tier 3 |
+| Barracks | Tier 2: o unitate grea pe fiecare culoar la fiecare val. Tier 3: și o mașină de asediu, plus încă o unitate grea | 450, apoi 1000 | Tier 3 |
 | Forged Weapons | +10% daune pentru toate unitățile tale (și cele deja pe hartă) | 100 + 70 × nivel | 10 |
 | Tempered Armor | +1 armură pentru toate unitățile tale (și cele deja pe hartă) | 100 + 70 × nivel | 10 |
 | Conscription | +1 pedestraș **sau** +1 arcaș pe fiecare culoar la fiecare val; alegi la fiecare nivel (de ex. 2 pedestrași, apoi un arcaș) | 150 + 120 × nivel (comun) | 5 în total |
@@ -156,7 +156,7 @@ Jocul se oprește și fiecare jucător alege, într-un pop-up, una din variantel
 |---|---|---|
 | Wedge | Agresivă | Formă de V, cu grele și pedestrași în vârf; pasul mediu al grupului; +20% daune în primele 4 secunde ale fiecărei lupte; −1 armură |
 | Battle Line | Balansată | Rânduri de câte 3, pedestrașii în față, arcașii în spate; pasul celui mai lent soldat; +5% daune, +1 armură |
-| Shield Wall | Defensivă | Bloc strâns de câte 4, cu arcașii la mijloc; +3 armură; soldații nu urmăresc departe inamicii; merge cu 10% sub pasul celui mai lent, iar dacă grupul are mașini de asediu, le așteaptă și merge cu pasul lor |
+| Shield Wall | Defensivă | Pedestrașii în formă de U (un rând în față, restul pe laturi), arcașii înăuntru, niciun pedestraș în spate; +3 armură; soldații nu urmăresc departe inamicii; merge cu 10% sub pasul celui mai lent, iar dacă grupul are mașini de asediu, le așteaptă și merge cu pasul lor |
 | War Chest | Fără formație | Aur în loc de formație: 150 + 40 × numărul valului |
 
 Când formația dă de inamici, se sparge: toți soldații ei atacă inamicii cu care se luptă tovarășii lor. După luptă, formația se reface

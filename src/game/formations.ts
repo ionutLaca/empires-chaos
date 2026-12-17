@@ -63,13 +63,13 @@ export const FORMATIONS: Record<FormationId, FormationDef> = {
     leash: 1,
     spacing: 12,
   },
-  // Zidul de scuturi (testudo la romani): un bloc strâns, cu arcașii la mijloc.
+  // Zidul de scuturi (testudo la romani): pedestrașii în formă de U (în față și pe laturi), arcașii înăuntru.
   shieldWall: {
     id: 'shieldWall',
     name: 'Shield Wall',
     style: 'Defensive',
     describe:
-      'A tight block with the archers in the middle. Slower, but much better armored, and the soldiers hold their ranks instead of chasing. Siege engines march inside the block, at their own pace.',
+      'A tight U of shields: melee in front and on the flanks, archers inside. Slower, but much better armored, and the soldiers hold their ranks instead of chasing. Siege engines march with the block, at their own pace.',
     // 10% sub pasul celui mai lent soldat; cu mașini de asediu, exact pasul lor (sunt oricum cele mai lente).
     pace: (s) => Math.min(...s) * 0.9,
     waitsForSiege: true,
@@ -131,11 +131,27 @@ export function formationRanks(id: FormationId, kinds: UnitKind[]): Rank[] {
     fill(front, () => 3);
     fill(archers, () => 3);
   } else {
-    // Zidul de scuturi: rânduri de câte 4; jumătate din pedestrași în față, arcașii la mijloc, restul în spate.
-    const half = Math.ceil(front.length / 2);
-    fill(front.slice(0, half), () => 4);
-    fill(archers, () => 4);
-    fill(front.slice(half), () => 4);
+    // Zidul de scuturi, în formă de U deschis în spate: un rând de pedestrași în față (cel mult 4),
+    // restul pe cele două laturi (câte unul în stânga și în dreapta, rând după rând), arcașii înăuntrul U-ului.
+    // Niciun pedestraș nu merge în spatele arcașilor.
+    const width = Math.min(4, Math.max(front.length, 1));
+    const half = (width - 1) / 2;
+    fill(front.slice(0, width), () => width);
+    const arms = front.slice(width);
+    // Înăuntrul U-ului încap width - 2 arcași pe rând (cel puțin unul).
+    const inner = Math.max(1, width - 2);
+    const rows = Math.max(Math.ceil(arms.length / 2), Math.ceil(archers.length / inner));
+    let a = 0;
+    let r = 0;
+    for (let k = 0; k < rows; k++) {
+      // Laturile U-ului: câte un pedestraș în stânga și în dreapta.
+      for (const side of [-half, half]) if (a < arms.length) ranks[arms[a++]] = { back: row * s, side: side * s };
+      // Arcașii, între laturi (centrați).
+      const n = Math.min(inner, archers.length - r);
+      for (let c = 0; c < n; c++) ranks[archers[r + c]] = { back: row * s, side: (c - (n - 1) / 2) * s };
+      r += n;
+      row++;
+    }
   }
   fill(siege, () => 2);
   return ranks;
