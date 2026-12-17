@@ -408,27 +408,20 @@ button.active {
   opacity: 0.55;
 }
 
-.upgrade .up-name {
-  min-width: 0;
-}
-
-/* Upgrade-uri: nume (se rupe pe rânduri dacă e lung) | preț pe un singur rând | „i” în dreapta. */
-.shop .upgrade .up-top {
+/* Toate cardurile (abilități, erou, upgrade-uri): nume (se rupe pe rânduri dacă e lung) | preț sau cooldown
+   pe un singur rând | „i” cât mai în dreapta cardului. */
+.upgrade .up-top {
   flex-wrap: nowrap;
   align-items: flex-start;
 }
 
-.shop .upgrade .up-name {
+.upgrade .up-name {
   flex: 1;
+  min-width: 0;
 }
 
-.shop .upgrade .up-top > .info {
+.upgrade .up-top > .info {
   margin-top: 2px;
-}
-
-.upgrade .up-name .info {
-  margin-left: 6px;
-  vertical-align: baseline;
 }
 
 .hud-section {
@@ -574,6 +567,13 @@ button.active {
 
 .gold .info {
   margin-left: 4px;
+}
+
+/* La titlurile secțiunilor din HUD, „i” stă tot în dreapta, pe aceeași coloană cu iconițele din carduri
+   (cardurile au 1px bordură + 9px spațiu în dreapta). */
+.hud-section .info {
+  margin-left: auto;
+  margin-right: 10px;
 }
 
 /* ---------------- overlay */

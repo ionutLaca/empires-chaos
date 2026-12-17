@@ -82,7 +82,7 @@ export const FORMATIONS: Record<FormationId, FormationDef> = {
 /** Evenimentul: în ce meciuri apare și când. */
 export const FORMATION_EVENT = {
   /** Șansa ca evenimentul să apară într-un meci. */
-  chance: 0.5,
+  chance: 0.8,
   /** Dacă apare, e la fel de probabil să fie devreme sau târziu: la începutul unuia din valurile astea. */
   earlyWaves: [3, 6] as const,
   lateWaves: [12, 18] as const,

@@ -1607,7 +1607,8 @@ export class Simulation {
       this.destroyCastle(t.owner, by);
     } else {
       attacker.kills++;
-      this.earn(attacker, t.stats.bounty);
+      // Un jucător eliminat nu mai are ce face cu aurul (nu mai poate cumpăra nimic).
+      if (attacker.castle.alive) this.earn(attacker, t.stats.bounty);
       this.players[t.owner].unitsLost++;
       if (t.kind === 'hero') this.events.push({ type: 'heroDied', slot: t.owner, by });
     }
@@ -1618,8 +1619,8 @@ export class Simulation {
     const remaining = this.aliveSlots().length;
     player.eliminatedAt = this.time;
     player.place = remaining + 1;
-    // Fără castel, armata jucătorului eliminat se risipește, iar turnurile cetății se prăbușesc odată cu el.
-    for (const u of this.units) if (u.owner === slot) u.alive = false;
+    // Turnurile cetății se prăbușesc odată cu castelul. Unitățile jucătorului eliminat (și eroul lui) rămân pe hartă
+    // și luptă mai departe până mor; doar că nu mai vin valuri noi și nu mai primește aur.
     for (const t of player.towers) {
       t.alive = false;
       t.hp = 0;
@@ -1725,7 +1726,7 @@ export function playerLooks(civs: readonly CivId[]): { name: string; color: numb
   });
 }
 
-/** La ce val apare evenimentul formațiilor (null = deloc): jumătate din meciuri, devreme sau târziu. */
+/** La ce val apare evenimentul formațiilor (null = deloc): în majoritatea meciurilor (FORMATION_EVENT.chance), devreme sau târziu. */
 function pickFormationWave(mode: 'random' | 'off' | number, rng: Rng): number | null {
   if (mode === 'off') return null;
   if (typeof mode === 'number') return mode;
