@@ -33,10 +33,16 @@ let watchOnly = false;
 
 // ------------------------------------------------------------------ meniu
 
+/**
+ * Civilizația de test (Atlanteans) nu apare în meniu. Rămâne în joc pentru verificări rapide:
+ * se vede doar cu `?test` în adresă (de ex. http://localhost:5173/?test).
+ */
+const SHOW_TEST_CIV = new URLSearchParams(location.search).has('test');
+
 function renderMenu(): void {
   const cards = $('civ-cards');
   cards.innerHTML = '';
-  for (const civ of CIVS) {
+  for (const civ of SHOW_TEST_CIV ? CIVS : PLAYABLE_CIVS) {
     const card = document.createElement('button');
     card.className = civ.testOnly ? 'civ-card test' : 'civ-card';
     card.style.setProperty('--civ', civ.css);
