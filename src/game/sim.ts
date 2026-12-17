@@ -300,6 +300,13 @@ const REGROUP_DONE = 8;
 const REGROUP_MAX_WAIT = 5;
 /** Cât de repede se rotește formația la cotituri (radiani pe secundă). */
 const TURN_RATE = 1.5;
+/**
+ * Un soldat care stă pe loc atâtea secunde, mai departe de RANK_LOST_DISTANCE de locul lui din formație
+ * (de exemplu, a rămas lipit de un zid sau de marginea culoarului după o urmărire), iese din formație
+ * și merge mai departe singur, de pe culoarul unde a ajuns.
+ */
+const RANK_LOST_SECONDS = 4;
+const RANK_LOST_DISTANCE = 40;
 /** Ajunsă pe terenul unei cetăți inamice, formația se desface și fiecare atacă (pe la porți) pe cont propriu. */
 const ASSAULT_DISTANCE = BASE.groundRadius + 40;
 
@@ -320,6 +327,8 @@ export class Simulation {
   /** Evenimentul formațiilor, cât timp jucătorii aleg; null în rest. Cât timp nu e null, jocul stă pe loc. */
   formationChoice: FormationChoice | null = null;
   private formationEventDone = false;
+  /** Unde stă pe loc (și de când) fiecare soldat care nu reușește să-și ajungă locul din formație (vezi keepRank). */
+  private rankStuck = new WeakMap<Unit, { x: number; y: number; since: number }>();
   /** Evenimente noi de la ultima citire; interfața le golește cu takeEvents(). */
   private events: SimEvent[] = [];
   private nextUnitId = 1;
@@ -1063,12 +1072,16 @@ export class Simulation {
     }
 
     if (u.formation) {
-      // În formație: își ține locul în rânduri (merge cu viteza lui până acolo).
-      this.keepRank(u, u.formation, dt);
+      // Formația luptă, dar de aici nu se vede drum drept până la inamicii tovarășilor (de exemplu, lupta e după colț,
+      // iar linia dreaptă trece peste iarbă): merge spre ei pe culoar, prin colț, în loc să stea pe loc.
+      const via = u.formation.fighting ? this.fightApproach(u, u.formation) : null;
+      if (via) this.moveToward(u, via.x, via.y, u.stats.speed, dt);
+      // Altfel își ține locul în rânduri (merge cu viteza lui până acolo).
+      else this.keepRank(u, u.formation, dt);
       return;
     }
 
-    // Lângă o cetate inamică, zidul nu se poate trece decât pe la porți: ocolește zidul spre cea mai apropiată.
+    // Lângă o cetate (inamică sau a ei), zidul nu se poate trece decât pe la porți: ocolește zidul spre cea mai apropiată.
     const detour = this.wallDetour(u);
     if (detour) {
       this.moveToward(u, detour.x, detour.y, u.stats.speed, dt);
@@ -1081,7 +1094,7 @@ export class Simulation {
 
   private updateFormation(f: Formation, dt: number): void {
     // Fiecare soldat ține doar de formația cu care a ieșit din castel: oricât s-ar îndepărta în luptă
-    // (sau oricât de aproape ar trece de alte formații), se întoarce la locul lui din ea.
+    // (sau oricât de aproape ar trece de alte formații), se întoarce la locul lui din ea (vezi keepRank).
     f.members = f.members.filter((m) => m.alive && m.formation === f);
     // Mașinile de asediu merg la urmă, în ritmul lor: formația nu le așteaptă și nu se oprește pentru ele
     // (zidul de scuturi doar merge cu pasul lor cât le are). Dacă au rămas doar mașini de asediu, formația merge cu pasul lor.
@@ -1097,9 +1110,12 @@ export class Simulation {
       return;
     }
 
-    // Formația se oprește să lupte doar când un soldat (nu o mașină de asediu) are un inamic la care se poate ajunge pe jos:
-    // un inamic de peste câmp, de pe alt culoar, nu o oprește (arcașii trag în el din mers).
-    const fighting = soldiers.some((m) => m.target !== null && m.target.alive && this.walkLineClear(m, m.target, m.owner));
+    // Formația se oprește să lupte doar când un soldat (nu o mașină de asediu) de pe drumul ei are un inamic la care
+    // se poate ajunge pe jos: un inamic de peste câmp, de pe alt culoar, nu o oprește (arcașii trag în el din mers),
+    // și nici un soldat care, urmărind inamici, a ajuns pe alt culoar (formația nu stă după el; el se întoarce după luptă).
+    const fighting = soldiers.some(
+      (m) => m.target !== null && m.target.alive && !this.offFormationRoute(m, f) && this.walkLineClear(m, m.target, m.owner),
+    );
     if (fighting && !f.fighting && def.chargeSeconds) f.chargeUntil = this.time + def.chargeSeconds;
     if (!fighting && f.fighting) {
       // Formația se reface după luptă fără mașinile de asediu: ele merg de acum pe cont propriu.
@@ -1141,24 +1157,46 @@ export class Simulation {
     }
   }
 
-  /** Mută punctul de conducere înainte pe culoar, până în dreptul mijlocului grupului (niciodată înapoi). */
+  /**
+   * Mută punctul de conducere înainte pe drum, până în dreptul mijlocului grupului (niciodată înapoi).
+   * Dacă lupta a dus grupul după cotitură (pe segmentul următor al drumului), formația se reface acolo,
+   * cu fața pe noul culoar, ca soldații să nu se mai întoarcă la colț.
+   */
   private advanceToFight(f: Formation, soldiers: Unit[]): void {
-    const wp = f.path[f.waypoint];
-    if (!wp || soldiers.length === 0) return;
-    const a = f.segmentStart;
-    const sx = wp.x - a.x;
-    const sy = wp.y - a.y;
+    if (!f.path[f.waypoint] || soldiers.length === 0) return;
+    const c = {
+      x: soldiers.reduce((sum, m) => sum + m.x, 0) / soldiers.length,
+      y: soldiers.reduce((sum, m) => sum + m.y, 0) / soldiers.length,
+    };
+    // Segmentul de drum (cel curent sau unul de după el, dar nu cel care intră pe terenul unei cetăți) cel mai apropiat de grup.
+    let seg = 0;
+    let segDist = distToSegment(c, f.segmentStart, f.path[f.waypoint]);
+    for (let k = 1; f.waypoint + k < f.path.length - 1; k++) {
+      const d = distToSegment(c, f.path[f.waypoint + k - 1], f.path[f.waypoint + k]);
+      if (d < segDist) {
+        segDist = d;
+        seg = k;
+      }
+    }
+    const a = seg === 0 ? f.segmentStart : f.path[f.waypoint + seg - 1];
+    const b = f.path[f.waypoint + seg];
+    const sx = b.x - a.x;
+    const sy = b.y - a.y;
     const len2 = sx * sx + sy * sy;
     if (len2 < 1) return;
-    const cx = soldiers.reduce((sum, m) => sum + m.x, 0) / soldiers.length;
-    const cy = soldiers.reduce((sum, m) => sum + m.y, 0) / soldiers.length;
     const along = (p: { x: number; y: number }) => ((p.x - a.x) * sx + (p.y - a.y) * sy) / len2;
     // Punctul de conducere e în fața grupului: adunăm adâncimea formației la mijlocul ei.
     const depth = Math.max(0, ...soldiers.map((m) => m.rank.back)) / 2 / Math.sqrt(len2);
-    const target = Math.min(1, along({ x: cx, y: cy }) + depth);
-    if (target <= along(f)) return;
-    f.x = a.x + sx * target;
-    f.y = a.y + sy * target;
+    const target = Math.min(1, along(c) + depth);
+    if (seg === 0) {
+      if (target <= along(f)) return;
+    } else {
+      f.waypoint += seg;
+      f.segmentStart = a;
+      f.heading = Math.atan2(sy, sx);
+    }
+    f.x = a.x + sx * Math.max(0, target);
+    f.y = a.y + sy * Math.max(0, target);
   }
 
   /** Cel mai apropiat inamic cu care se luptă deja cineva din formație (null dacă nu e niciunul la care poate ajunge). */
@@ -1177,54 +1215,137 @@ export class Simulation {
     return best;
   }
 
-  /** Unitatea iese din formație și merge mai departe pe cont propriu. */
+  /**
+   * Când formația luptă și soldatul nu poate merge în linie dreaptă la niciun inamic al tovarășilor lui
+   * (de exemplu, lupta e pe culoarul de după colț), întoarce colțul (sau centrul) de pe drumul formației
+   * prin care ajunge acolo; null dacă nu e cazul.
+   */
+  private fightApproach(u: Unit, f: Formation): Vec | null {
+    let foe: Target | null = null;
+    let best = Infinity;
+    for (const m of f.members) {
+      const t = m.target;
+      if (!t || !t.alive || m === u) continue;
+      const d = dist(u, t);
+      if (d < best) {
+        best = d;
+        foe = t;
+      }
+    }
+    if (!foe) return null;
+    let via: Vec | null = null;
+    let viaLen = Infinity;
+    // Doar colțurile și centrul (nu castelele, unde zidurile și castelul însuși stau în drum).
+    for (const n of [f.segmentStart, ...f.path.slice(f.waypoint, f.waypoint + 2)]) {
+      if (NODES.indexOf(n) < 4 || dist(u, n) <= WAYPOINT_REACHED) continue;
+      if (!this.walkLineClear(u, { x: n.x, y: n.y, radius: 0 }, u.owner)) continue;
+      if (!this.walkLineClear({ x: n.x, y: n.y, radius: u.radius }, foe, u.owner)) continue;
+      const len = dist(u, n) + dist(n, foe);
+      if (len < viaLen) {
+        viaLen = len;
+        via = n;
+      }
+    }
+    return via;
+  }
+
+  /** True dacă unitatea e departe de drumul formației (de la segmentul curent până la ținta ei), adică pe alt culoar. */
+  private offFormationRoute(u: Unit, f: Formation): boolean {
+    const route = [f.segmentStart, ...f.path.slice(f.waypoint)];
+    for (let i = 1; i < route.length; i++) if (distToSegment(u, route[i - 1], route[i]) <= OFF_ROUTE) return false;
+    return true;
+  }
+
+  /**
+   * Unitatea iese din formație și merge mai departe pe cont propriu, pe drumul formației: pe culoare (prin colțurile
+   * prin care a trecut formația, dacă a rămas în urmă) până la următorul ei punct de trecere, apoi mai departe pe același drum.
+   */
   private leaveFormation(u: Unit): void {
     const f = u.formation;
     u.formation = null;
     u.laneOffset = 0;
-    // Merge mai departe pe drumul formației. Dacă a rămas în urma ei, înainte de o cotitură pe care formația a trecut-o deja
-    // (de exemplu o mașină de asediu), trece întâi prin cotitură, nu taie peste câmp.
-    if (f) {
-      const back = this.rankDetour(u, f);
-      if (back) {
-        u.path = [back, ...f.path.slice(f.waypoint)];
-        u.waypoint = 0;
-      }
-      u.segmentStart = { x: u.x, y: u.y };
-    }
+    this.rankStuck.delete(u);
+    const path = f ? this.pathToFormationRoute(u, f) : null;
+    u.path = path ?? [];
+    u.waypoint = 0;
+    u.segmentStart = { x: u.x, y: u.y };
     if (!this.players[u.targetBase].castle.alive || u.path.length === 0) this.replan(u);
   }
 
-  /** Merge spre locul lui din formație; dacă drumul drept până acolo trece peste câmp (după o cotitură), trece întâi prin cotitură. */
+  /**
+   * Drumul pe culoare de la unitate până la următorul punct de trecere al formației, apoi mai departe pe drumul ei
+   * (null dacă nu există). Pornește de la capătul potrivit al culoarului pe care se află unitatea.
+   */
+  private pathToFormationRoute(u: Unit, f: Formation): Vec[] | null {
+    const next = NODES.indexOf(f.path[f.waypoint]);
+    if (next < 0) return null;
+    let edge = LANE_EDGES[0];
+    let edgeDist = Infinity;
+    for (const e of LANE_EDGES) {
+      const d = distToSegment(u, NODES[e[0]], NODES[e[1]]);
+      if (d < edgeDist) {
+        edgeDist = d;
+        edge = e;
+      }
+    }
+    let best: number[] | null = null;
+    let bestLen = Infinity;
+    for (const end of edge) {
+      const nodes = shortestPath(end, next);
+      if (nodes.length === 0) continue;
+      const len = dist(u, NODES[end]) + pathLength(nodes);
+      if (len < bestLen) {
+        bestLen = len;
+        best = nodes;
+      }
+    }
+    return best ? [...best.map((n) => NODES[n]), ...f.path.slice(f.waypoint + 1)] : null;
+  }
+
+  /**
+   * Merge spre locul lui din formație. Dacă drumul drept până acolo trece peste iarbă sau prin zid (după o cotitură),
+   * trece întâi prin cotitura prin care a trecut formația. Dacă nici până la cotitură nu are drum drept (de exemplu,
+   * a urmărit inamici pe alt culoar), sau stă de câteva secunde pe loc departe de locul lui, iese din formație
+   * și merge mai departe singur, pe culoare, pe drumul ei.
+   */
   private keepRank(u: Unit, f: Formation, dt: number): void {
     const pos = this.rankPosition(f, u.rank);
-    const via = Math.hypot(pos.x - u.x, pos.y - u.y) > 15 ? this.rankDetour(u, f, pos) : null;
-    const to = via && dist(u, via) > WAYPOINT_REACHED ? via : pos;
+    let to: Vec = pos;
+    if (dist(u, pos) > 15 && !this.walkLineClear(u, { x: pos.x, y: pos.y, radius: 0 }, u.owner)) {
+      const corner = NODES.includes(f.segmentStart) ? f.segmentStart : f.waypoint > 0 ? f.path[f.waypoint - 1] : null;
+      if (!corner || !this.walkLineClear(u, { x: corner.x, y: corner.y, radius: 0 }, u.owner)) {
+        this.leaveFormation(u);
+        return;
+      }
+      // La un castel în picioare, „ajuns” înseamnă lângă el (prin mijloc nu se poate trece).
+      const castle = CASTLE_POS.indexOf(corner);
+      const reach = WAYPOINT_REACHED + (castle >= 0 && this.players[castle].castle.alive ? CASTLE.radius + u.radius : 0);
+      if (dist(u, corner) > reach) to = corner;
+    }
     this.moveToward(u, to.x, to.y, u.stats.speed, dt);
+    // Stă pe loc departe de locul lui (lipit de un zid, de marginea culoarului...): după câteva secunde iese din formație.
+    if (dist(u, pos) < RANK_LOST_DISTANCE) {
+      this.rankStuck.delete(u);
+      return;
+    }
+    const at = this.rankStuck.get(u);
+    if (!at || dist(u, at) > 8) this.rankStuck.set(u, { x: u.x, y: u.y, since: this.time });
+    else if (this.time - at.since > RANK_LOST_SECONDS) this.leaveFormation(u);
   }
 
   /**
-   * Dacă unitatea nu poate merge în linie dreaptă până la `to` (implicit, următorul punct de trecere al formației),
-   * întoarce nodul prin care a trecut formația ultima dată (cotitura); altfel null.
-   */
-  private rankDetour(u: Unit, f: Formation, to: Vec = f.path[f.waypoint]): Vec | null {
-    if (!to || this.walkLineClear(u, { x: to.x, y: to.y, radius: 0 }, u.owner)) return null;
-    const corner = NODES.includes(f.segmentStart) ? f.segmentStart : f.waypoint > 0 ? f.path[f.waypoint - 1] : null;
-    return corner && corner !== to ? corner : null;
-  }
-
-  /**
-   * Dacă unitatea merge spre castelul unei cetăți inamice, e în afara zidului și nu poate ajunge la castel
-   * în linie dreaptă, întoarce poarta spre care trebuie să meargă (o poartă deschisă, dacă există).
+   * Dacă unitatea merge spre castelul unei cetăți (inamice sau chiar a ei, de exemplu când drumul trece prin baza proprie),
+   * e în afara zidului și nu poate ajunge la castel în linie dreaptă, întoarce poarta spre care trebuie să meargă
+   * (la o cetate inamică, o poartă deschisă, dacă există; prin porțile proprii se trece oricând).
    */
   private wallDetour(u: Unit): Vec | null {
     const wp = u.path[u.waypoint];
     const slot = wp ? CASTLE_POS.indexOf(wp) : -1;
-    if (slot < 0 || slot === u.owner) return null;
+    if (slot < 0) return null;
     const p = this.players[slot];
     const d = dist(u, p.castle);
     if (!p.castle.alive || d <= BASE.wallRadius || d > BASE.groundRadius || this.walkLineClear(u, p.castle, u.owner)) return null;
-    const open = p.gates.filter((_g, i) => this.gateOpen(slot, i));
+    const open = slot === u.owner ? [] : p.gates.filter((_g, i) => this.gateOpen(slot, i));
     let best: Vec | null = null;
     let bestD = Infinity;
     for (const g of open.length > 0 ? open : p.gates) {
