@@ -90,6 +90,8 @@ ferestre de browser.
   Un inamic aflat pe alt culoar, peste iarbă, e ignorat (dacă nu e deja în raza de tragere a arcașilor).
 - Valurile cresc puțin cu timpul; diferența dintre imperii o fac upgrade-urile cumpărate cu aur.
 - Când un castel cade, armata lui dispare, iar unitățile care mergeau spre el pornesc spre următorul inamic.
+- Pe un culoar de pe margine spre o bază distrusă, unitățile trec prin ea și merg mai departe pe margine, în același sens,
+  până la primul inamic (ruta lungă). Astfel, și când rămân doar două castele vecine, fiecare atacă pe toate cele 3 culoare.
 - Un singur nivel de dificultate: toți jucătorii, inclusiv calculatorul, au exact statisticile civilizației lor (x1),
   fără bonusuri ascunse. Singura excepție e civilizația de test (Atlanteans).
 

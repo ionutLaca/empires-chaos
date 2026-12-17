@@ -418,6 +418,30 @@ describe('mișcarea unităților', () => {
     expect(moving).toBeGreaterThan(10);
   }, 120_000);
 
+  it('cu două castele vecine rămase, se atacă pe toate 3 direcțiile, iar ruta lungă merge pe margine până la capăt', () => {
+    const sim = new Simulation({ civs: CIVS4, humanSlot: -1, seed: 11, formationEvent: 'off' });
+    // Rămân doar baza de sus (0) și cea din dreapta (1), una lângă alta.
+    for (const slot of [2, 3]) {
+      const castle = sim.players[slot].castle;
+      castle.hp = 0;
+      castle.alive = false;
+      (sim as unknown as { destroyCastle(slot: number, by: number): void }).destroyCastle(slot, 0);
+    }
+    while (sim.wave < 1) sim.step(SIM_DT);
+    const routes = (slot: number) =>
+      new Set(sim.units.filter((u) => u.owner === slot).map((u) => [NODES.indexOf(u.segmentStart), ...u.path.map((p) => NODES.indexOf(p))].join('-')));
+    // Baza 0: direct prin colțul 4; prin centru; și pe lângă bazele distruse 3 și 2, pe margine (7-3-6-2-5-1).
+    expect(routes(0)).toEqual(new Set(['0-4-1', '0-8-1', '0-7-3-6-2-5-1']));
+    expect(routes(1)).toEqual(new Set(['1-4-0', '1-8-0', '1-5-2-6-3-7-0']));
+    // Unitățile de pe ruta lungă nu taie prin centru pe drum.
+    const long = sim.units.filter((u) => u.owner === 0 && u.path[0] === NODES[7]);
+    expect(long.length).toBeGreaterThan(0);
+    for (let i = 0; i < 40 / SIM_DT; i++) {
+      sim.step(SIM_DT);
+      for (const u of long) if (u.alive) expect(u.path).not.toContain(NODES[CENTER_NODE]);
+    }
+  }, 60_000);
+
   it('dacă baza opusă e distrusă, valurile de pe mijloc merg pe rând la stânga și la dreapta', () => {
     const sim = newSim();
     // Distrugem castelul de jos (opusul bazei de sus) înainte de primul val.
@@ -605,7 +629,8 @@ describe('cetățile: zid, porți și turnuri', () => {
       }
     }
     expect(checked).toBeGreaterThan(1000);
-  });
+    // 4 minute de joc durează în jur de 5 secunde (limita implicită a unui test), deci îi dăm mai mult timp.
+  }, 60_000);
 
   it('o unitate împinsă pe iarbă e adusă înapoi pe culoar', () => {
     const sim = newSim();
@@ -1158,6 +1183,31 @@ describe('evenimentul formațiilor de luptă', () => {
     expect(Math.hypot(a.x - c.x, a.y - c.y)).toBeLessThan(a.radius + c.radius);
   });
 
+  it('mașinile de asediu nu se blochează (de exemplu la cotituri) într-un meci cu formații', () => {
+    const sim = new Simulation({
+      civs: CIVS4,
+      humanSlot: -1,
+      seed: 2,
+      formationEvent: 1,
+      personalities: ['aggressive', 'defensive', 'balanced', 'aggressive'],
+    });
+    // Pentru fiecare mașină de asediu care nu luptă: de când stă (aproape) pe loc.
+    const still = new Map<number, { since: number; x: number; y: number }>();
+    // Câte secunde, în total, au stat mașinile de asediu pe loc fără să lupte, după primele 3 secunde de așteptare.
+    let stuck = 0;
+    for (let i = 0; i < (8 * 60) / SIM_DT && !sim.isOver; i++) {
+      sim.step(SIM_DT);
+      if (i % 15) continue;
+      for (const u of sim.units) {
+        if (u.kind !== 'siege') continue;
+        const s0 = still.get(u.id);
+        if (u.target || !s0 || dist2(u, s0) > 15) still.set(u.id, { since: sim.time, x: u.x, y: u.y });
+        else if (sim.time - s0.since > 3) stuck += 0.5;
+      }
+    }
+    expect(stuck).toBeLessThan(20);
+  }, 120_000);
+
   it('formația merge mai departe și când i-au rămas puțini soldați', () => {
     const { sim } = humanWave('line');
     const f = sim.formations.find((x) => x.owner === HUMAN)!;
@@ -1193,3 +1243,7 @@ describe('evenimentul formațiilor de luptă', () => {
   });
 });
 
+
+function dist2(a: { x: number; y: number }, b: { x: number; y: number }): number {
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
