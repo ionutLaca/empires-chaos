@@ -5,13 +5,14 @@ const PITCH = THREE.MathUtils.degToRad(56);
 const MIN_DIST = 110;
 const MAX_DIST = 2600;
 const DEFAULT = { x: 0, z: 100, distance: 2200, yaw: 0 };
-const EDGE = 14;
+const ROTATE_SPEED = 1.6;
 
 /**
  * Cameră de strategie în timp real (ca în Warcraft 3): privește solul înclinat, de sus.
- * - mutare: tragi cu mouse-ul (click stânga), WASD / săgeți, sau mouse-ul la marginea ecranului
+ * - mutare: tragi cu mouse-ul (click stânga) sau cu un deget, WASD / săgeți
  * - zoom: rotița mouse-ului (pe telefon: ciupit cu două degete)
- * - rotire: Q / E sau tragi cu click dreapta
+ * - rotire: Q / E, tragi cu click dreapta, iar pe telefon rotești două degete
+ *   sau ții apăsat butoanele ⟲ / ⟳ de pe hartă
  * - H: revine la vederea inițială
  */
 export class RtsCamera {
@@ -23,7 +24,9 @@ export class RtsCamera {
   private readonly keys = new Set<string>();
   private readonly pointers = new Map<number, { x: number; y: number; button: number }>();
   private pinchDist = 0;
-  private mouse: { x: number; y: number } | null = null;
+  private pinchAngle = 0;
+  /** Rotire din butoanele de pe ecran (telefon): -1, 0 sau 1. */
+  private buttonSpin = 0;
   private readonly abort = new AbortController();
 
   constructor(private readonly dom: HTMLElement) {
@@ -33,11 +36,11 @@ export class RtsCamera {
     window.addEventListener('pointermove', this.onPointerMove, opts);
     window.addEventListener('pointerup', this.onPointerUp, opts);
     window.addEventListener('pointercancel', this.onPointerUp, opts);
-    dom.addEventListener('pointerleave', () => (this.mouse = null), opts);
     dom.addEventListener('contextmenu', (e) => e.preventDefault(), opts);
     window.addEventListener('keydown', this.onKeyDown, opts);
     window.addEventListener('keyup', (e) => this.keys.delete(e.code), opts);
     window.addEventListener('blur', () => this.keys.clear(), opts);
+    this.addRotateButtons(opts);
     this.apply();
   }
 
@@ -62,17 +65,10 @@ export class RtsCamera {
     if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) fwd -= 1;
     if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) side += 1;
     if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) side -= 1;
-    if (this.keys.has('KeyQ')) this.yaw += dt * 1.6;
-    if (this.keys.has('KeyE')) this.yaw -= dt * 1.6;
-
-    // Derulare când mouse-ul stă la marginea zonei de joc (doar fără butoane apăsate).
-    if (this.mouse && this.pointers.size === 0 && document.hasFocus()) {
-      const r = this.dom.getBoundingClientRect();
-      if (this.mouse.x - r.left < EDGE) side -= 1;
-      if (r.right - this.mouse.x < EDGE) side += 1;
-      if (this.mouse.y - r.top < EDGE) fwd += 1;
-      if (r.bottom - this.mouse.y < EDGE) fwd -= 1;
-    }
+    let spin = this.buttonSpin;
+    if (this.keys.has('KeyQ')) spin += 1;
+    if (this.keys.has('KeyE')) spin -= 1;
+    this.yaw += spin * dt * ROTATE_SPEED;
     if (fwd || side) this.pan(side * speed, fwd * speed);
     this.apply();
   }
@@ -120,17 +116,10 @@ export class RtsCamera {
   private onPointerDown = (e: PointerEvent): void => {
     this.dom.setPointerCapture?.(e.pointerId);
     this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, button: e.button });
-    if (this.pointers.size === 2) this.pinchDist = this.pointerSpread();
+    if (this.pointers.size === 2) this.startPinch();
   };
 
   private onPointerMove = (e: PointerEvent): void => {
-    if (e.pointerType === 'mouse') {
-      // Derularea la margine contează doar cât timp mouse-ul e deasupra hărții
-      // (nu și când e pe panoul lateral, de exemplu în magazin).
-      const r = this.dom.getBoundingClientRect();
-      const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
-      this.mouse = inside ? { x: e.clientX, y: e.clientY } : null;
-    }
     const p = this.pointers.get(e.pointerId);
     if (!p) return;
     const dx = e.clientX - p.x;
@@ -138,9 +127,18 @@ export class RtsCamera {
     p.x = e.clientX;
     p.y = e.clientY;
     if (this.pointers.size === 2) {
+      // Două degete: depărtarea lor face zoom, rotirea lor rotește camera.
       const spread = this.pointerSpread();
-      if (this.pinchDist > 0 && spread > 0) this.zoom(this.pinchDist / spread);
+      const angle = this.pointerAngle();
+      if (this.pinchDist > 0 && spread > 0) {
+        this.zoom(this.pinchDist / spread);
+        let turn = angle - this.pinchAngle;
+        if (turn > Math.PI) turn -= 2 * Math.PI;
+        if (turn < -Math.PI) turn += 2 * Math.PI;
+        this.yaw -= turn; // harta se rotește odată cu degetele
+      }
       this.pinchDist = spread;
+      this.pinchAngle = angle;
       return;
     }
     if (p.button === 2) {
@@ -153,7 +151,8 @@ export class RtsCamera {
 
   private onPointerUp = (e: PointerEvent): void => {
     this.pointers.delete(e.pointerId);
-    this.pinchDist = this.pointers.size === 2 ? this.pointerSpread() : 0;
+    if (this.pointers.size === 2) this.startPinch();
+    else this.pinchDist = 0;
   };
 
   private onKeyDown = (e: KeyboardEvent): void => {
@@ -161,8 +160,51 @@ export class RtsCamera {
     else this.keys.add(e.code);
   };
 
+  private startPinch(): void {
+    this.pinchDist = this.pointerSpread();
+    this.pinchAngle = this.pointerAngle();
+  }
+
   private pointerSpread(): number {
     const [a, b] = [...this.pointers.values()];
     return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
+  }
+
+  /** Unghiul liniei dintre cele două degete (sens trigonometric pe ecran). */
+  private pointerAngle(): number {
+    const [a, b] = [...this.pointers.values()];
+    return a && b ? Math.atan2(-(b.y - a.y), b.x - a.x) : 0;
+  }
+
+  /** Butoane ⟲ / ⟳ peste hartă, afișate doar pe ecrane tactile (vezi CSS). */
+  private addRotateButtons(opts: AddEventListenerOptions): void {
+    const host = this.dom.parentElement;
+    if (!host) return;
+    const box = document.createElement('div');
+    box.className = 'cam-rotate';
+    const make = (label: string, title: string, dir: number): void => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.title = title;
+      b.setAttribute('aria-label', title);
+      const stop = (): void => {
+        if (this.buttonSpin === dir) this.buttonSpin = 0;
+      };
+      b.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        b.setPointerCapture?.(e.pointerId);
+        this.buttonSpin = dir;
+      }, opts);
+      b.addEventListener('pointerup', stop, opts);
+      b.addEventListener('pointercancel', stop, opts);
+      b.addEventListener('lostpointercapture', stop, opts);
+      b.addEventListener('contextmenu', (e) => e.preventDefault(), opts);
+      box.append(b);
+    };
+    make('⟲', 'Rotate camera left', 1);
+    make('⟳', 'Rotate camera right', -1);
+    host.append(box);
+    this.abort.signal.addEventListener('abort', () => box.remove());
   }
 }

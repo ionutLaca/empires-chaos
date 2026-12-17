@@ -5,7 +5,7 @@ import { BASE, BUILDING_DAMAGE_BY_CLASS, CASTLE, CASTLE_WRATH, MAP_MARGIN, REINF
 import { ECONOMY, UPGRADE_BY_ID } from '../src/game/economy';
 import type { Personality } from '../src/game/ai';
 import { CASTLE_POS, CENTER, CENTER_NODE, LANE_EDGES, NODES, baseGates, laneRoute, laneTargets, onWalkableGround, shortestPath } from '../src/game/map';
-import { Simulation } from '../src/game/sim';
+import { Simulation, playerLooks } from '../src/game/sim';
 
 const CIVS4: CivId[] = ['romani', 'daci', 'egipteni', 'vikingi'];
 const MID = WORLD_SIZE / 2;
@@ -720,4 +720,15 @@ describe('statisticile meciului', () => {
     }
     expect(h.length).toBeGreaterThan(sim.time / 5);
   }, 120_000);
+});
+
+describe('aceeași civilizație la mai mulți jucători', () => {
+  it('dublurile primesc nume și culori diferite', () => {
+    const looks = playerLooks(['romani', 'romani', 'daci', 'romani']);
+    expect(looks.map((l) => l.name)).toEqual(['Romans', 'Romans II', 'Dacians', 'Romans III']);
+    expect(new Set(looks.map((l) => l.css)).size).toBe(4);
+    expect(looks[0].css).toBe(PLAYABLE_CIVS.find((c) => c.id === 'romani')!.css);
+    const sim = new Simulation({ civs: ['romani', 'romani', 'daci', 'vikingi'], humanSlot: 0, seed: 3 });
+    expect(sim.players[1].name).toBe('Romans II');
+  });
 });

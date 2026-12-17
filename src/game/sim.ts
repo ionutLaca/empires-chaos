@@ -1,6 +1,6 @@
 import { AiPlayer, PERSONALITIES, type Personality } from './ai';
 import { BASE, BUILDING_DAMAGE_BY_CLASS, CASTLE, CASTLE_WRATH, FIRST_WAVE_DELAY, LANE_WIDTH, PROJECTILE_SPEED, REINFORCEMENTS, TOWER, WAVE_INTERVAL, WORLD_SIZE, waveComposition } from './config';
-import { CIV_BY_ID, isRangedKind, type CivDef, type CivId, type UnitClass, type UnitKind, type UnitStats } from './civs';
+import { CIV_BY_ID, PLAYABLE_CIVS, isRangedKind, type CivDef, type CivId, type UnitClass, type UnitKind, type UnitStats } from './civs';
 import { counterMultiplier } from './counters';
 import { ECONOMY, EFFECTS, UPGRADE_BY_ID, emptyLevels, upgradeLevel, type UpgradeId, type UpgradeLevels } from './economy';
 import {
@@ -107,6 +107,11 @@ export interface Projectile {
 export interface PlayerState {
   slot: number;
   civ: CivDef;
+  /** Numele afișat: al civilizației, cu „II”, „III”… dacă mai mulți jucători au aceeași civilizație. */
+  name: string;
+  /** Culoarea jucătorului (a civilizației; altă culoare pentru dublurile aceleiași civilizații). */
+  color: number;
+  css: string;
   isHuman: boolean;
   castle: Castle;
   /** Turnurile de apărare ale cetății, câte două la fiecare poartă. */
@@ -238,9 +243,11 @@ export class Simulation {
     this.personalityBySlot = personalities;
     this.seed = seed;
     const humans = opts.humanSlots ?? [opts.humanSlot];
+    const looks = playerLooks(opts.civs);
     this.players = opts.civs.map((civId, slot) => ({
       slot,
       civ: CIV_BY_ID[civId],
+      ...looks[slot],
       isHuman: humans.includes(slot),
       personality: humans.includes(slot) ? null : personalities[slot],
       gold: ECONOMY.startGold,
@@ -1113,4 +1120,26 @@ export class Simulation {
   private gap(a: { x: number; y: number; radius: number }, b: { x: number; y: number; radius: number }): number {
     return Math.hypot(a.x - b.x, a.y - b.y) - a.radius - b.radius;
   }
+}
+
+/** Culori de rezervă pentru jucătorii care au aceeași civilizație cu altcineva. */
+const EXTRA_COLORS = ['#e67e22', '#1abc9c', '#ecf0f1', '#e84393'];
+const ROMAN = ['', 'II', 'III', 'IV'];
+
+/**
+ * Numele și culoarea fiecărui jucător. Mai mulți jucători pot avea aceeași civilizație (în multiplayer):
+ * primul păstrează culoarea civilizației, ceilalți primesc o culoare nefolosită și un număr („Romans II”).
+ */
+export function playerLooks(civs: readonly CivId[]): { name: string; color: number; css: string }[] {
+  const used = new Set(civs.map((c) => CIV_BY_ID[c].css));
+  const spare = [...PLAYABLE_CIVS.map((c) => c.css), ...EXTRA_COLORS].filter((c) => !used.has(c));
+  const seen = new Map<CivId, number>();
+  return civs.map((id) => {
+    const civ = CIV_BY_ID[id];
+    const n = seen.get(id) ?? 0;
+    seen.set(id, n + 1);
+    const dup = civs.filter((c) => c === id).length > 1;
+    const css = n === 0 ? civ.css : spare.shift() ?? civ.css;
+    return { name: dup && n > 0 ? `${civ.name} ${ROMAN[n] ?? n + 1}` : civ.name, color: parseInt(css.slice(1), 16), css };
+  });
 }
