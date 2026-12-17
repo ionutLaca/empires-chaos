@@ -1,17 +1,37 @@
 import { AiPlayer, PERSONALITIES, type Personality } from './ai';
-import { BUILDING_DAMAGE_MULT, CASTLE, FIRST_WAVE_DELAY, PROJECTILE_SPEED, WAVE_INTERVAL, WORLD_SIZE, waveComposition } from './config';
-import { CIV_BY_ID, isRangedKind, type CivDef, type CivId, type UnitClass, type UnitKind, type UnitStats } from './civs';
+import { BASE, BUILDING_DAMAGE_BY_CLASS, CASTLE, CASTLE_WRATH, FIRST_WAVE_DELAY, LANE_WIDTH, PROJECTILE_SPEED, REINFORCEMENTS, TOWER, WAVE_INTERVAL, WORLD_SIZE, waveComposition } from './config';
+import { CIV_BY_ID, PLAYABLE_CIVS, isRangedKind, type CivDef, type CivId, type UnitClass, type UnitKind, type UnitStats } from './civs';
 import { counterMultiplier } from './counters';
-import { ECONOMY, EFFECTS, UPGRADE_BY_ID, emptyLevels, reinforcementCost, upgradeLevel, type UpgradeId, type UpgradeLevels } from './economy';
-import { CASTLE_POS, CENTER_NODE, LANE_EDGES, NODES, dist, distToSegment, laneRoute, laneTargets, pathLength, shortestPath, type Vec } from './map';
+import { HERO, type BuffEffect, type HeroAbility } from './heroes';
+import { FORMATIONS, FORMATION_EVENT, formationGold, formationRanks, type FormationId, type FormationPick, type Rank } from './formations';
+import { ECONOMY, EFFECTS, UPGRADE_BY_ID, emptyLevels, upgradeLevel, type UpgradeId, type UpgradeLevels } from './economy';
+import {
+  CASTLE_POS,
+  CENTER_NODE,
+  LANE_EDGES,
+  NODES,
+  baseGates,
+  clampToWalkable,
+  dist,
+  distToSegment,
+  laneRoute,
+  laneTargets,
+  onWalkableGround,
+  pathLength,
+  shortestPath,
+  type GateLayout,
+  type Vec,
+} from './map';
 import { Rng } from './rng';
 import { SpatialGrid } from './spatial';
 
 // Simularea jocului, fără nicio legătură cu grafica. Partea 3D (Three.js) doar desenează starea de aici,
 // așa că logica poate fi testată și rulată mai repede decât timpul real.
 
-export interface Castle {
-  isCastle: true;
+/** O clădire: castelul sau un turn de apărare. Amândouă trag singure în inamicii din rază. */
+export interface Building {
+  isBuilding: true;
+  type: 'castle' | 'tower';
   owner: number;
   x: number;
   y: number;
@@ -23,8 +43,19 @@ export interface Castle {
   cooldown: number;
 }
 
+export interface Castle extends Building {
+  type: 'castle';
+}
+
+/** Un turn de apărare, care păzește una din porțile cetății. */
+export interface Tower extends Building {
+  type: 'tower';
+  /** Indicele porții pe care o păzește (în `PlayerState.gates`). */
+  gate: number;
+}
+
 export interface Unit {
-  isCastle: false;
+  isBuilding: false;
   id: number;
   owner: number;
   kind: UnitKind;
@@ -49,20 +80,26 @@ export interface Unit {
   laneOffset: number;
   /** Timpul rămas din animația de atac (pentru grafică). */
   attackFlash: number;
-  /** Formația din care face parte (doar cu upgrade-ul „Battle Formations”); null = merge pe cont propriu. */
+  /** Efectele temporare de la abilitățile eroilor (de exemplu Testudo), până la momentul `until`. */
+  buffs: ActiveBuff[];
+  /** Aura unui erou aliat din apropiere (recalculată la fiecare pas), sau null. */
+  aura: BuffEffect | null;
+  /** Doar pentru eroi: momentul de la care poate fi folosită din nou fiecare abilitate. */
+  abilityReadyAt: number[];
+  /** Formația din care face parte (după evenimentul formațiilor); null = merge pe cont propriu. */
   formation: Formation | null;
-  /** Locul unității în formație, față de punctul de conducere: câți pași în spate și câți în lateral. */
-  rank: { back: number; side: number };
+  /** Locul unității în formație, față de punctul de conducere. */
+  rank: Rank;
 }
 
 /** Ce are nevoie cineva ca să meargă pe culoare: o unitate sau punctul de conducere al unei formații. */
 interface Walker {
   id: number;
-  /** Raza (0 pentru punctul de conducere al unei formații). */
-  radius: number;
   owner: number;
   x: number;
   y: number;
+  /** Raza (0 pentru punctul de conducere al unei formații). */
+  radius: number;
   targetBase: number;
   path: Vec[];
   waypoint: number;
@@ -71,23 +108,40 @@ interface Walker {
 }
 
 /**
- * O formație de luptă: grupul trimis pe un culoar într-un val, cu upgrade-ul „Battle Formations”.
- * Un punct de conducere (invizibil) merge pe mijlocul culoarului, cu pasul celui mai lent soldat,
- * iar fiecare soldat își ține locul în rânduri față de el: grele și pedestrași în față, arcașii în spate,
- * mașinile de asediu la urmă. Când cineva din grup luptă, toată formația se oprește și luptă împreună.
+ * O formație de luptă: grupul trimis pe un culoar într-un val, după ce jucătorul a ales o formație.
+ * Un punct de conducere (invizibil) merge pe mijlocul culoarului, cu pasul formației,
+ * iar fiecare soldat își ține locul față de el (vezi formationRanks). Când cineva din grup luptă,
+ * toată formația se oprește și luptă împreună. Mașinile de asediu vin la urmă, în ritmul lor.
  */
 export interface Formation extends Walker {
+  type: FormationId;
   /** Direcția de mers (radiani), rotită lin la cotituri ca rândurile să nu se rupă. */
   heading: number;
   members: Unit[];
-  /** Câte secunde a așteptat formația (până acum) după cei rămași în urmă; 0 = nu așteaptă. */
+  /** De câte secunde așteaptă formația soldații rămași în urmă; 0 = nu așteaptă. */
   regroupTime: number;
+  /** Dacă formația luptă acum (pentru șarja penei: bonusul ține câteva secunde de la începutul luptei). */
+  fighting: boolean;
+  chargeUntil: number;
   alive: boolean;
 }
 
-export type Target = Unit | Castle;
+/** Evenimentul formațiilor, cât timp jucătorii aleg (jocul stă pe loc). */
+export interface FormationChoice {
+  wave: number;
+  /** Aurul oferit în locul formației. */
+  gold: number;
+  /** Ce a ales fiecare jucător (null = încă n-a ales). */
+  picks: (FormationPick | null)[];
+}
+
+export type ActiveBuff = BuffEffect & { until: number };
+
+export type Target = Unit | Building;
 
 export interface Projectile {
+  /** Identificator unic (în multiplayer, clientul potrivește proiectilele între două stări primite de la server). */
+  id: number;
   owner: number;
   x: number;
   y: number;
@@ -96,11 +150,12 @@ export interface Projectile {
   originY: number;
   target: Target;
   damage: number;
-  /** Clasa unității care a tras (pentru counter-e); null pentru castele. */
+  /** Clasa unității care a tras (pentru counter-e); null pentru clădiri. */
   attackerClass: UnitClass | null;
-  /** Multiplicatorul de daune dacă ținta e un castel. */
+  /** Multiplicatorul de daune dacă ținta e o clădire. */
   buildingMult: number;
-  fromCastle: boolean;
+  /** Cine a tras: o unitate, castelul sau un turn (pentru grafică: de la ce înălțime pleacă). */
+  source: 'unit' | 'castle' | 'tower';
   /** Cum arată proiectilul: săgeată sau piatră (castelele și mașinile de asediu aruncă pietre). */
   visual: 'arrow' | 'stone';
   alive: boolean;
@@ -109,27 +164,104 @@ export interface Projectile {
 export interface PlayerState {
   slot: number;
   civ: CivDef;
+  /** Numele afișat: al civilizației, cu „II”, „III”… dacă mai mulți jucători au aceeași civilizație. */
+  name: string;
+  /** Culoarea jucătorului (a civilizației; altă culoare pentru dublurile aceleiași civilizații). */
+  color: number;
+  css: string;
   isHuman: boolean;
   castle: Castle;
+  /** Turnurile de apărare ale cetății, câte două la fiecare poartă. */
+  towers: Tower[];
+  /** Porțile cetății, câte una pentru fiecare culoar care pleacă din castel. */
+  gates: GateLayout[];
   /** Personalitatea calculatorului (null pentru jucătorul uman). */
   personality: Personality | null;
+  /** Formația aleasă la evenimentul formațiilor (null = fără formație: fiecare soldat merge cu viteza lui). */
+  formation: FormationId | null;
   gold: number;
   /** Nivelul fiecărui upgrade cumpărat. */
   levels: UpgradeLevels;
   /** De câte ori a cumpărat un val în plus. */
   reinforcements: number;
+  /** Momentul (timpul jocului) de la care abilitatea „Reinforcements” poate fi folosită din nou. */
+  reinforceReadyAt: number;
+  /** Momentul (timpul jocului) de la care abilitatea castelului („Castle Wrath”) poate fi folosită din nou. */
+  wrathReadyAt: number;
+  /** Momentul de la care eroul poate fi cumpărat din nou. */
+  heroReadyAt: number;
+  /** De câte ori a cumpărat eroul. */
+  heroesBought: number;
   kills: number;
   unitsLost: number;
+  /** Statisticile meciului, pentru ecranul de la final. */
+  stats: PlayerStats;
   eliminatedAt: number | null;
   /** Locul final (1 = câștigător), setat la eliminare sau la final. */
   place: number | null;
 }
 
+/** Ce s-a întâmplat cu un jucător pe parcursul meciului (pentru ecranul de statistici). */
+export interface PlayerStats {
+  /** Unități trimise pe hartă, pe tipuri (valuri normale și valuri cumpărate). */
+  unitsTrained: Record<UnitKind, number>;
+  /** Daune făcute unităților inamice (după armură și counter-e). */
+  damageToUnits: number;
+  /** Daune făcute turnurilor și castelelor inamice. */
+  damageToBuildings: number;
+  towersDestroyed: number;
+  castlesDestroyed: number;
+  /** Tot aurul primit: venitul pe secundă și recompensele pentru ucideri și clădiri. */
+  goldEarned: number;
+  goldOnUpgrades: number;
+  goldOnHeroes: number;
+  /** Cea mai mare armată avută pe hartă în același timp. */
+  peakArmy: number;
+}
+
+/** O „fotografie” a meciului, luată la intervale regulate (pentru graficele de la final). */
+export interface StatsSample {
+  time: number;
+  players: {
+    army: number;
+    kills: number;
+    goldEarned: number;
+    /** Viața castelului și a turnurilor, în procente din maxim. */
+    defenses: number;
+  }[];
+}
+
+/** La câte secunde de joc se ia o „fotografie” pentru grafice. */
+export const STATS_SAMPLE_INTERVAL = 5;
+
+const emptyStats = (): PlayerStats => ({
+  unitsTrained: { melee: 0, ranged: 0, heavy: 0, siege: 0, hero: 0 },
+  damageToUnits: 0,
+  damageToBuildings: 0,
+  towersDestroyed: 0,
+  castlesDestroyed: 0,
+  goldEarned: 0,
+  goldOnUpgrades: 0,
+  goldOnHeroes: 0,
+  peakArmy: 0,
+});
+
 export type SimEvent =
   | { type: 'wave'; wave: number }
   | { type: 'castleDestroyed'; slot: number; by: number }
+  | { type: 'towerDestroyed'; slot: number; by: number }
   | { type: 'upgrade'; slot: number; id: UpgradeId; level: number }
   | { type: 'reinforcements'; slot: number }
+  | { type: 'wrath'; slot: number; killed: number }
+  /** Un erou a ieșit din castel, pe culoarul spre baza `lane`. */
+  | { type: 'hero'; slot: number; lane: number }
+  /** Un erou și-a folosit abilitatea `ability` (0 sau 1), cu efectul centrat în (x, y). */
+  | { type: 'heroAbility'; slot: number; ability: number; x: number; y: number }
+  | { type: 'heroDied'; slot: number; by: number }
+  /** A început evenimentul formațiilor: jocul stă pe loc până aleg toți jucătorii. */
+  | { type: 'formationChoice'; wave: number; gold: number }
+  /** Toți au ales: ce a ales fiecare jucător (pe poziții). */
+  | { type: 'formationsChosen'; picks: FormationPick[] }
   | { type: 'gameOver'; winner: number };
 
 export interface SimOptions {
@@ -137,9 +269,16 @@ export interface SimOptions {
   civs: CivId[];
   /** Poziția jucătorului uman; -1 înseamnă că toți patru sunt controlați de calculator. */
   humanSlot: number;
+  /** În multiplayer: toate pozițiile jucate de oameni (dacă e dat, înlocuiește `humanSlot`). */
+  humanSlots?: number[];
   seed?: number;
   /** Personalitatea fiecărui calculator (pe poziții); implicit sunt amestecate la întâmplare. */
   personalities?: Personality[];
+  /**
+   * Evenimentul formațiilor: 'random' (implicit) = apare sau nu, la întâmplare; 'off' = nu apare;
+   * un număr = apare sigur, la începutul valului cu acel număr.
+   */
+  formationEvent?: 'random' | 'off' | number;
 }
 
 const MELEE_AGGRO = 150;
@@ -147,26 +286,23 @@ const RANGED_AGGRO_EXTRA = 60;
 const LEASH_FACTOR = 1.6;
 const RETARGET_INTERVAL = 0.4;
 const WAYPOINT_REACHED = 14;
-const SPAWN_SPACING = 18;
+const SPAWN_SPACING = 11;
 /** Cât de departe de drumul ei poate ajunge o unitate (urmărind inamici) până își alege alt culoar. */
 const OFF_ROUTE = 80;
 
 // Formații de luptă
-/** Câte unități încap pe un rând al formației (culoarul e îngust). */
-const RANK_WIDTH = 3;
-const RANK_SPACING = 20;
 /** Dacă un soldat (nu mașinile de asediu) e mai departe de atât de locul lui, formația îl așteaptă... */
-const REGROUP_LAG = 40;
-/** ...până ajunge la mai puțin de atât. */
-const REGROUP_DONE = 15;
+const REGROUP_LAG = 25;
+/** ...până ajunge la mai puțin de atât... */
+const REGROUP_DONE = 8;
+/** ...dar nu la nesfârșit (de exemplu, un soldat blocat în îmbulzeala unei lupte): după atâtea secunde pleacă. */
+const REGROUP_MAX_WAIT = 3;
 /** Un soldat care a ajuns mai departe de atât de formație (urmărind inamici) iese din ea. */
-const LEAVE_FORMATION = 260;
+const LEAVE_FORMATION = 200;
 /** Cât de repede se rotește formația la cotituri (radiani pe secundă). */
 const TURN_RATE = 1.5;
-/** Formația nu așteaptă la nesfârșit un soldat blocat (de exemplu în îmbulzeala unei lupte): după atâtea secunde pleacă. */
-const REGROUP_MAX_WAIT = 3;
-/** Ajunsă la atâta distanță de castelul țintă, formația se desface și toți atacă. */
-const ASSAULT_DISTANCE = CASTLE.radius + 60;
+/** Ajunsă pe terenul unei cetăți inamice, formația se desface și fiecare atacă (pe la porți) pe cont propriu. */
+const ASSAULT_DISTANCE = BASE.groundRadius + 40;
 
 export class Simulation {
   time = 0;
@@ -174,15 +310,27 @@ export class Simulation {
   nextWaveAt = FIRST_WAVE_DELAY;
   winner: number | null = null;
   readonly players: PlayerState[];
+  /** Evoluția meciului în timp, câte o „fotografie” la fiecare STATS_SAMPLE_INTERVAL secunde și una la final. */
+  readonly history: StatsSample[] = [];
+  private nextSampleAt = 0;
   units: Unit[] = [];
   projectiles: Projectile[] = [];
   formations: Formation[] = [];
+  /** La ce val apare evenimentul formațiilor (null = nu apare în meciul ăsta). */
+  readonly formationWave: number | null;
+  /** Evenimentul formațiilor, cât timp jucătorii aleg; null în rest. Cât timp nu e null, jocul stă pe loc. */
+  formationChoice: FormationChoice | null = null;
+  private formationEventDone = false;
   /** Evenimente noi de la ultima citire; interfața le golește cu takeEvents(). */
   private events: SimEvent[] = [];
   private nextUnitId = 1;
   private readonly rng: Rng;
   private readonly grid = new SpatialGrid<Unit>(WORLD_SIZE, 80);
-  private readonly ais: AiPlayer[] = [];
+  private ais: AiPlayer[] = [];
+  private nextProjectileId = 1;
+  /** Personalitatea pe care o primește fiecare poziție dacă ajunge controlată de calculator. */
+  private readonly personalityBySlot: Personality[];
+  private readonly seed: number;
   /** Pe culoarul din mijloc, după ce baza opusă cade, valurile merg pe rând spre stânga și spre dreapta. */
   private readonly middleTurn = [0, 0, 0, 0];
 
@@ -191,16 +339,28 @@ export class Simulation {
     const seed = opts.seed ?? Date.now();
     this.rng = new Rng(seed);
     const personalities = opts.personalities ?? this.rng.shuffle(PERSONALITIES);
+    this.personalityBySlot = personalities;
+    this.seed = seed;
+    const humans = opts.humanSlots ?? [opts.humanSlot];
+    this.formationWave = pickFormationWave(opts.formationEvent ?? 'random', new Rng(seed * 13 + 5));
+    const looks = playerLooks(opts.civs);
     this.players = opts.civs.map((civId, slot) => ({
       slot,
       civ: CIV_BY_ID[civId],
-      isHuman: slot === opts.humanSlot,
-      personality: slot === opts.humanSlot ? null : personalities[slot],
+      ...looks[slot],
+      isHuman: humans.includes(slot),
+      personality: humans.includes(slot) ? null : personalities[slot],
+      formation: null,
       gold: ECONOMY.startGold,
       levels: emptyLevels(),
       reinforcements: 0,
+      reinforceReadyAt: REINFORCEMENTS.firstReady,
+      wrathReadyAt: CASTLE_WRATH.firstReady,
+      heroReadyAt: 0,
+      heroesBought: 0,
       castle: {
-        isCastle: true,
+        isBuilding: true,
+        type: 'castle',
         owner: slot,
         x: CASTLE_POS[slot].x,
         y: CASTLE_POS[slot].y,
@@ -211,14 +371,87 @@ export class Simulation {
         alive: true,
         cooldown: 0,
       },
+      gates: baseGates(slot),
+      towers: baseGates(slot).flatMap((g, gate) =>
+        g.towers.map(
+          (pos): Tower => ({
+            isBuilding: true,
+            type: 'tower',
+            gate,
+            owner: slot,
+            x: pos.x,
+            y: pos.y,
+            hp: TOWER.hp,
+            maxHp: TOWER.hp,
+            armor: TOWER.armor,
+            radius: TOWER.radius,
+            alive: true,
+            cooldown: 0,
+          }),
+        ),
+      ),
       kills: 0,
       unitsLost: 0,
+      stats: emptyStats(),
       eliminatedAt: null,
       place: null,
     }));
-    for (const p of this.players) {
-      if (p.personality) this.ais.push(new AiPlayer(p.slot, p.personality, new Rng(seed * 31 + p.slot * 7919 + 1)));
+    for (const p of this.players) if (p.personality) this.ais.push(this.makeAi(p.slot, p.personality));
+    this.recordSample();
+  }
+
+  private makeAi(slot: number, personality: Personality): AiPlayer {
+    return new AiPlayer(slot, personality, new Rng(this.seed * 31 + slot * 7919 + 1));
+  }
+
+  /**
+   * Schimbă cine controlează o poziție în timpul meciului (multiplayer): când un om iese din joc,
+   * calculatorul îi preia imperiul; când se întoarce, îl primește înapoi.
+   */
+  setHuman(slot: number, human: boolean): void {
+    const p = this.players[slot];
+    if (p.isHuman === human) return;
+    p.isHuman = human;
+    if (human) {
+      p.personality = null;
+      this.ais = this.ais.filter((a) => a.slot !== slot);
+    } else {
+      p.personality = this.personalityBySlot[slot];
+      const ai = this.makeAi(slot, p.personality);
+      this.ais.push(ai);
+      // Dacă omul iese chiar când se alege formația, calculatorul alege în locul lui (altfel jocul ar sta pe loc).
+      if (this.formationChoice && this.formationChoice.picks[slot] === null) this.chooseFormation(slot, ai.chooseFormation());
     }
+  }
+
+  // ---------------------------------------------------------------- evenimentul formațiilor
+
+  /** Pornește evenimentul: jocul stă pe loc până aleg toți; calculatoarele aleg pe loc. */
+  private openFormationChoice(): void {
+    this.formationEventDone = true;
+    const gold = formationGold(this.wave);
+    // Jucătorii eliminați nu mai au ce alege.
+    this.formationChoice = { wave: this.wave, gold, picks: this.players.map((p) => (p.castle.alive ? null : 'gold')) };
+    this.events.push({ type: 'formationChoice', wave: this.wave, gold });
+    for (const ai of this.ais) if (this.players[ai.slot].castle.alive) this.chooseFormation(ai.slot, ai.chooseFormation());
+  }
+
+  /** Alegerea unui jucător la evenimentul formațiilor. Întoarce false dacă nu se poate (nu e eveniment, a ales deja). */
+  chooseFormation(slot: number, pick: FormationPick): boolean {
+    const c = this.formationChoice;
+    if (!c || c.picks[slot] !== null || !(pick === 'gold' || pick in FORMATIONS)) return false;
+    c.picks[slot] = pick;
+    if (c.picks.every((x) => x !== null)) {
+      for (const p of this.players) {
+        const choice = c.picks[p.slot]!;
+        if (!p.castle.alive) continue;
+        if (choice === 'gold') this.earn(p, c.gold);
+        else p.formation = choice;
+      }
+      this.formationChoice = null;
+      this.events.push({ type: 'formationsChosen', picks: c.picks as FormationPick[] });
+    }
+    return true;
   }
 
   get isOver(): boolean {
@@ -238,6 +471,21 @@ export class Simulation {
 
   aliveSlots(): number[] {
     return this.players.filter((p) => p.castle.alive).map((p) => p.slot);
+  }
+
+  /** O poartă e deschisă pentru inamici când ambele turnuri care o păzesc au fost distruse. */
+  gateOpen(slot: number, gate: number): boolean {
+    return this.players[slot].towers.every((t) => t.gate !== gate || !t.alive);
+  }
+
+  /** Castelul poate fi atacat doar după ce inamicii au deschis cel puțin o poartă a cetății. */
+  castleExposed(slot: number): boolean {
+    return this.players[slot].gates.some((_g, i) => this.gateOpen(slot, i));
+  }
+
+  /** Câte turnuri mai are în picioare un jucător. */
+  towersAlive(slot: number): number {
+    return this.players[slot].towers.filter((t) => t.alive).length;
   }
 
   unitCount(slot: number): number {
@@ -273,53 +521,270 @@ export class Simulation {
     const p = this.players[slot];
     if (cost === null || p.gold < cost) return false;
     p.gold -= cost;
+    p.stats.goldOnUpgrades += cost;
     p.levels[id]++;
     if (id === 'fortify') {
       const extra = CASTLE.hp * EFFECTS.fortifyHpPerLevel;
       p.castle.maxHp += extra;
       p.castle.hp += extra;
+      for (const t of p.towers) {
+        const towerExtra = TOWER.hp * EFFECTS.fortifyHpPerLevel;
+        t.maxHp += towerExtra;
+        if (t.alive) t.hp += towerExtra;
+      }
     }
     this.events.push({ type: 'upgrade', slot, id, level: p.levels[id] });
     return true;
   }
 
-  /** Costul unui val în plus („Reinforcements”), sau null dacă nu se poate cumpăra. */
-  reinforcementCost(slot: number): number | null {
-    if (!this.players[slot].castle.alive || this.isOver) return null;
-    return reinforcementCost(this.wave);
+  // ---------------------------------------------------------------- abilitatea „Reinforcements”
+
+  /** Secundele rămase până când „Reinforcements” poate fi folosit (0 = gata), sau null dacă nu se mai poate. */
+  reinforceCooldown(slot: number): number | null {
+    const p = this.players[slot];
+    if (!p.castle.alive || this.isOver) return null;
+    return Math.max(0, p.reinforceReadyAt - this.time);
   }
 
-  /** Trimite imediat un val în plus, cu aceleași unități ca ultimul val normal. */
+  /**
+   * Trimite imediat un val în plus, gratuit, cu aceleași unități ca ultimul val normal; apoi abilitatea se reîncarcă.
+   * Valurile normale nu se schimbă. Întoarce false dacă nu e gata.
+   */
   callReinforcements(slot: number): boolean {
-    const cost = this.reinforcementCost(slot);
+    if (this.reinforceCooldown(slot) !== 0) return false;
     const p = this.players[slot];
-    if (cost === null || p.gold < cost) return false;
-    p.gold -= cost;
+    p.reinforceReadyAt = this.time + REINFORCEMENTS.cooldown;
     p.reinforcements++;
     this.spawnPlayerWave(p, waveComposition(Math.max(0, this.wave - 1)));
     this.events.push({ type: 'reinforcements', slot });
     return true;
   }
 
+  // ---------------------------------------------------------------- eroul
+
+  /** Eroul viu al unui jucător, dacă are unul pe hartă. */
+  heroOf(slot: number): Unit | undefined {
+    return this.units.find((u) => u.alive && u.owner === slot && u.kind === 'hero');
+  }
+
+  /** Secundele rămase până când eroul poate fi cumpărat din nou (0 = acum), sau null dacă nu se mai poate. */
+  heroCooldown(slot: number): number | null {
+    const p = this.players[slot];
+    if (!p.castle.alive || this.isOver) return null;
+    return Math.max(0, p.heroReadyAt - this.time);
+  }
+
+  /** Costul eroului, sau null dacă acum nu poate fi cumpărat (se reîncarcă sau e deja pe hartă). */
+  heroCost(slot: number): number | null {
+    if (this.heroCooldown(slot) !== 0 || this.heroOf(slot)) return null;
+    return HERO.cost;
+  }
+
+  /** Cumpără eroul și îl trimite pe culoarul spre baza `lane` (una din laneTargets). */
+  buyHero(slot: number, lane: number): boolean {
+    const cost = this.heroCost(slot);
+    const p = this.players[slot];
+    if (cost === null || p.gold < cost || !laneTargets(slot).includes(lane)) return false;
+    const route = this.laneFor(slot, lane);
+    if (!route) return false;
+    p.gold -= cost;
+    p.stats.goldOnHeroes += cost;
+    p.heroReadyAt = this.time + HERO.cooldown;
+    p.heroesBought++;
+    this.spawnGroup(p, route.route, route.targetBase, ['hero']);
+    this.events.push({ type: 'hero', slot, lane });
+    return true;
+  }
+
+  /** Aurele eroilor: fiecare unitate din raza aurei unui erou aliat primește efectul, cât timp e acolo. */
+  private applyAuras(): void {
+    for (const u of this.units) u.aura = null;
+    for (const h of this.units) {
+      if (!h.alive || h.kind !== 'hero') continue;
+      const aura = this.players[h.owner].civ.hero.aura;
+      this.grid.query(h.x, h.y, aura.radius, (o) => {
+        if (o.owner === h.owner && o.alive && dist(o, h) <= aura.radius) o.aura = aura;
+      });
+    }
+  }
+
+  /** Efectele de acum asupra unei unități (aura, abilitățile active și formația), combinate. */
+  private mods(u: Unit): Required<BuffEffect> {
+    const m = { damageMult: 1, armor: 0, attackSpeed: 1, damageTaken: 1 };
+    const add = (b: BuffEffect) => {
+      m.damageMult *= b.damageMult ?? 1;
+      m.armor += b.armor ?? 0;
+      m.attackSpeed *= b.attackSpeed ?? 1;
+      m.damageTaken *= b.damageTaken ?? 1;
+    };
+    if (u.aura) add(u.aura);
+    for (const b of u.buffs) if (b.until > this.time) add(b);
+    if (u.formation) {
+      const def = FORMATIONS[u.formation.type];
+      add(def.bonus);
+      if (def.charge && this.time < u.formation.chargeUntil) add(def.charge);
+    }
+    return m;
+  }
+
+  /** Unitățile vii din jurul unui punct (după distanța până la marginea lor). */
+  private unitsNear(x: number, y: number, radius: number, pick: (o: Unit) => boolean): Unit[] {
+    const out: Unit[] = [];
+    this.grid.query(x, y, radius + 15, (o) => {
+      if (o.alive && pick(o) && Math.hypot(o.x - x, o.y - y) - o.radius <= radius) out.push(o);
+    });
+    return out;
+  }
+
+  /** Eroul își folosește singur abilitățile, când are sens (destui inamici în jur, aliați răniți etc.). */
+  private updateHeroAbilities(h: Unit): void {
+    const def = this.players[h.owner].civ.hero;
+    def.abilities.forEach((a, i) => {
+      if (this.time < h.abilityReadyAt[i] || !h.alive) return;
+      const at = this.castHeroAbility(h, a);
+      if (!at) return;
+      h.abilityReadyAt[i] = this.time + a.cooldown;
+      this.events.push({ type: 'heroAbility', slot: h.owner, ability: i, x: at.x, y: at.y });
+    });
+  }
+
+  /** Folosește abilitatea, dacă situația o cere; întoarce centrul efectului sau null dacă n-a folosit-o. */
+  private castHeroAbility(h: Unit, a: HeroAbility): Vec | null {
+    const enemy = (o: Unit) => o.owner !== h.owner;
+    const ally = (o: Unit) => o.owner === h.owner;
+    switch (a.type) {
+      case 'buff': {
+        const enemies = this.unitsNear(h.x, h.y, a.radius + 60, enemy).length;
+        const hurt = a.whenHurt !== undefined && h.hp / h.maxHp <= a.whenHurt && enemies > 0;
+        if (enemies < a.minEnemies && !hurt) return null;
+        const targets = a.selfOnly ? [h] : this.unitsNear(h.x, h.y, a.radius, ally);
+        for (const t of targets) t.buffs.push({ ...a.effect, until: this.time + a.duration });
+        return h;
+      }
+      case 'nova': {
+        const hit = this.unitsNear(h.x, h.y, a.radius, enemy);
+        if (hit.length < a.minEnemies) return null;
+        for (const t of hit) this.dealDamage(t, a.damage, h.owner, 1, null);
+        return h;
+      }
+      case 'volley': {
+        // Ținta: inamicul din rază cu cei mai mulți inamici în jurul lui.
+        let best: Unit | null = null;
+        let bestHits: Unit[] = [];
+        for (const c of this.unitsNear(h.x, h.y, a.range, enemy)) {
+          const hits = this.unitsNear(c.x, c.y, a.radius, enemy);
+          if (hits.length > bestHits.length) {
+            best = c;
+            bestHits = hits;
+          }
+        }
+        if (!best || bestHits.length < a.minEnemies) return null;
+        const at = { x: best.x, y: best.y };
+        for (const t of bestHits) this.dealDamage(t, a.damage, h.owner, 1, null);
+        return at;
+      }
+      case 'heal': {
+        const allies = this.unitsNear(h.x, h.y, a.radius, ally);
+        const missing = allies.reduce((s, o) => s + o.maxHp - o.hp, 0);
+        if (missing < a.minMissing) return null;
+        for (const o of allies) o.hp = Math.min(o.maxHp, o.hp + o.maxHp * a.fraction);
+        return h;
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- abilitatea castelului
+
+  /** Secundele rămase până când abilitatea castelului poate fi folosită (0 = gata), sau null dacă nu se mai poate. */
+  wrathCooldown(slot: number): number | null {
+    const p = this.players[slot];
+    if (!p.castle.alive || this.isOver) return null;
+    return Math.max(0, p.wrathReadyAt - this.time);
+  }
+
+  /**
+   * True dacă punctul e în zona abilității castelului: în cercul din jurul cetății
+   * sau pe unul din culoarele care pleacă din castel, până la CASTLE_WRATH.laneReach de castel.
+   */
+  inWrathZone(slot: number, p: Vec): boolean {
+    const c = this.players[slot].castle;
+    if (dist(p, c) <= CASTLE_WRATH.radius) return true;
+    for (const g of this.players[slot].gates) {
+      const along = (p.x - c.x) * g.dir.x + (p.y - c.y) * g.dir.y;
+      const across = Math.abs(-(p.x - c.x) * g.dir.y + (p.y - c.y) * g.dir.x);
+      if (along >= 0 && along <= CASTLE_WRATH.laneReach && across <= LANE_WIDTH / 2 + 10) return true;
+    }
+    return false;
+  }
+
+  /** Câte unități inamice sunt acum în zona abilității castelului. */
+  enemiesInWrathZone(slot: number): number {
+    let n = 0;
+    for (const u of this.units) if (u.alive && u.owner !== slot && this.inWrathZone(slot, u)) n++;
+    return n;
+  }
+
+  /**
+   * „Castle Wrath”: ucide pe loc toate unitățile inamice din jurul cetății și de pe culoarele ei (până la o distanță),
+   * apoi abilitatea se reîncarcă. Întoarce false dacă nu e gata.
+   */
+  castWrath(slot: number): boolean {
+    if (this.wrathCooldown(slot) !== 0) return false;
+    const p = this.players[slot];
+    p.wrathReadyAt = this.time + CASTLE_WRATH.cooldown;
+    let killed = 0;
+    for (const u of this.units) {
+      if (!u.alive || u.owner === slot || !this.inWrathZone(slot, u)) continue;
+      if (u.kind === 'hero') {
+        // Eroii nu mor pe loc: pierd o parte din viața maximă.
+        this.dealDamage(u, u.maxHp * CASTLE_WRATH.heroDamage, slot, 1, null, true);
+        if (!u.alive) killed++;
+        continue;
+      }
+      p.stats.damageToUnits += u.hp;
+      u.hp = 0;
+      u.alive = false;
+      p.kills++;
+      this.earn(p, u.stats.bounty);
+      this.players[u.owner].unitsLost++;
+      killed++;
+    }
+    for (const pr of this.projectiles) if (!pr.target.alive) pr.alive = false;
+    this.events.push({ type: 'wrath', slot, killed });
+    return true;
+  }
+
   /** Daunele unei unități, cu upgrade-ul „Forged Weapons” (se aplică și unităților deja pe hartă). */
   unitDamage(u: Unit): number {
-    return u.stats.damage * (1 + EFFECTS.attackPerLevel * this.players[u.owner].levels.attack);
+    return u.stats.damage * (1 + EFFECTS.attackPerLevel * this.players[u.owner].levels.attack) * this.mods(u).damageMult;
   }
 
   /** Armura unei entități; la unități include upgrade-ul „Tempered Armor”. */
   armorOf(t: Target): number {
-    return t.isCastle ? t.armor : t.stats.armor + EFFECTS.armorPerLevel * this.players[t.owner].levels.armor;
+    return t.isBuilding ? t.armor : t.stats.armor + EFFECTS.armorPerLevel * this.players[t.owner].levels.armor + this.mods(t).armor;
   }
 
   castleDamage(slot: number): number {
     return CASTLE.damage * (1 + EFFECTS.fortifyDamagePerLevel * this.players[slot].levels.fortify);
   }
 
+  /** Daunele unei clădiri (castel sau turn), cu upgrade-ul „Fortify Castle”. */
+  buildingDamage(b: Building): number {
+    const base = b.type === 'castle' ? CASTLE.damage : TOWER.damage;
+    return base * (1 + EFFECTS.fortifyDamagePerLevel * this.players[b.owner].levels.fortify);
+  }
+
   step(dt: number): void {
-    if (this.isOver) return;
+    // Cât timp jucătorii aleg formațiile, jocul stă pe loc.
+    if (this.isOver || this.formationChoice) return;
+    if (!this.formationEventDone && this.wave === this.formationWave && this.time + dt >= this.nextWaveAt) {
+      // Evenimentul vine chiar înaintea valului, ca valul acesta să plece deja în formație.
+      this.openFormationChoice();
+      if (this.formationChoice) return;
+    }
     this.time += dt;
 
-    for (const p of this.players) if (p.castle.alive) p.gold += this.income(p.slot) * dt;
+    for (const p of this.players) if (p.castle.alive) this.earn(p, this.income(p.slot) * dt);
     for (const ai of this.ais) ai.update(this);
 
     if (this.time >= this.nextWaveAt) {
@@ -331,10 +796,15 @@ export class Simulation {
 
     this.grid.clear();
     for (const u of this.units) if (u.alive) this.grid.insert(u);
+    this.applyAuras();
 
     for (const f of this.formations) if (f.alive) this.updateFormation(f, dt);
     for (const u of this.units) if (u.alive) this.updateUnit(u, dt);
-    for (const p of this.players) if (p.castle.alive) this.updateCastle(p.castle, dt);
+    for (const p of this.players) {
+      if (!p.castle.alive) continue;
+      this.updateBuilding(p.castle, dt);
+      for (const t of p.towers) if (t.alive) this.updateBuilding(t, dt);
+    }
     for (const pr of this.projectiles) if (pr.alive) this.updateProjectile(pr, dt);
 
     this.separate();
@@ -342,6 +812,44 @@ export class Simulation {
     this.units = this.units.filter((u) => u.alive);
     this.projectiles = this.projectiles.filter((p) => p.alive);
     this.formations = this.formations.filter((f) => f.alive);
+
+    const army = this.armySizes();
+    for (const p of this.players) p.stats.peakArmy = Math.max(p.stats.peakArmy, army[p.slot]);
+    // La fiecare castel distrus se ia o „fotografie” în plus, chiar atunci (în destroyCastle).
+    if (!this.isOver && this.time >= this.nextSampleAt) this.recordSample();
+  }
+
+  // ---------------------------------------------------------------- statistici
+
+  private earn(p: PlayerState, amount: number): void {
+    p.gold += amount;
+    p.stats.goldEarned += amount;
+  }
+
+  /** Câte unități vii are fiecare jucător pe hartă. */
+  private armySizes(): number[] {
+    const count = [0, 0, 0, 0];
+    for (const u of this.units) if (u.alive) count[u.owner]++;
+    return count;
+  }
+
+  private recordSample(): void {
+    this.history.push(this.snapshot());
+    this.nextSampleAt = Math.max(this.nextSampleAt, Math.floor(this.time / STATS_SAMPLE_INTERVAL + 1) * STATS_SAMPLE_INTERVAL);
+  }
+
+  /** Starea de acum a meciului, în aceeași formă ca „fotografiile” din `history`. */
+  snapshot(): StatsSample {
+    const army = this.armySizes();
+    return {
+      time: this.time,
+      players: this.players.map((p) => {
+        const buildings = [p.castle, ...p.towers];
+        const hp = buildings.reduce((sum, b) => sum + (b.alive ? b.hp : 0), 0);
+        const max = buildings.reduce((sum, b) => sum + b.maxHp, 0);
+        return { army: army[p.slot], kills: p.kills, goldEarned: p.stats.goldEarned, defenses: (hp / max) * 100 };
+      }),
+    };
   }
 
   // ---------------------------------------------------------------- valuri
@@ -392,15 +900,15 @@ export class Simulation {
     const len = Math.hypot(first.x - origin.x, first.y - origin.y);
     const dir = { x: (first.x - origin.x) / len, y: (first.y - origin.y) / len };
     const start = CASTLE.radius + 16;
-    if (player.levels.formation > 0 && kinds.length > 1) {
-      this.spawnFormation(player, route, targetBase, kinds, origin, dir, start);
+    if (player.formation && kinds.length > 1) {
+      this.spawnFormation(player, player.formation, route, targetBase, kinds, origin, dir, start);
       return;
     }
     kinds.forEach((kind, i) => {
       // Unitățile grele și cei de corp la corp merg în față, arcașii și mașinile de asediu în spate.
       const row = Math.floor(i / 2);
       const ahead = start + (kinds.length / 2 - row) * SPAWN_SPACING;
-      const offset = (i % 2 === 0 ? -1 : 1) * this.rng.range(4, 20);
+      const offset = (i % 2 === 0 ? -1 : 1) * this.rng.range(3, 16);
       const u = this.createUnit(player.slot, kind, origin.x + dir.x * ahead - dir.y * offset, origin.y + dir.y * ahead + dir.x * offset);
       u.targetBase = targetBase;
       u.path = route.slice(1).map((n) => NODES[n]);
@@ -409,30 +917,14 @@ export class Simulation {
     });
   }
 
-  /** Un grup care pleacă în formație: rânduri de câte RANK_WIDTH, cu un rând nou la fiecare tip de luptător. */
-  private spawnFormation(player: PlayerState, route: number[], targetBase: number, kinds: UnitKind[], origin: Vec, dir: Vec, start: number): void {
-    // Grele și pedestrași în față, arcașii în spate, mașinile de asediu la urmă (ordinea din waveKinds).
-    const line = (k: UnitKind) => (k === 'siege' ? 2 : isRangedKind(k) ? 1 : 0);
-    const ranks: { back: number; side: number }[] = [];
-    let row = -1;
-    let col = RANK_WIDTH;
-    let rowSize = 0;
-    kinds.forEach((kind, i) => {
-      if (col >= RANK_WIDTH || (i > 0 && line(kind) !== line(kinds[i - 1]))) {
-        row++;
-        col = 0;
-        // Câte unități are rândul ăsta (ultimul rând al unui tip poate fi incomplet: rămâne centrat).
-        let same = 0;
-        while (i + same < kinds.length && line(kinds[i + same]) === line(kind)) same++;
-        rowSize = Math.min(RANK_WIDTH, same);
-      }
-      ranks.push({ back: row * RANK_SPACING, side: (col - (rowSize - 1) / 2) * RANK_SPACING });
-      col++;
-    });
-    const depth = row * RANK_SPACING;
+  /** Un grup care pleacă în formație (vezi formationRanks pentru forma fiecărei formații). */
+  private spawnFormation(player: PlayerState, type: FormationId, route: number[], targetBase: number, kinds: UnitKind[], origin: Vec, dir: Vec, start: number): void {
+    const ranks = formationRanks(type, kinds);
+    const depth = Math.max(...ranks.map((r) => r.back));
     const f: Formation = {
       id: this.nextUnitId++,
       owner: player.slot,
+      type,
       x: origin.x + dir.x * (start + depth),
       y: origin.y + dir.y * (start + depth),
       radius: 0,
@@ -444,6 +936,8 @@ export class Simulation {
       heading: Math.atan2(dir.y, dir.x),
       members: [],
       regroupTime: 0,
+      fighting: false,
+      chargeUntil: 0,
       alive: true,
     };
     kinds.forEach((kind, i) => {
@@ -460,7 +954,7 @@ export class Simulation {
   }
 
   /** Locul unui soldat în formație, pe hartă. */
-  private rankPosition(f: Formation, rank: { back: number; side: number }): Vec {
+  private rankPosition(f: Formation, rank: Rank): Vec {
     const fx = Math.cos(f.heading);
     const fy = Math.sin(f.heading);
     return { x: f.x - fx * rank.back - fy * rank.side, y: f.y - fy * rank.back + fx * rank.side };
@@ -480,7 +974,7 @@ export class Simulation {
     // Toți jucătorii (oameni sau calculator) au exact statisticile civilizației lor: un singur nivel de dificultate.
     const stats = this.players[slot].civ.units[kind];
     const u: Unit = {
-      isCastle: false,
+      isBuilding: false,
       id: this.nextUnitId++,
       owner: slot,
       kind,
@@ -500,9 +994,13 @@ export class Simulation {
       segmentStart: { x, y },
       laneOffset: 0,
       attackFlash: 0,
+      buffs: [],
+      aura: null,
+      abilityReadyAt: kind === 'hero' ? [this.time + HERO.firstCast, this.time + HERO.firstCast] : [],
       formation: null,
       rank: { back: 0, side: 0 },
     };
+    this.players[slot].stats.unitsTrained[kind]++;
     this.units.push(u);
     return u;
   }
@@ -513,6 +1011,12 @@ export class Simulation {
     u.cooldown -= dt;
     u.attackFlash = Math.max(0, u.attackFlash - dt);
     u.retargetIn -= dt;
+    if (u.buffs.length > 0) u.buffs = u.buffs.filter((b) => b.until > this.time);
+    if (u.kind === 'hero') {
+      u.hp = Math.min(u.maxHp, u.hp + HERO.regen * dt);
+      if (u.retargetIn <= 0) this.updateHeroAbilities(u);
+      if (!u.alive) return;
+    }
 
     const aggro = isRangedKind(u.kind) ? u.stats.range + RANGED_AGGRO_EXTRA : MELEE_AGGRO;
 
@@ -521,10 +1025,12 @@ export class Simulation {
     // 2. dacă nu vede pe nimeni, dar urmărea deja pe cineva care n-a fugit prea departe, continuă urmărirea;
     // 3. altfel merge pe culoarul ei și atacă primul inamic care îi iese în cale.
     //    Dacă urmărirea a dus-o pe alt culoar, continuă pe culoarul unde a ajuns (vezi followPath).
-    if (u.target && (!u.target.alive || this.gap(u, u.target) > aggro * LEASH_FACTOR)) u.target = null;
+    const leash = LEASH_FACTOR * (u.formation ? FORMATIONS[u.formation.type].leash : 1);
+    if (u.target && (!u.target.alive || this.gap(u, u.target) > aggro * leash)) u.target = null;
     if (u.retargetIn <= 0) {
       u.retargetIn = RETARGET_INTERVAL;
-      u.target = this.findTarget(u, aggro) ?? (u.target?.alive ? u.target : null);
+      const old = u.target;
+      u.target = this.findTarget(u, aggro) ?? (old?.alive && this.canEngage(u, old, this.gap(u, old)) ? old : null);
     }
 
     const t = u.target;
@@ -544,36 +1050,44 @@ export class Simulation {
       this.moveToward(u, pos.x, pos.y, u.stats.speed, dt);
       return;
     }
+
+    // Lângă o cetate inamică, zidul nu se poate trece decât pe la porți: ocolește zidul spre cea mai apropiată.
+    const detour = this.wallDetour(u);
+    if (detour) {
+      this.moveToward(u, detour.x, detour.y, u.stats.speed, dt);
+      return;
+    }
     this.followPath(u, u.stats.speed, dt);
   }
 
   // ---------------------------------------------------------------- formații
 
   private updateFormation(f: Formation, dt: number): void {
-    f.members = f.members.filter((m) => m.alive && m.formation === f);
     // Cine a fugit prea departe (urmărind inamici) iese din formație și își continuă singur drumul.
     for (const m of f.members) {
-      if (Math.hypot(m.x - f.x, m.y - f.y) > LEAVE_FORMATION) this.leaveFormation(m);
+      if (m.alive && m.formation === f && Math.hypot(m.x - f.x, m.y - f.y) > LEAVE_FORMATION) this.leaveFormation(m);
     }
-    f.members = f.members.filter((m) => m.formation === f);
-    // Mașinile de asediu merg la urmă, în ritmul lor: formația nu le așteaptă.
+    f.members = f.members.filter((m) => m.alive && m.formation === f);
+    // Mașinile de asediu merg la urmă, în ritmul lor: formația nu le așteaptă (în afară de zidul de scuturi).
+    const def = FORMATIONS[f.type];
     const marchers = f.members.filter((m) => m.kind !== 'siege');
-    // Formația se desface când au rămas prea puțini sau când a ajuns la castelul inamic (asaltul se dă liber).
-    const last = f.path[f.path.length - 1];
-    const atCastle = f.waypoint === f.path.length - 1 && last && Math.hypot(last.x - f.x, last.y - f.y) < ASSAULT_DISTANCE;
-    if (marchers.length < 2 || atCastle) {
+    const siege = f.members.filter((m) => m.kind === 'siege');
+    const waited = def.waitsForSiege ? f.members : marchers;
+    // Formația se desface când au rămas prea puțini sau când a ajuns la o cetate inamică (asaltul se dă liber).
+    const atFortress = this.players.some((p) => p.slot !== f.owner && p.castle.alive && dist(f, p.castle) < ASSAULT_DISTANCE);
+    if (marchers.length < 2 || atFortress) {
       for (const m of f.members) this.leaveFormation(m);
       f.alive = false;
       return;
     }
 
     const fighting = f.members.some((m) => m.target !== null);
+    if (fighting && !f.fighting && def.chargeSeconds) f.chargeUntil = this.time + def.chargeSeconds;
+    f.fighting = fighting;
     let lag = 0;
-    let speed = Infinity;
-    for (const m of marchers) {
+    for (const m of waited) {
       const pos = this.rankPosition(f, m.rank);
       lag = Math.max(lag, Math.hypot(pos.x - m.x, pos.y - m.y));
-      speed = Math.min(speed, m.stats.speed);
     }
     // Așteaptă soldații rămași în urmă (cu histerezis), dar nu la nesfârșit.
     if (fighting || lag < REGROUP_DONE) f.regroupTime = 0;
@@ -582,14 +1096,12 @@ export class Simulation {
 
     if (!fighting && !regrouping) {
       const before = { x: f.x, y: f.y };
-      this.followPath(f, speed, dt);
+      const pace = def.waitsForSiege && siege.length > 0 ? Math.min(...siege.map((m) => m.stats.speed)) : def.pace(marchers.map((m) => m.stats.speed));
+      this.followPath(f, pace, dt);
       // Formația se întoarce lin spre direcția în care merge.
       const wp = f.path[f.waypoint];
-      const aim = wp && Math.hypot(wp.x - f.x, wp.y - f.y) > 1 ? wp : null;
-      if (aim && (f.x !== before.x || f.y !== before.y)) {
-        const want = Math.atan2(aim.y - f.y, aim.x - f.x);
-        let diff = want - f.heading;
-        diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+      if (wp && Math.hypot(wp.x - f.x, wp.y - f.y) > 1 && (f.x !== before.x || f.y !== before.y)) {
+        const diff = Math.atan2(Math.sin(Math.atan2(wp.y - f.y, wp.x - f.x) - f.heading), Math.cos(Math.atan2(wp.y - f.y, wp.x - f.x) - f.heading));
         f.heading += Math.sign(diff) * Math.min(Math.abs(diff), TURN_RATE * dt);
       }
     }
@@ -597,6 +1109,7 @@ export class Simulation {
       m.targetBase = f.targetBase;
       m.path = f.path;
       m.waypoint = f.waypoint;
+      m.segmentStart = f.segmentStart;
     }
   }
 
@@ -605,6 +1118,35 @@ export class Simulation {
     u.formation = null;
     u.laneOffset = 0;
     this.replan(u);
+  }
+
+  /**
+   * Dacă unitatea merge spre castelul unei cetăți inamice, e în afara zidului și nu poate ajunge la castel
+   * în linie dreaptă, întoarce poarta spre care trebuie să meargă (o poartă deschisă, dacă există).
+   */
+  private wallDetour(u: Unit): Vec | null {
+    const wp = u.path[u.waypoint];
+    const slot = wp ? CASTLE_POS.indexOf(wp) : -1;
+    if (slot < 0 || slot === u.owner) return null;
+    const p = this.players[slot];
+    const d = dist(u, p.castle);
+    if (!p.castle.alive || d <= BASE.wallRadius || d > BASE.groundRadius || this.walkLineClear(u, p.castle, u.owner)) return null;
+    const open = p.gates.filter((_g, i) => this.gateOpen(slot, i));
+    let best: Vec | null = null;
+    let bestD = Infinity;
+    for (const g of open.length > 0 ? open : p.gates) {
+      const ahead = BASE.wallRadius + BASE.towerAhead;
+      const at = { x: p.castle.x + g.dir.x * ahead, y: p.castle.y + g.dir.y * ahead };
+      const d = dist(u, at);
+      if (d < bestD) {
+        bestD = d;
+        best = at;
+      }
+    }
+    if (!best || bestD <= 25) return null;
+    // Ocolul nu e o abatere de la drum: când ajunge la poartă, merge drept spre castel (followPath).
+    u.segmentStart = { x: u.x, y: u.y };
+    return best;
   }
 
   private followPath(u: Walker, speed: number, dt: number): void {
@@ -638,7 +1180,9 @@ export class Simulation {
   /**
    * Alege un drum nou, de unde se află unitatea acum: pe culoarul cel mai apropiat de ea,
    * spre cea mai apropiată bază inamică încă în picioare (măsurat pe culoare).
-   * Așa, o unitate care a urmărit un inamic pe alt culoar continuă lupta acolo, în loc să se întoarcă.
+   * Așa, o unitate care a urmărit un inamic pe alt culoar continuă lupta acolo, în loc să se întoarcă:
+   * dacă a intrat pe culoar dintr-un nod al vechiului ei drum, merge mai departe spre capătul celălalt
+   * (chiar dacă acolo e o bază distrusă), fără să mai treacă înapoi pe același culoar.
    */
   private replan(u: Walker): void {
     let edge = LANE_EDGES[0];
@@ -650,12 +1194,29 @@ export class Simulation {
         edge = e;
       }
     }
+    const oldNodes = [u.segmentStart, ...u.path].map((p) => NODES.indexOf(p)).filter((n) => n >= 0);
+    const cameFrom = edge.filter((n) => oldNodes.includes(n));
+    const ahead = edge.find((n) => !cameFrom.includes(n));
+    const forward = cameFrom.length === 1 && ahead !== undefined && ahead !== u.owner;
+    const best = (forward && this.bestRoute(u, [ahead], edge)) || this.bestRoute(u, edge);
+    u.waypoint = 0;
+    u.segmentStart = { x: u.x, y: u.y };
+    if (!best) {
+      u.path = [];
+      return;
+    }
+    u.targetBase = best[best.length - 1];
+    u.path = best.map((n) => NODES[n]);
+  }
+
+  /** Cel mai scurt drum de la unitate, prin unul din nodurile `starts`, spre o bază inamică încă în picioare. */
+  private bestRoute(u: Walker, starts: number[], avoid?: [number, number]): number[] | null {
     let best: number[] | null = null;
     let bestLen = Infinity;
-    for (const end of edge) {
+    for (const end of starts) {
       for (const p of this.players) {
         if (p.slot === u.owner || !p.castle.alive) continue;
-        const nodes = shortestPath(end, p.slot);
+        const nodes = shortestPath(end, p.slot, avoid);
         if (nodes.length === 0) continue;
         // La egalitate (de exemplu din centru, spre doi vecini la fel de departe), unitățile se împart după id.
         const len = dist(u, NODES[end]) + pathLength(nodes) + ((p.slot + u.id) % 4) * 0.01;
@@ -665,14 +1226,7 @@ export class Simulation {
         }
       }
     }
-    u.waypoint = 0;
-    u.segmentStart = { x: u.x, y: u.y };
-    if (!best) {
-      u.path = [];
-      return;
-    }
-    u.targetBase = best[best.length - 1];
-    u.path = best.map((n) => NODES[n]);
+    return best;
   }
 
   /** Cea mai apropiată bază inamică încă în viață, măsurată pe culoare de la nodul dat. */
@@ -691,38 +1245,77 @@ export class Simulation {
   }
 
   /**
-   * Cel mai apropiat inamic pe care îl vede unitatea (unitate sau castel, după distanța dintre margini).
-   * Excepție: mașinile de asediu trag în castele de câte ori au unul în rază, fiindcă pentru asta există.
+   * Cel mai apropiat inamic pe care îl vede unitatea (unitate sau clădire, după distanța dintre margini)
+   * și la care poate ajunge: unitățile nu calcă pe iarbă și nu trec prin zid, deci un inamic de pe alt culoar
+   * (peste iarbă) e ignorat, dacă nu e deja în raza de tragere.
+   * Excepție: mașinile de asediu trag în clădiri de câte ori au una în rază, fiindcă pentru asta există.
+   * Castelul poate fi atacat doar după ce o poartă a cetății a fost deschisă (ambele ei turnuri distruse).
    */
   private findTarget(u: Unit, aggro: number): Target | null {
-    const castle = this.nearestCastle(u, aggro);
-    if (castle && u.kind === 'siege') return castle;
-    let best: Target | null = castle;
-    let bestGap = castle ? this.gap(u, castle) : aggro;
+    const buildings: { t: Target; g: number }[] = [];
+    for (const p of this.players) {
+      if (p.slot === u.owner || !p.castle.alive) continue;
+      const list: Building[] = p.towers.filter((t) => t.alive);
+      if (this.castleExposed(p.slot)) list.push(p.castle);
+      for (const b of list) {
+        const g = this.gap(u, b);
+        if (g <= aggro) buildings.push({ t: b, g });
+      }
+    }
+    const byGap = (a: { g: number }, b: { g: number }) => a.g - b.g;
+    if (u.kind === 'siege') {
+      for (const c of buildings.sort(byGap)) if (this.canEngage(u, c.t, c.g)) return c.t;
+    }
+    const all = buildings;
     this.grid.query(u.x, u.y, aggro + 25, (o) => {
       if (o.owner === u.owner || !o.alive) return;
       const g = this.gap(u, o);
-      if (g < bestGap) {
-        bestGap = g;
-        best = o;
-      }
+      if (g <= aggro) all.push({ t: o, g });
     });
-    return best;
+    for (const c of all.sort(byGap)) if (this.canEngage(u, c.t, c.g)) return c.t;
+    return null;
   }
 
-  private nearestCastle(u: Unit, aggro: number): Castle | null {
-    let best: Castle | null = null;
-    let bestGap = aggro;
-    for (const p of this.players) {
-      const c = p.castle;
-      if (c.owner === u.owner || !c.alive) continue;
-      const g = this.gap(u, c);
-      if (g <= bestGap) {
-        bestGap = g;
-        best = c;
-      }
+  /** True dacă unitatea poate lovi ținta: e deja în raza ei de tragere, sau poate merge până la ea. */
+  private canEngage(u: Unit, t: Target, gap: number): boolean {
+    if (isRangedKind(u.kind) && gap <= u.stats.range) return true;
+    return this.walkLineClear(u, t, u.owner);
+  }
+
+  /** True dacă drumul în linie dreaptă de la `from` până la marginea țintei rămâne pe teren de mers și nu trece prin zid. */
+  private walkLineClear(from: Vec & { radius: number }, t: { x: number; y: number; radius: number }, owner: number): boolean {
+    const d = dist(from, t);
+    const len = Math.max(0, d - t.radius);
+    const steps = Math.ceil(len / 8);
+    for (let i = 1; i <= steps; i++) {
+      const k = (i / steps) * (len / (d || 1));
+      const p = { x: from.x + (t.x - from.x) * k, y: from.y + (t.y - from.y) * k };
+      if (!onWalkableGround(p) || this.wallAt(p, from.radius, owner)) return false;
     }
-    return best;
+    return true;
+  }
+
+  /**
+   * Dacă un cerc de rază r cu centrul în p atinge zidul unei cetăți (în afara porților pe care le poate folosi),
+   * întoarce cetatea și dacă cercul e pe partea dinăuntru a zidului. Porțile proprii sunt mereu deschise;
+   * porțile unei cetăți inamice se deschid când ambele turnuri care le păzesc au fost distruse.
+   */
+  private wallAt(p: Vec, r: number, owner: number): { slot: number; inside: boolean } | null {
+    for (const pl of this.players) {
+      if (!pl.castle.alive) continue;
+      const dx = p.x - pl.castle.x;
+      const dy = p.y - pl.castle.y;
+      const d = Math.hypot(dx, dy);
+      if (Math.abs(d - BASE.wallRadius) >= BASE.wallHalfThickness + r) continue;
+      const inGate = pl.gates.some(
+        (g, i) =>
+          dx * g.dir.x + dy * g.dir.y > 0 &&
+          Math.abs(-dx * g.dir.y + dy * g.dir.x) <= LANE_WIDTH / 2 - r &&
+          (pl.slot === owner || this.gateOpen(pl.slot, i)),
+      );
+      if (!inGate) return { slot: pl.slot, inside: d < BASE.wallRadius };
+    }
+    return null;
   }
 
   private moveToward(u: { x: number; y: number }, tx: number, ty: number, speed: number, dt: number): void {
@@ -736,13 +1329,14 @@ export class Simulation {
   }
 
   private attack(u: Unit, t: Target): void {
-    u.cooldown = u.stats.attackCooldown;
+    u.cooldown = u.stats.attackCooldown / this.mods(u).attackSpeed;
     u.attackFlash = 0.12;
-    const buildingMult = u.stats.buildingMult ?? BUILDING_DAMAGE_MULT;
+    const buildingMult = u.stats.buildingMult ?? BUILDING_DAMAGE_BY_CLASS[u.stats.unitClass];
     if (!isRangedKind(u.kind)) {
       this.dealDamage(t, this.unitDamage(u), u.owner, buildingMult, u.stats.unitClass);
     } else {
       this.projectiles.push({
+        id: this.nextProjectileId++,
         owner: u.owner,
         x: u.x,
         y: u.y,
@@ -752,7 +1346,7 @@ export class Simulation {
         damage: this.unitDamage(u),
         attackerClass: u.stats.unitClass,
         buildingMult,
-        fromCastle: false,
+        source: 'unit',
         visual: u.kind === 'siege' ? 'stone' : 'arrow',
         alive: true,
       });
@@ -761,33 +1355,35 @@ export class Simulation {
 
   // ---------------------------------------------------------------- castele și proiectile
 
-  private updateCastle(c: Castle, dt: number): void {
-    c.cooldown -= dt;
-    if (c.cooldown > 0) return;
+  private updateBuilding(b: Building, dt: number): void {
+    b.cooldown -= dt;
+    if (b.cooldown > 0) return;
+    const range = b.type === 'castle' ? CASTLE.range : TOWER.range;
     let best: Unit | null = null;
-    let bestGap = CASTLE.range;
-    this.grid.query(c.x, c.y, CASTLE.range + c.radius + 10, (o) => {
-      if (o.owner === c.owner || !o.alive) return;
-      const g = this.gap(c, o);
+    let bestGap = range;
+    this.grid.query(b.x, b.y, range + b.radius + 10, (o) => {
+      if (o.owner === b.owner || !o.alive) return;
+      const g = this.gap(b, o);
       if (g < bestGap) {
         bestGap = g;
         best = o;
       }
     });
     if (best) {
-      c.cooldown = CASTLE.attackCooldown;
+      b.cooldown = b.type === 'castle' ? CASTLE.attackCooldown : TOWER.attackCooldown;
       this.projectiles.push({
-        owner: c.owner,
-        x: c.x,
-        y: c.y,
-        originX: c.x,
-        originY: c.y,
+        id: this.nextProjectileId++,
+        owner: b.owner,
+        x: b.x,
+        y: b.y,
+        originX: b.x,
+        originY: b.y,
         target: best,
-        damage: this.castleDamage(c.owner),
+        damage: this.buildingDamage(b),
         attackerClass: null,
         buildingMult: 1,
-        fromCastle: true,
-        visual: 'stone',
+        source: b.type,
+        visual: b.type === 'castle' ? 'stone' : 'arrow',
         alive: true,
       });
     }
@@ -818,23 +1414,40 @@ export class Simulation {
 
   /** Multiplicatorul total de daune pentru un atac: counter-ul între clase, sau bonusul împotriva clădirilor. */
   static damageMultiplier(attackerClass: UnitClass | null, t: Target, buildingMult: number): number {
-    if (t.isCastle) return buildingMult;
+    if (t.isBuilding) return buildingMult;
     return attackerClass ? counterMultiplier(attackerClass, t.stats.unitClass) : 1;
   }
 
-  private dealDamage(t: Target, amount: number, by: number, buildingMult: number, attackerClass: UnitClass | null): void {
+  /** `pure`: daune fără armură și fără efectele de protecție (de exemplu Castle Wrath pe un erou). */
+  private dealDamage(t: Target, amount: number, by: number, buildingMult: number, attackerClass: UnitClass | null, pure = false): void {
     if (!t.alive) return;
-    t.hp -= amount * Simulation.armorMultiplier(this.armorOf(t)) * Simulation.damageMultiplier(attackerClass, t, buildingMult);
+    const dealt = pure
+      ? amount
+      : amount *
+        Simulation.armorMultiplier(this.armorOf(t)) *
+        Simulation.damageMultiplier(attackerClass, t, buildingMult) *
+        (t.isBuilding ? 1 : this.mods(t).damageTaken);
+    const attacker = this.players[by];
+    // La statistici numărăm doar viața luată efectiv (nu și ce trece de zero).
+    if (t.isBuilding) attacker.stats.damageToBuildings += Math.min(dealt, t.hp);
+    else attacker.stats.damageToUnits += Math.min(dealt, t.hp);
+    t.hp -= dealt;
     if (t.hp > 0) return;
     t.hp = 0;
     t.alive = false;
-    if (t.isCastle) {
-      if (this.players[by].castle.alive) this.players[by].gold += ECONOMY.castleBounty;
+    if (t.isBuilding && t.type === 'tower') {
+      if (attacker.castle.alive) this.earn(attacker, ECONOMY.towerBounty);
+      attacker.stats.towersDestroyed++;
+      this.events.push({ type: 'towerDestroyed', slot: t.owner, by });
+    } else if (t.isBuilding) {
+      if (attacker.castle.alive) this.earn(attacker, ECONOMY.castleBounty);
+      attacker.stats.castlesDestroyed++;
       this.destroyCastle(t.owner, by);
     } else {
-      this.players[by].kills++;
-      this.players[by].gold += t.stats.bounty;
+      attacker.kills++;
+      this.earn(attacker, t.stats.bounty);
       this.players[t.owner].unitsLost++;
+      if (t.kind === 'hero') this.events.push({ type: 'heroDied', slot: t.owner, by });
     }
   }
 
@@ -843,9 +1456,14 @@ export class Simulation {
     const remaining = this.aliveSlots().length;
     player.eliminatedAt = this.time;
     player.place = remaining + 1;
-    // Fără castel, armata jucătorului eliminat se risipește.
+    // Fără castel, armata jucătorului eliminat se risipește, iar turnurile cetății se prăbușesc odată cu el.
     for (const u of this.units) if (u.owner === slot) u.alive = false;
+    for (const t of player.towers) {
+      t.alive = false;
+      t.hp = 0;
+    }
     this.events.push({ type: 'castleDestroyed', slot, by });
+    this.recordSample();
 
     if (remaining <= 1) {
       const winner = this.aliveSlots()[0] ?? by;
@@ -857,7 +1475,10 @@ export class Simulation {
 
   // ---------------------------------------------------------------- coliziuni
 
-  /** Împinge unitățile suprapuse una de alta și le ține în afara castelelor. */
+  /**
+   * Împinge unitățile suprapuse una de alta și le ține în afara clădirilor, de partea lor a zidului
+   * și pe teren de mers (culoare, piața din centru, terenul cetăților), nu pe iarbă.
+   */
   private separate(): void {
     this.grid.clear();
     for (const u of this.units) if (u.alive) this.grid.insert(u);
@@ -882,19 +1503,33 @@ export class Simulation {
         o.y += (dy / d) * push;
       });
       for (const p of this.players) {
-        const c = p.castle;
-        if (!c.alive) continue;
+        if (!p.castle.alive) continue;
+        for (const c of [p.castle, ...p.towers]) {
+          if (!c.alive) continue;
+          const dx = u.x - c.x;
+          const dy = u.y - c.y;
+          const d = Math.hypot(dx, dy) || 1;
+          const min = c.radius + u.radius;
+          if (d < min) {
+            u.x = c.x + (dx / d) * min;
+            u.y = c.y + (dy / d) * min;
+          }
+        }
+      }
+      // Zidul: unitatea rămâne de partea pe care se afla.
+      const wall = this.wallAt(u, u.radius, u.owner);
+      if (wall) {
+        const c = this.players[wall.slot].castle;
         const dx = u.x - c.x;
         const dy = u.y - c.y;
         const d = Math.hypot(dx, dy) || 1;
-        const min = c.radius + u.radius;
-        if (d < min) {
-          u.x = c.x + (dx / d) * min;
-          u.y = c.y + (dy / d) * min;
-        }
+        const to = wall.inside ? BASE.wallRadius - BASE.wallHalfThickness - u.radius : BASE.wallRadius + BASE.wallHalfThickness + u.radius;
+        u.x = c.x + (dx / d) * to;
+        u.y = c.y + (dy / d) * to;
       }
-      u.x = Math.max(u.radius, Math.min(WORLD_SIZE - u.radius, u.x));
-      u.y = Math.max(u.radius, Math.min(WORLD_SIZE - u.radius, u.y));
+      const ground = clampToWalkable(u, u.radius);
+      u.x = Math.max(u.radius, Math.min(WORLD_SIZE - u.radius, ground.x));
+      u.y = Math.max(u.radius, Math.min(WORLD_SIZE - u.radius, ground.y));
     }
   }
 
@@ -902,4 +1537,35 @@ export class Simulation {
   private gap(a: { x: number; y: number; radius: number }, b: { x: number; y: number; radius: number }): number {
     return Math.hypot(a.x - b.x, a.y - b.y) - a.radius - b.radius;
   }
+}
+
+/** Culori de rezervă pentru jucătorii care au aceeași civilizație cu altcineva. */
+const EXTRA_COLORS = ['#e67e22', '#1abc9c', '#ecf0f1', '#e84393'];
+const ROMAN = ['', 'II', 'III', 'IV'];
+
+/**
+ * Numele și culoarea fiecărui jucător. Mai mulți jucători pot avea aceeași civilizație (în multiplayer):
+ * primul păstrează culoarea civilizației, ceilalți primesc o culoare nefolosită și un număr („Romans II”).
+ */
+export function playerLooks(civs: readonly CivId[]): { name: string; color: number; css: string }[] {
+  const used = new Set(civs.map((c) => CIV_BY_ID[c].css));
+  const spare = [...PLAYABLE_CIVS.map((c) => c.css), ...EXTRA_COLORS].filter((c) => !used.has(c));
+  const seen = new Map<CivId, number>();
+  return civs.map((id) => {
+    const civ = CIV_BY_ID[id];
+    const n = seen.get(id) ?? 0;
+    seen.set(id, n + 1);
+    const dup = civs.filter((c) => c === id).length > 1;
+    const css = n === 0 ? civ.css : spare.shift() ?? civ.css;
+    return { name: dup && n > 0 ? `${civ.name} ${ROMAN[n] ?? n + 1}` : civ.name, color: parseInt(css.slice(1), 16), css };
+  });
+}
+
+/** La ce val apare evenimentul formațiilor (null = deloc): jumătate din meciuri, devreme sau târziu. */
+function pickFormationWave(mode: 'random' | 'off' | number, rng: Rng): number | null {
+  if (mode === 'off') return null;
+  if (typeof mode === 'number') return mode;
+  if (rng.next() >= FORMATION_EVENT.chance) return null;
+  const [lo, hi] = rng.next() < 0.5 ? FORMATION_EVENT.earlyWaves : FORMATION_EVENT.lateWaves;
+  return lo + Math.floor(rng.next() * (hi - lo + 1));
 }

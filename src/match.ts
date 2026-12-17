@@ -1,14 +1,36 @@
 import { SIM_DT } from './game/config';
-import { Simulation } from './game/sim';
+import type { SimEvent, Simulation } from './game/sim';
+
+/**
+ * Ce au în comun un meci local (MatchController) și unul de multiplayer (NetMatch, în src/net):
+ * grafica și HUD-ul lucrează doar cu asta.
+ */
+export interface MatchLike {
+  readonly sim: Simulation;
+  /** Poziția jucătorului din acest browser; -1 în modul spectator. */
+  readonly localSlot: number;
+  paused: boolean;
+  speed: number;
+  /** Apelat la fiecare cadru, cu timpul real (ms). */
+  advance(now?: number): void;
+  takeEvents(): SimEvent[];
+}
 
 /** Leagă timpul real de simulare: pauză, viteză (1x/2x/4x) și pași ficși. */
-export class MatchController {
+export class MatchController implements MatchLike {
   paused = false;
   speed = 1;
   private acc = 0;
   private lastNow: number | null = null;
 
-  constructor(readonly sim: Simulation) {}
+  constructor(
+    readonly sim: Simulation,
+    readonly localSlot: number,
+  ) {}
+
+  takeEvents(): SimEvent[] {
+    return this.sim.takeEvents();
+  }
 
   /**
    * Avansează simularea cu timpul real scurs de la apelul anterior.

@@ -15,6 +15,7 @@
         <div class="menu-buttons">
           <button id="btn-start" class="primary" disabled>Start game</button>
           <button id="btn-watch" title="Four computer players fight each other">Watch AI match</button>
+          <button id="btn-mp" title="Play with friends: create a room and share its code">Multiplayer</button>
         </div>
         <p class="hint">
           Your units spawn automatically in waves and march down three lanes: two along the edges and one through the middle.
@@ -22,6 +23,50 @@
           stronger walls and new unit tiers. Destroy the castles of the other three empires to win.
         </p>
         <p class="hint"><b>Counters:</b> <span class="counter-rules"></span></p>
+      </div>
+    </section>
+
+    <section id="mp" class="screen hidden">
+      <div class="menu-box mp-box">
+        <h1>Multiplayer</h1>
+        <p class="subtitle">Up to four players. Empty places are played by the computer.</p>
+
+        <div id="mp-entry">
+          <label class="mp-field">Your name <input id="mp-name" maxlength="20" autocomplete="nickname" placeholder="Player" /></label>
+          <div class="mp-panels">
+            <div class="mp-panel">
+              <h2>Create a room</h2>
+              <p class="hint">You get a room code to send to your friends.</p>
+              <button id="mp-create" class="primary">Create room</button>
+            </div>
+            <div class="mp-panel">
+              <h2>Join a room</h2>
+              <p class="hint">Paste the room code you received.</p>
+              <input id="mp-code" class="mp-code" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" spellcheck="false" autocomplete="off" />
+              <button id="mp-join" class="primary">Join room</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="mp-lobby" class="hidden">
+          <div class="mp-room">
+            <span>Room code</span>
+            <code id="mp-room-id"></code>
+            <button id="mp-copy-code">Copy code</button>
+            <button id="mp-copy-link">Copy link</button>
+          </div>
+          <ol id="mp-slots" class="mp-slots"></ol>
+          <h2>Your civilization</h2>
+          <div id="mp-civs" class="mp-civs"></div>
+          <p id="mp-wait" class="hint"></p>
+          <div class="menu-buttons">
+            <button id="mp-start" class="primary">Start game</button>
+            <button id="mp-leave">Leave room</button>
+          </div>
+        </div>
+
+        <p id="mp-status" class="mp-status" role="status"></p>
+        <div class="menu-buttons"><button id="mp-back">Back to menu</button></div>
       </div>
     </section>
 
@@ -39,9 +84,29 @@
           <div class="gold" title="Gold: you earn it over time and for every enemy you kill">
             <span class="coin" aria-hidden="true"></span><b id="hud-gold">0</b><span id="hud-income"></span>
           </div>
+          <h2 class="hud-section">Abilities <span>free, recharge over time</span></h2>
+          <div class="abilities">
+            <button id="hud-wrath" class="upgrade ability wrath" title="Key F">
+              <span class="up-top"><b>Castle Wrath</b><span class="up-cost" id="hud-wrath-cd"></span></span>
+              <span class="up-desc">Destroys every enemy around your fortress and along your lanes near it</span>
+            </button>
+            <button id="hud-reinforce" class="upgrade ability reinforce" title="Key R">
+              <span class="up-top"><b>Reinforcements</b><span class="up-cost" id="hud-reinforce-cd"></span></span>
+              <span class="up-desc">Send an extra wave right now, with the same troops as a normal wave</span>
+            </button>
+          </div>
+          <h2 class="hud-section">Hero <span>costs gold, then recharges</span></h2>
+          <div id="hud-hero" class="upgrade hero">
+            <span class="up-top"><b id="hud-hero-name">Hero</b><span class="up-cost" id="hud-hero-cost"></span></span>
+            <span class="up-desc" id="hud-hero-desc"></span>
+            <span class="up-level" id="hud-hero-status"></span>
+            <span class="hero-lanes" id="hud-hero-lanes" role="group" aria-label="Send the hero down a lane"></span>
+          </div>
+          <h2 class="hud-section">Upgrades <span>cost gold</span></h2>
           <div id="hud-shop" class="shop"></div>
         </div>
         <div id="hud-players"></div>
+        <p id="hud-mp" class="hint hidden">Multiplayer: the game runs on the server, so there is no pause or speed control.</p>
         <div class="speed" role="group" aria-label="Game speed">
           <button data-speed="0" title="Space">Pause</button>
           <button data-speed="1" title="Key 1">1x</button>
@@ -49,10 +114,13 @@
           <button data-speed="4" title="Key 3">4x</button>
         </div>
         <ul id="hud-log"></ul>
-        <button id="btn-menu">Main menu</button>
+        <div class="hud-buttons">
+          <button id="btn-stats" title="Key T">Statistics</button>
+          <button id="btn-menu">Main menu</button>
+        </div>
         <p class="hint">
-          <b>Camera:</b> drag or WASD / arrows to move, mouse wheel to zoom, Q / E or right-drag to rotate, H to reset.<br />
-          <b>Game:</b> Space = pause, 1 / 2 / 3 = speed.<br />
+          <b>Camera:</b> drag or WASD / arrows to move, mouse wheel to zoom, Q / E or right-drag to rotate, H to reset. On touch: pinch to zoom, twist two fingers or hold ⟲ / ⟳ to rotate.<br />
+          <b>Game:</b> Space = pause, 1 / 2 / 3 = speed, T = statistics.<br />
           <b>Counters:</b> <span class="counter-rules"></span>
         </p>
       </aside>
@@ -62,10 +130,22 @@
       <div class="overlay-box">
         <h2 id="overlay-title"></h2>
         <p id="overlay-text"></p>
+        <div id="overlay-stats" class="match-stats"></div>
         <div class="overlay-buttons">
+          <button id="btn-close-stats" class="hidden">Back to game</button>
           <button id="btn-spectate">Keep watching</button>
           <button id="btn-again" class="primary">New game</button>
         </div>
+      </div>
+    </div>
+
+    <!-- Evenimentul formațiilor: rămâne deschis (și jocul pe pauză) până aleg toți jucătorii. -->
+    <div id="formation-modal" class="hidden">
+      <div class="overlay-box formation-box">
+        <h2>Battle Formations</h2>
+        <p id="formation-text"></p>
+        <div id="formation-options" class="formation-options"></div>
+        <ul id="formation-status" class="formation-status"></ul>
       </div>
     </div>
 

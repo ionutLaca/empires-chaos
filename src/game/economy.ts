@@ -11,14 +11,9 @@ export const ECONOMY = {
   incomePerTrade: 1.5,
   /** Aur pentru distrugerea unui castel. */
   castleBounty: 250,
-  /** „Reinforcements”: un val în plus, trimis imediat. Costul crește cu numărul valului (valurile cresc și ele). */
-  reinforcementBase: 250,
-  reinforcementPerWave: 25,
+  /** Aur pentru distrugerea unui turn de apărare. */
+  towerBounty: 80,
 };
-
-export function reinforcementCost(wave: number): number {
-  return ECONOMY.reinforcementBase + ECONOMY.reinforcementPerWave * wave;
-}
 
 /** Efectul fiecărui nivel de upgrade. */
 export const EFFECTS = {
@@ -28,7 +23,7 @@ export const EFFECTS = {
   fortifyDamagePerLevel: 0.2,
 };
 
-export type UpgradeId = 'attack' | 'armor' | 'tier' | 'levyMelee' | 'levyRanged' | 'fortify' | 'trade' | 'formation';
+export type UpgradeId = 'attack' | 'armor' | 'tier' | 'levyMelee' | 'levyRanged' | 'fortify' | 'trade';
 
 /** Upgrade-urile din același grup împart nivelul maxim și costul (de ex. Conscription: infanterie sau arcași). */
 export type UpgradePool = 'conscription';
@@ -93,17 +88,7 @@ export const UPGRADES: UpgradeDef[] = [
     maxLevel: 5,
     cost: (l) => 200 + 120 * l,
     describe: () =>
-      `+${Math.round(EFFECTS.fortifyHpPerLevel * 100)}% castle health, +${Math.round(EFFECTS.fortifyDamagePerLevel * 100)}% castle damage`,
-  },
-  // Formațiile de luptă: fără ele, fiecare soldat merge cu viteza lui și grupul se întinde pe culoar.
-  // Costul e provizoriu (fără balansare deocamdată).
-  {
-    id: 'formation',
-    name: 'Battle Formations',
-    maxLevel: 1,
-    cost: () => 300,
-    describe: () =>
-      'Each lane group marches in ranks (melee in front, archers behind) at the pace of its slowest soldier, and halts to fight together',
+      `+${Math.round(EFFECTS.fortifyHpPerLevel * 100)}% health and +${Math.round(EFFECTS.fortifyDamagePerLevel * 100)}% damage for your castle and towers`,
   },
   {
     id: 'trade',
@@ -122,7 +107,7 @@ export const UPGRADE_BY_ID: Record<UpgradeId, UpgradeDef> = Object.fromEntries(U
 export type UpgradeLevels = Record<UpgradeId, number>;
 
 export function emptyLevels(): UpgradeLevels {
-  return { attack: 0, armor: 0, tier: 0, levyMelee: 0, levyRanged: 0, fortify: 0, trade: 0, formation: 0 };
+  return { attack: 0, armor: 0, tier: 0, levyMelee: 0, levyRanged: 0, fortify: 0, trade: 0 };
 }
 
 /** Nivelul care contează pentru cost și pentru nivelul maxim: al grupului, dacă upgrade-ul face parte dintr-unul. */

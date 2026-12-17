@@ -21,7 +21,8 @@ Alte comenzi:
 | Comandă | Ce face |
 |---|---|
 | `npm run build` | Verifică tipurile și creează versiunea finală în `dist/` |
-| `npm test` | Rulează testele simulării |
+| `npm start` | Pornește serverul de producție: jocul din `dist/` + camerele de multiplayer, pe portul 8787 (sau `PORT`); așa rulează și pe Render |
+| `npm test` | Rulează testele simulării și ale serverului de multiplayer |
 | `npx tsx tests/balance.ts 40` | Simulează 40 de meciuri între 4 calculatoare și arată câte victorii are fiecare civilizație |
 
 ## Joacă online
@@ -29,12 +30,64 @@ Alte comenzi:
 După ce activezi GitHub Pages (Settings → Pages → Source: **GitHub Actions**), jocul se publică automat
 la fiecare push pe `main`, la adresa https://ionutlaca.github.io/empires-chaos/
 
+## Multiplayer
+
+Din meniu, **Multiplayer**: unul dintre jucători apasă **Create room** și primește un cod de cameră (un UUID, de
+forma `45c290f8-a055-4191-8a0b-c0f22148bca4`). Ceilalți îl lipesc la **Join room**, sau deschid direct linkul de la
+**Copy link** (`...?room=<cod>`). În cameră sunt 4 locuri (North, East, South, West); fiecare își alege civilizația
+(două imperii nu pot avea aceeași), iar cine a creat camera (★) pornește meciul. Locurile rămase goale le joacă
+calculatorul, cu civilizațiile rămase.
+
+În timpul meciului nu există pauză și viteză (meciul e comun). Dacă cineva închide pagina sau pierde conexiunea,
+calculatorul îi preia imperiul până revine: intră din nou în aceeași cameră (același browser) și își primește
+imperiul înapoi. O cameră dispare după 2 minute fără niciun om conectat.
+
+### Cum funcționează
+
+- **Serverul rulează meciul** (`server/rooms.ts`, cu aceeași simulare din `src/game/`). Browserele trimit doar comenzi
+  („cumpără Trade Routes”), iar serverul le trimite starea meciului de 15 ori pe secundă, prin WebSocket.
+  Așa toți văd același meci, nimeni nu poate trișa din browser, iar meciul merge mai departe dacă cineva iese.
+- **Browserul** (`src/net/netMatch.ts`) păstrează o copie a simulării pe care o umple cu stările primite și
+  desenează unitățile între ultimele două stări (cu ~0,1 s întârziere), ca mișcarea să fie lină.
+- Am ales un server WebSocket mic în loc de WebRTC (conexiuni directe între browsere) pentru că WebRTC tot are nevoie
+  de un server care să pună jucătorii în legătură, nu merge în unele rețele fără încă un server (TURN), iar un
+  jucător ar trebui să fie „gazda” care rulează meciul (dacă iese el, se termină meciul pentru toți).
+
+### Serverul pe Render
+
+Jocul de pe GitHub Pages e doar un site static, iar camerele au nevoie de un server Node.js. Îl ținem pe
+[Render](https://render.com), pe planul gratuit; configurația e în `render.yaml`. Build-ul de pe GitHub Pages se
+conectează la `wss://empires-chaos.onrender.com/mp`.
+
+Prima dată (o singură dată):
+1. Contul pe render.com (se poate cu „Sign in with GitHub”) și acces la repo-ul `empires-chaos`.
+2. **New → Blueprint**, alegi repo-ul, apoi **Apply**. Render citește `render.yaml`, construiește și pornește serverul.
+   Apoi la fiecare push pe `main` se actualizează singur.
+3. Verifici adresa serviciului din Render. Dacă e alta decât `https://empires-chaos.onrender.com` (numele era luat),
+   în GitHub: Settings → Secrets and variables → Actions → Variables → **New repository variable**,
+   `MP_SERVER_URL` = `wss://<numele-tău>.onrender.com/mp`, apoi Actions → „Deploy pe GitHub Pages” → **Run workflow**.
+
+Pe planul gratuit serverul „adoarme” după 15 minute fără jucători; primul care apasă Create / Join îl trezește
+(durează cam un minut, jocul arată „Waking up the multiplayer server…”). Serverul servește și jocul, deci merge și
+direct la adresa lui de pe Render.
+
+Local, `npm run dev` pornește și camerele, în același proces cu Vite, ca să poți testa multiplayer-ul cu două
+ferestre de browser.
+
 ## Cum se joacă
 
 - Alegi o civilizație; celelalte trei sunt controlate de calculator.
 - La fiecare 18 secunde, fiecare castel trimite un val de unități pe cele 3 culoare ale sale:
   două pe marginile hărții, prin colțuri (spre vecini), și unul prin centru (spre baza opusă).
-- Castelele se apără singure, trăgând în cea mai apropiată unitate inamică.
+- Fiecare castel stă într-o **cetate**: un zid rotund cu câte o poartă pentru fiecare culoar.
+  Fiecare poartă e păzită de **2 turnuri de apărare** (6 turnuri pe cetate), în fața zidului, de o parte și de alta a culoarului.
+- Inamicii trebuie să distrugă întâi turnurile: **castelul poate fi atacat abia după ce cad ambele turnuri ale unei porți**
+  (poarta e atunci deschisă). Zidul nu se poate dărâma și nu se poate trece prin el, doar pe porți
+  (porțile proprii sunt mereu deschise pentru unitățile tale).
+- Castelul și turnurile se apără singure, trăgând în cea mai apropiată unitate inamică (castelul cu pietre, turnurile cu săgeți).
+- Când un castel cade, se prăbușesc și turnurile lui.
+- **Unitățile nu calcă pe iarbă:** merg doar pe culoare, prin piața din centru și pe terenul din jurul cetăților.
+  Un inamic aflat pe alt culoar, peste iarbă, e ignorat (dacă nu e deja în raza de tragere a arcașilor).
 - Valurile cresc puțin cu timpul; diferența dintre imperii o fac upgrade-urile cumpărate cu aur.
 - Când un castel cade, armata lui dispare, iar unitățile care mergeau spre el pornesc spre următorul inamic.
 - Un singur nivel de dificultate: toți jucătorii, inclusiv calculatorul, au exact statisticile civilizației lor (x1),
@@ -44,7 +97,7 @@ la fiecare push pe `main`, la adresa https://ionutlaca.github.io/empires-chaos/
 
 În ordinea priorităților:
 
-1. **Cel mai apropiat inamic** pe care îl vede (unitate sau castel): merge la el și îl atacă.
+1. **Cel mai apropiat inamic** pe care îl vede și la care poate ajunge pe culoare (unitate, turn sau castel): merge la el și îl atacă.
    Dacă mai mulți inamici sunt în rază, îl alege tot pe cel mai apropiat.
 2. Dacă urmărea deja pe cineva care nu a fugit prea departe, **continuă urmărirea**.
 3. Altfel **merge pe culoarul pe care a ieșit** și atacă primul inamic care îi iese în cale.
@@ -54,7 +107,8 @@ la fiecare push pe `main`, la adresa https://ionutlaca.github.io/empires-chaos/
   unde a ajuns, spre cea mai apropiată bază inamică. Nu se mai întoarce pe culoarul ei.
 - **Culoarul din mijloc după ce cade baza opusă:** din centru, valurile o iau pe rând, un val la stânga, următorul
   la dreapta. Regula cu cel mai apropiat inamic rămâne valabilă.
-- **Excepție:** mașinile de asediu trag întâi în castele, dacă au unul în rază.
+- **Excepție:** mașinile de asediu trag întâi în clădiri (turnuri, apoi castelul), dacă au una în rază.
+- **Zidul:** o unitate ajunsă lângă o cetate inamică ocolește zidul spre cea mai apropiată poartă (una deschisă, dacă există).
 
 ### Counter-e (cine bate pe cine)
 
@@ -76,7 +130,7 @@ Deocamdată e o versiune de bază; mai târziu vom adăuga tipuri de armură (li
 
 - Începi cu **200 de aur** și primești **3 aur pe secundă**.
 - Fiecare unitate inamică ucisă (de unitățile sau de castelul tău) aduce aur: 5–6 pentru soldați și arcași,
-  12 pentru unitățile grele, 15 pentru mașinile de asediu. Distrugerea unui castel aduce 250.
+  12 pentru unitățile grele, 15 pentru mașinile de asediu. Un turn distrus aduce 80, un castel 250.
 - Aurul se cheltuie în magazinul din panoul lateral:
 
 | Upgrade | Efect | Cost | Nivel maxim |
@@ -85,17 +139,28 @@ Deocamdată e o versiune de bază; mai târziu vom adăuga tipuri de armură (li
 | Forged Weapons | +10% daune pentru toate unitățile tale (și cele deja pe hartă) | 100 + 70 × nivel | 10 |
 | Tempered Armor | +1 armură pentru toate unitățile tale (și cele deja pe hartă) | 100 + 70 × nivel | 10 |
 | Conscription | +1 pedestraș **sau** +1 arcaș pe fiecare culoar la fiecare val; alegi la fiecare nivel (de ex. 2 pedestrași, apoi un arcaș) | 150 + 120 × nivel (comun) | 5 în total |
-| Fortify Castle | +25% viață pentru castel (se și repară cu atât) și +20% daune pentru castel | 200 + 120 × nivel | 5 |
+| Fortify Castle | +25% viață pentru castel și turnuri (se și repară cu atât) și +20% daune pentru castel și turnuri | 200 + 120 × nivel | 5 |
 | Trade Routes | +1,5 aur pe secundă | 120 + 90 × nivel | 5 |
-| Battle Formations | Grupul de pe fiecare culoar merge în formație (vezi mai jos) | 300 *(provizoriu)* | 1 |
 | Reinforcements | Un val în plus, trimis imediat, cu aceleași unități ca un val normal | 250 + 25 × numărul valului | fără limită |
 
-- **Battle Formations**: fără acest upgrade, fiecare unitate merge cu viteza ei, iar grupul se întinde pe culoar
-  (cavaleria ajunge prima, singură). Cu el, grupul de pe fiecare culoar merge în rânduri de câte 3: unitățile grele și
-  pedestrașii în față, arcașii în spate, cu pasul celui mai lent soldat. Dacă cineva rămâne în urmă, formația îl așteaptă,
-  iar când cineva din grup intră în luptă, toată formația se oprește și luptă împreună. Mașinile de asediu merg la urmă,
-  în ritmul lor (formația nu le așteaptă). Un soldat care fuge prea departe după inamici iese din formație și continuă singur.
 - Mașinile de asediu sunt lente, dar au rază mare, trag întâi în castele și fac daune de 4 ori mai mari clădirilor.
+
+### Evenimentul „Battle Formations”
+
+Fără formație, fiecare unitate merge cu viteza ei, iar grupul se întinde pe culoar. În jumătate din meciuri apare,
+o singură dată, evenimentul formațiilor: devreme (înaintea unuia din valurile 3–6) sau târziu (valurile 12–18).
+Jocul se oprește și fiecare jucător alege, într-un pop-up, una din variantele de mai jos. Jocul rămâne oprit până aleg toți
+(și în multiplayer); calculatoarele aleg pe loc, după personalitate.
+
+| Alegere | Stil | Ce face |
+|---|---|---|
+| Wedge | Agresivă | Formă de V, cu grele și pedestrași în vârf; pasul mediu al grupului; +20% daune în primele 4 secunde ale fiecărei lupte; −1 armură |
+| Battle Line | Balansată | Rânduri de câte 3, pedestrașii în față, arcașii în spate; pasul celui mai lent soldat; +5% daune, +1 armură |
+| Shield Wall | Defensivă | Bloc strâns de câte 4, cu arcașii la mijloc; +3 armură; soldații nu urmăresc departe inamicii; merge cu 10% sub pasul celui mai lent, iar dacă grupul are mașini de asediu, le așteaptă și merge cu pasul lor |
+| War Chest | Fără formație | Aur în loc de formație: 150 + 40 × numărul valului |
+
+Formația se oprește când cineva din ea luptă și luptă împreună; la cetatea inamică se desface și fiecare atacă pe cont propriu.
+Cine fuge prea departe după inamici iese din formație. Cifrele sunt provizorii (fără balansare).
 
 ### Calculatorul
 
@@ -106,8 +171,8 @@ controlat de el are o personalitate (agresiv, defensiv, economic sau echilibrat)
   De exemplu, cel economic începe cu Trade Routes, cel agresiv cu Forged Weapons și Conscription.
 - **Jocul târziu:** după deschidere, cumpără pe rând dintr-o listă, la nesfârșit. Când upgrade-urile ajung la
   maxim, își cheltuie aurul pe valuri în plus.
-- **Apărare:** când baza e atacată (cel puțin 8 inamici lângă castel sau castelul pierde peste 5% din viață
-  în 10 secunde), cumpără întâi Fortify Castle sau Tempered Armor. La un atac mare (12+ inamici), trimite un val
+- **Apărare:** când baza e atacată (cel puțin 8 inamici lângă castel sau cetatea, adică castelul plus turnurile,
+  pierde peste 5% din viață în 10 secunde), cumpără întâi Fortify Castle sau Tempered Armor. La un atac mare (12+ inamici), trimite un val
   în plus, care iese chiar din castel. După o cumpărătură pentru apărare, revine la plan cel puțin 15 secunde.
 - **Conscription după counter-e:** recrutează ce bate armata inamicilor. De exemplu, pedestrași contra cavaleriei
   și arcași contra infanteriei. Fără un răspuns clar, păstrează un amestec de doi pedestrași la un arcaș.
@@ -117,15 +182,43 @@ controlat de el are o personalitate (agresiv, defensiv, economic sau echilibrat)
 Butonul **Watch AI match** din meniu pornește un meci între patru calculatoare. În panoul lateral vezi, pentru
 fiecare, personalitatea, aurul și ce vrea să cumpere sau dacă se apără. E util ca să verifici cum joacă.
 
+### Statistici
+
+La finalul meciului (și când ești eliminat) apare ecranul de statistici, pentru toți cei patru jucători. Îl poți
+deschide oricând în timpul meciului cu butonul **Statistics** sau tasta **T**; cât e deschis, jocul stă pe pauză (în multiplayer, nu).
+
+- **Summary:** un tabel cu locul și cât a rezistat fiecare; armata (unități trimise, pierdute, ucideri, raportul
+  ucideri / pierderi, cea mai mare armată); lupta (daune făcute unităților și clădirilor, turnuri și castele
+  distruse); economia (aur câștigat, cheltuit pe upgrade-uri și pe valuri în plus, aur rămas, upgrade-uri). Cel mai
+  bun la fiecare rând e marcat cu ★. Ținând mouse-ul pe „Units trained” vezi câte unități de fiecare tip.
+- **Over time:** grafic cu evoluția în timp (o „fotografie” la fiecare 5 secunde): mărimea armatei, ucideri,
+  aur câștigat și cât a mai rămas din castel și turnuri. Cu mouse-ul pe grafic vezi valorile exacte.
+
+## Scara hărții
+
+Harta, unitățile și clădirile au proporții apropiate de realitate: un om are cam 15 unități înălțime (≈ 1,8 m),
+deci o unitate ≈ 12 cm.
+
+| Ce | Mărime în joc | ≈ în realitate |
+|---|---|---|
+| Pedestraș | 15 înălțime | 1,8 m |
+| Culoar | 80 lățime | 10 m |
+| Copac | 50–80 înălțime | 6–10 m |
+| Zidul cetății | 34 înălțime, raza 120 | 4 m înălțime, 30 m diametru |
+| Turn de apărare | 58 înălțime (fără acoperiș) | 7 m |
+| Donjonul castelului | 120 înălțime (fără acoperiș) | 15 m |
+| Harta | 1800 × 1800 | 215 m × 215 m |
+
 ## Controale
 
 | Ce | Cum |
 |---|---|
-| Mutarea camerei | Tragi cu mouse-ul (click stânga), **WASD** / săgeți, sau duci mouse-ul la marginea ecranului |
+| Mutarea camerei | Tragi cu mouse-ul (click stânga) sau cu un deget, **WASD** / săgeți |
 | Zoom | Rotița mouse-ului (pe telefon: ciupit cu două degete) |
-| Rotirea camerei | **Q / E** sau tragi cu click dreapta |
+| Rotirea camerei | **Q / E** sau tragi cu click dreapta; pe telefon rotești două degete sau ții apăsat butoanele ⟲ / ⟳ de pe hartă |
 | Vederea inițială | **H** |
 | Pauză / viteză | **Space** = pauză, **1 / 2 / 3** = viteză 1x / 2x / 4x |
+| Statistici | **T** sau butonul **Statistics** (T / Escape le închid) |
 
 ## Civilizații
 
@@ -158,21 +251,30 @@ ca să poți verifica rapid finalul meciului. O poți alege doar tu; calculatoru
 ```
 src/
   game/        logica jocului, fără grafică (se poate testa și rula mai repede decât timpul real)
-    config.ts  constante: dimensiunea hărții, valuri, castel
+    config.ts  constante: dimensiunea hărții, valuri, castel, cetate (zid, porți) și turnuri
     civs.ts    civilizațiile și statisticile unităților
     economy.ts aurul și upgrade-urile (costuri, efecte, texte din magazin)
     counters.ts clasele unităților și tabelul de counter-e
     ai.ts      calculatorul: planul de joc al fiecărei personalități, apărarea, alegerea după counter-e
-    map.ts     pozițiile castelelor și graful de culoare
-    sim.ts     simularea: valuri, alegerea țintei și a culoarului, luptă, aur, upgrade-uri, eliminare
+    map.ts     pozițiile castelelor, graful de culoare, porțile cetăților și unde se poate merge
+    sim.ts     simularea: valuri, alegerea țintei și a culoarului, zid și turnuri, luptă, aur, upgrade-uri, eliminare,
+               statisticile meciului
   render3d/    desenarea 3D cu Three.js (nu conține logică de joc)
     Renderer3D.ts  scena, luminile, umbrele și bucla de desenare
     camera.ts      camera de tip RTS (mutare, zoom, rotire)
-    terrain.ts     terenul, dealurile, culoarele, copacii și pietrele
-    castles.ts     castelele (cu ruine când cad), barele de viață și numele
+    terrain.ts     terenul, dealurile, culoarele, terenul cetăților, copacii și pietrele
+    castles.ts     cetățile: castelul, zidul cu porți, turnurile (cu ruine când cad), barele de viață și numele
     units.ts       unitățile, animațiile lor, barele de viață și proiectilele
-  match.ts     pauză, viteză și pașii ficși ai simulării
+  net/         multiplayer, partea din browser
+    protocol.ts    mesajele dintre browser și server și starea meciului trimisă de server (folosit de amândouă)
+    client.ts      conexiunea WebSocket și adresa serverului
+    netMatch.ts    meciul de multiplayer văzut din browser: copia simulării și interpolarea mișcării
+  match.ts     pauză, viteză și pașii ficși ai simulării (și ce au în comun meciul local și cel de multiplayer)
   main.ts      meniul, panoul lateral și magazinul (HTML)
+  stats.ts     ecranul de statistici: tabelul și graficul în timp (SVG)
+server/        serverul de multiplayer (Node.js)
+  rooms.ts     camerele: creare cu UUID, intrare, alegerea civilizației, rularea meciului, AI în locul celor plecați
+  index.ts     serverul de producție (`npm start`, și pe Render): jocul din dist/ și camerele pe același port
 tests/         teste (Vitest) și scriptul de echilibrare
 ```
 
@@ -186,4 +288,7 @@ tests/         teste (Vitest) și scriptul de echilibrare
    - mai târziu: formații și marș în grup (ca upgrade), tactici de luptă, tipuri de armură (light / heavy),
      sulițași / spadasini, cumpărarea de unități (ca upgrade)
 4. **Eroii și turnurile**
-5. **Finisare:** grafică, sunete, echilibrare
+   - **Cetăți:** zid cu porți și câte 2 turnuri de apărare pe culoar *(gata)*
+   - eroii
+5. **Multiplayer:** camere cu cod UUID, 4 jucători, AI pe locurile goale și în locul celor deconectați *(gata)*
+6. **Finisare:** grafică, sunete, echilibrare

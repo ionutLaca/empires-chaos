@@ -1,9 +1,12 @@
 import * as THREE from 'three';
-import type { MatchController } from '../match';
+import type { MatchLike } from '../match';
 import { RtsCamera } from './camera';
 import { CastleView } from './castles';
 import { buildTerrain } from './terrain';
 import { UnitsView } from './units';
+import { WrathEffect } from './wrath';
+import { HeroFx } from './heroFx';
+import type { HeroAbility } from '../game/heroes';
 
 /**
  * Desenează meciul în 3D cu Three.js. Nu conține logică de joc: la fiecare cadru
@@ -15,6 +18,8 @@ export class Renderer3D {
   private readonly rts: RtsCamera;
   private readonly castles: CastleView[];
   private readonly units: UnitsView;
+  private readonly wrath: WrathEffect[];
+  private readonly heroFx = new HeroFx();
   private readonly resizeObserver: ResizeObserver;
   private frameId = 0;
   private lastNow = performance.now();
@@ -22,7 +27,9 @@ export class Renderer3D {
 
   constructor(
     private readonly container: HTMLElement,
-    private readonly match: MatchController,
+    private readonly match: MatchLike,
+    /** Textul de lângă numele civilizației pe castel (de ex. „You” sau numele jucătorului). */
+    tag: (slot: number) => string = (slot) => (slot === match.localSlot ? 'You' : ''),
   ) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -32,29 +39,32 @@ export class Renderer3D {
     container.appendChild(this.renderer.domElement);
 
     this.scene.background = new THREE.Color(0x9cc3e0);
-    this.scene.fog = new THREE.Fog(0x9cc3e0, 2200, 4200);
+    this.scene.fog = new THREE.Fog(0x9cc3e0, 3200, 6000);
 
     const hemi = new THREE.HemisphereLight(0xe8f2ff, 0x4d5a33, 1.6);
     const sun = new THREE.DirectionalLight(0xfff1d6, 2.4);
-    sun.position.set(-520, 900, 380);
+    sun.position.set(-780, 1350, 570);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.mapSize.set(4096, 4096);
     const sc = sun.shadow.camera;
-    sc.left = -820;
-    sc.right = 820;
-    sc.top = 820;
-    sc.bottom = -820;
-    sc.near = 100;
-    sc.far = 2400;
+    sc.left = -1200;
+    sc.right = 1200;
+    sc.top = 1200;
+    sc.bottom = -1200;
+    sc.near = 150;
+    sc.far = 3600;
     sun.shadow.bias = -0.0006;
     sun.shadow.normalBias = 0.6;
     this.scene.add(hemi, sun);
 
     this.scene.add(buildTerrain());
-    this.castles = match.sim.players.map((p) => new CastleView(p));
+    this.castles = match.sim.players.map((p) => new CastleView(p, p.slot === match.localSlot, tag(p.slot)));
     for (const c of this.castles) this.scene.add(c.group);
     this.units = new UnitsView(match.sim);
     this.scene.add(this.units.group);
+    this.wrath = match.sim.players.map((p) => new WrathEffect(p));
+    for (const w of this.wrath) this.scene.add(w.group);
+    this.scene.add(this.heroFx.group);
 
     this.rts = new RtsCamera(this.renderer.domElement);
     this.lastSimTime = match.sim.time;
@@ -70,8 +80,20 @@ export class Renderer3D {
     this.rts.reset();
   }
 
+  /** Efectul abilității „Castle Wrath” a unui castel. */
+  showWrath(slot: number): void {
+    this.wrath[slot]?.play();
+  }
+
+  /** Efectul unei abilități de erou, centrat în (x, y) (coordonatele simulării). */
+  showHeroAbility(ability: HeroAbility, x: number, y: number): void {
+    this.heroFx.play(ability, x, y);
+  }
+
   dispose(): void {
     cancelAnimationFrame(this.frameId);
+    this.heroFx.dispose();
+    for (const w of this.wrath) w.dispose();
     this.resizeObserver.disconnect();
     this.rts.dispose();
     for (const c of this.castles) c.dispose();
@@ -108,6 +130,8 @@ export class Renderer3D {
     this.rts.update(realDt);
     for (const c of this.castles) c.update(animDt);
     this.units.update(animDt, this.rts.camera);
+    for (const w of this.wrath) w.update(realDt);
+    this.heroFx.update(realDt);
     this.renderer.render(this.scene, this.rts.camera);
   };
 }

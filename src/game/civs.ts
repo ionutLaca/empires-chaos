@@ -1,11 +1,16 @@
+import { HEROES, type HeroDef } from './heroes';
+
 export type CivId = 'romani' | 'daci' | 'egipteni' | 'vikingi' | 'atlanti';
 
 /**
  * Tipurile de unități. melee și ranged apar de la început; heavy se deblochează la Tier 2,
- * siege (mașini de asediu) la Tier 3.
+ * siege (mașini de asediu) la Tier 3. hero e eroul imperiului, cumpărat separat (vezi heroes.ts).
  */
-export type UnitKind = 'melee' | 'ranged' | 'heavy' | 'siege';
-export const UNIT_KINDS: UnitKind[] = ['melee', 'ranged', 'heavy', 'siege'];
+export type UnitKind = 'melee' | 'ranged' | 'heavy' | 'siege' | 'hero';
+export const UNIT_KINDS: UnitKind[] = ['melee', 'ranged', 'heavy', 'siege', 'hero'];
+/** Unitățile care vin cu valurile (fără erou). */
+export type WaveKind = Exclude<UnitKind, 'hero'>;
+export const WAVE_KINDS: WaveKind[] = ['melee', 'ranged', 'heavy', 'siege'];
 
 /** Ce model 3D folosește unitatea (doar pentru grafică). */
 export type UnitModel = 'infantry' | 'archer' | 'rider' | 'brute' | 'catapult';
@@ -45,6 +50,8 @@ export interface CivDef {
   bonus: string;
   description: string;
   units: Record<UnitKind, UnitStats>;
+  /** Eroul imperiului (statisticile lui sunt și în `units.hero`). */
+  hero: HeroDef;
   /** Civilizație doar pentru testare: jucătorul o poate alege, dar calculatorul niciodată. */
   testOnly?: boolean;
 }
@@ -54,7 +61,8 @@ export function isRangedKind(kind: UnitKind): boolean {
   return kind === 'ranged' || kind === 'siege';
 }
 
-const R = { infantry: 7, archer: 6, rider: 9, brute: 9, catapult: 10 } as const;
+/** Raza fiecărui model (pentru coliziuni), la scara hărții: un om are cam 15 unități înălțime. */
+const R = { infantry: 4, archer: 3.5, rider: 5.5, brute: 5, catapult: 6.5 } as const;
 
 /** Clasa fiecărui model: călăreții (și carele) sunt cavalerie, Huscarl-ul e infanterie grea. */
 const CLASS_OF: Record<UnitModel, UnitClass> = { infantry: 'infantry', archer: 'archer', rider: 'cavalry', brute: 'infantry', catapult: 'siege' };
@@ -94,13 +102,16 @@ const siege = (name: string, extra: Partial<Base> = {}): UnitStats => ({
   attackCooldown: 3.5,
   range: 270,
   speed: SPEED.siege,
-  buildingMult: 4,
+  buildingMult: 5,
   ...extra,
   radius: R.catapult,
   bounty: 15,
 });
 
-export const CIVS: CivDef[] = [
+/** Ce scriem pentru fiecare civilizație; eroul se adaugă automat, din heroes.ts. */
+type CivInput = Omit<CivDef, 'units' | 'hero'> & { units: Record<WaveKind, UnitStats> };
+
+const CIV_INPUTS: CivInput[] = [
   {
     id: 'romani',
     name: 'Romans',
@@ -123,7 +134,7 @@ export const CIVS: CivDef[] = [
     bonus: 'Falx: devastating melee damage',
     description: 'Fierce warriors whose curved blades cut through shields.',
     units: {
-      melee: melee({ name: 'Falx Warrior', model: 'infantry', hp: 205, damage: 25, armor: 1, attackCooldown: 1.0, range: 6, speed: SPEED.lightInfantry }),
+      melee: melee({ name: 'Falx Warrior', model: 'infantry', hp: 215, damage: 25, armor: 1, attackCooldown: 1.0, range: 6, speed: SPEED.lightInfantry }),
       ranged: ranged({ name: 'Dacian Archer', model: 'archer', hp: 130, damage: 16, armor: 0, attackCooldown: 1.3, range: 150, speed: SPEED.archer }),
       heavy: heavy({ name: 'Dacian Rider', model: 'rider', hp: 380, damage: 30, armor: 2, attackCooldown: 1.1, range: 6, speed: SPEED.lightCavalry }),
       siege: siege('Wolf Catapult'),
@@ -163,7 +174,7 @@ export const CIVS: CivDef[] = [
  * Civilizație de TEST, intenționat mult prea puternică, ca un meci să se termine în câteva minute.
  * Utilă când vrem să verificăm rapid finalul meciului, ecranele de victorie etc.
  */
-CIVS.push({
+CIV_INPUTS.push({
   id: 'atlanti',
   name: 'Atlanteans',
   color: 0x17c0c0,
@@ -178,6 +189,8 @@ CIVS.push({
     siege: siege('Tide Engine', { hp: 900, damage: 90, range: 300, speed: 50 }),
   },
 });
+
+export const CIVS: CivDef[] = CIV_INPUTS.map((c) => ({ ...c, units: { ...c.units, hero: HEROES[c.id].stats }, hero: HEROES[c.id] }));
 
 /** Civilizațiile adevărate, pe care le poate primi și calculatorul. */
 export const PLAYABLE_CIVS: CivDef[] = CIVS.filter((c) => !c.testOnly);
