@@ -1274,6 +1274,24 @@ describe('evenimentul formațiilor de luptă', () => {
     // Fără asediu: 10% sub pasul celui mai lent soldat.
     expect(FORMATIONS.shieldWall.pace([50, 60])).toBeCloseTo(45, 5);
   });
+
+  it('în formație, nimeni nu rămâne blocat (la colțuri, lângă zidul propriu sau în urma formației)', () => {
+    // Înainte: arcașii așteptau la colț cât tovarășii lor luptau după colț, soldații întorși de pe alt culoar
+    // rămâneau lipiți de zidul propriei cetăți, iar mașinile de asediu rămase în urmă tăiau spre colț peste iarbă.
+    const sim = new Simulation({ civs: CIVS4, humanSlot: -1, seed: 3, formationEvent: 1 });
+    const still = new Map<number, { x: number; y: number; since: number }>();
+    let worst = 0;
+    while (sim.time < 5 * 60 && !sim.isOver) {
+      sim.step(SIM_DT);
+      for (const u of sim.units) {
+        if (u.kind === 'hero') continue;
+        const a = still.get(u.id);
+        if (!a || Math.hypot(u.x - a.x, u.y - a.y) > 8 || u.attackFlash > 0) still.set(u.id, { x: u.x, y: u.y, since: sim.time });
+        else worst = Math.max(worst, sim.time - a.since);
+      }
+    }
+    expect(worst).toBeLessThan(20);
+  }, 120_000);
 });
 
 
