@@ -2,7 +2,7 @@
 // pe care serverul o trimite de ~15 ori pe secundă. Fișierul e folosit și de server, și de client.
 
 import { CIV_BY_ID, UNIT_KINDS, type CivId } from '../game/civs';
-import type { UpgradeId, UpgradeLevels } from '../game/economy';
+import { UPGRADE_BY_ID, type UpgradeId, type UpgradeLevels } from '../game/economy';
 import { FORMATION_PICKS, type FormationId, type FormationPick } from '../game/formations';
 import type { FormationChoice, PlayerStats, SimEvent, Simulation, StatsSample } from '../game/sim';
 
@@ -13,6 +13,18 @@ export const MP_PATH = '/mp';
 /** La câți pași de simulare (1/30 s) trimite serverul o stare nouă: 2 = de 15 ori pe secundă. */
 export const SNAPSHOT_EVERY = 2;
 export const NAME_MAX = 20;
+
+/**
+ * Coduri cu care serverul închide o conexiune (4000–4999 sunt lăsate de WebSocket pentru aplicații).
+ * Motivul, scris pentru jucător, vine odată cu codul.
+ */
+export const CLOSE_OTHER_TAB = 4000;
+/** Meciul din cameră a dat de o eroare și camera a fost închisă: nu are rost să reintri în ea. */
+export const CLOSE_ROOM_ERROR = 4001;
+/** Prea multe conexiuni (de la aceeași adresă sau în total): serverul e ocupat. */
+export const CLOSE_BUSY = 4002;
+/** Clientul a trimis mult prea multe mesaje. */
+export const CLOSE_FLOOD = 4003;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isRoomId = (s: unknown): s is string => typeof s === 'string' && UUID_RE.test(s);
@@ -192,12 +204,23 @@ export function applyPlayers(sim: Simulation, snap: Snapshot): void {
 
 // ------------------------------------------------------------------ verificarea mesajelor de la clienți
 
-/** Curăță numele introdus de jucător (fără caractere de control, lungime limitată). */
+/**
+ * Caractere scoase din nume: de control, `<` și `>`, plus cele invizibile sau care întorc sensul textului
+ * (cu ele cineva ar putea apărea cu un nume gol sau cu numele altcuiva scris „pe dos”).
+ */
+const NAME_STRIP = /[\u0000-\u001f\u007f-\u009f<>\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g;
+
+/** Curăță numele introdus de jucător (fără caractere de control sau invizibile, lungime limitată). */
 export function cleanName(name: unknown): string {
-  const s = typeof name === 'string' ? name.replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, NAME_MAX) : '';
+  const s = typeof name === 'string' ? name.replace(NAME_STRIP, '').trim().slice(0, NAME_MAX) : '';
   return s || 'Player';
 }
 
-export const isCivId = (c: unknown): c is CivId => typeof c === 'string' && c in CIV_BY_ID && !CIV_BY_ID[c as CivId].testOnly;
+// Object.hasOwn și nu `in`: `'toString' in obiect` e adevărat pentru orice obiect JavaScript,
+// iar un mesaj cu un astfel de nume ajungea în simulare și oprea tot serverul.
+export const isCivId = (c: unknown): c is CivId =>
+  typeof c === 'string' && Object.hasOwn(CIV_BY_ID, c) && !CIV_BY_ID[c as CivId].testOnly;
+
+export const isUpgradeId = (id: unknown): id is UpgradeId => typeof id === 'string' && Object.hasOwn(UPGRADE_BY_ID, id);
 
 export const isFormationPick = (p: unknown): p is FormationPick => typeof p === 'string' && (FORMATION_PICKS as string[]).includes(p);

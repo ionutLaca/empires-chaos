@@ -1,0 +1,19 @@
+# Dependabot verifică o dată pe săptămână dacă există versiuni noi (mai ales reparații de securitate)
+# pentru pachetele npm și pentru acțiunile din .github/workflows, și deschide câte un PR pentru ele.
+# PR-urile lui trec prin aceleași verificări ca restul; le aprobi și le faci merge tu.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      # Versiunile mici (minor/patch) vin într-un singur PR pe săptămână, ca să nu fie prea multe.
+      npm-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

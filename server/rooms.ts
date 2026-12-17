@@ -2,6 +2,10 @@
 // Serverul rulează simularea (e „autoritar”): browserele trimit doar comenzi (cumpără un upgrade),
 // iar serverul le trimite înapoi starea meciului de ~15 ori pe secundă. Așa nimeni nu poate trișa
 // modificând jocul din browser, iar dacă cineva iese, meciul continuă (AI-ul îi preia imperiul).
+//
+// Securitate (vezi și README): orice mesaj de la un browser e tratat ca nesigur. Serverul îl verifică,
+// iar o eroare neprevăzută închide cel mult camera în care s-a produs, niciodată tot serverul.
+// Limitele de mai jos (conexiuni, camere, mesaje pe secundă) opresc pe cineva să-l sufoce singur.
 
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, Server } from 'node:http';
@@ -9,10 +13,13 @@ import type { Duplex } from 'node:stream';
 import { WebSocket, WebSocketServer, type RawData } from 'ws';
 import { PLAYABLE_CIVS, type CivId } from '../src/game/civs';
 import { SIM_DT } from '../src/game/config';
-import { UPGRADE_BY_ID, type UpgradeId } from '../src/game/economy';
 import { Rng } from '../src/game/rng';
 import { Simulation, type SimEvent } from '../src/game/sim';
 import {
+  CLOSE_BUSY,
+  CLOSE_FLOOD,
+  CLOSE_OTHER_TAB,
+  CLOSE_ROOM_ERROR,
   MP_PATH,
   ROOM_SIZE,
   SNAPSHOT_EVERY,
@@ -21,17 +28,92 @@ import {
   isCivId,
   isFormationPick,
   isRoomId,
+  isUpgradeId,
   type ClientMsg,
   type LobbySlot,
   type ServerMsg,
 } from '../src/net/protocol';
 
-/** Limită de siguranță: câte camere poate ține serverul deodată. */
-const MAX_ROOMS = 200;
 /** După cât timp fără niciun om conectat se închide o cameră (meci început sau terminat). */
 const EMPTY_ROOM_TTL_MS = 2 * 60_000;
 /** Pași de simulare pe secundă. */
 const TICK_MS = SIM_DT * 1000;
+
+/**
+ * Limitele serverului. Valorile implicite sunt gândite pentru planul gratuit de pe Render (foarte puțin procesor);
+ * pe un server mai mare se pot ridica din variabilele de mediu MAX_ROOMS, MAX_CONNECTIONS etc.
+ */
+export interface RoomLimits {
+  /** Câte camere pot exista deodată (fiecare meci pornit rulează o simulare întreagă, de 30 de ori pe secundă). */
+  maxRooms: number;
+  /** Câte conexiuni WebSocket deschise, în total. */
+  maxConnections: number;
+  /** Câte conexiuni de la aceeași adresă IP (prieteni din aceeași casă au aceeași adresă). */
+  maxConnectionsPerIp: number;
+  /** Câte camere poate avea deschise în același timp aceeași adresă IP. */
+  maxRoomsPerIp: number;
+  /** Câte mesaje pe secundă primim de la un browser; cele în plus sunt ignorate. */
+  messagesPerSecond: number;
+  /** De la câte mesaje într-o secundă închidem conexiunea (nimeni nu dă atâtea clicuri). */
+  floodPerSecond: number;
+  /**
+   * De pe ce site-uri (în afară de serverul însuși și de localhost) poate fi folosit serverul dintr-un browser.
+   * Jocul de pe GitHub Pages e pe alt domeniu decât serverul de pe Render, deci trebuie trecut aici.
+   */
+  allowedOrigins: string[];
+}
+
+const envNumber = (name: string, fallback: number): number => {
+  const n = Number(process.env[name]);
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+};
+
+export function defaultLimits(): RoomLimits {
+  return {
+    maxRooms: envNumber('MAX_ROOMS', 20),
+    maxConnections: envNumber('MAX_CONNECTIONS', 100),
+    maxConnectionsPerIp: envNumber('MAX_CONNECTIONS_PER_IP', 8),
+    maxRoomsPerIp: envNumber('MAX_ROOMS_PER_IP', 3),
+    messagesPerSecond: 20,
+    floodPerSecond: 100,
+    allowedOrigins: (process.env.ALLOWED_ORIGINS ?? 'https://ionutlaca.github.io')
+      .split(',')
+      .map((o) => o.trim().toLowerCase())
+      .filter(Boolean),
+  };
+}
+
+/**
+ * Adresa IP a celui care se conectează. Pe Render (și în spatele oricărui proxy) adresa reală vine în antetul
+ * X-Forwarded-For. Antetul poate fi falsificat de cineva care scrie singur cereri: atunci ocolește limitele
+ * pe IP, dar nu și pe cele totale (camere, conexiuni), care țin serverul în picioare oricum.
+ */
+export function clientIp(req: IncomingMessage): string {
+  const fwd = req.headers['x-forwarded-for'];
+  const first = (Array.isArray(fwd) ? fwd[0] : fwd)?.split(',')[0]?.trim();
+  return first || req.socket.remoteAddress || 'unknown';
+}
+
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+/**
+ * Browserele trimit la WebSocket antetul Origin (site-ul de pe care vine pagina). Acceptăm doar pagina servită
+ * chiar de acest server, localhost (dezvoltare) și site-urile din `allowed`; așa alte site-uri nu pot folosi
+ * serverul prin browserele vizitatorilor lor. Fără Origin e un program, nu un browser: îl lăsăm, cu limitele lui.
+ */
+export function originAllowed(req: IncomingMessage, allowed: string[]): boolean {
+  const origin = req.headers.origin;
+  if (origin === undefined) return true;
+  let url: URL;
+  try {
+    url = new URL(origin);
+  } catch {
+    return false; // de ex. „null”, de la fișiere locale sau iframe-uri izolate
+  }
+  if (url.host === req.headers.host) return true;
+  if (LOCAL_HOSTS.has(url.hostname)) return true;
+  return allowed.includes(url.origin.toLowerCase());
+}
 
 interface Member {
   name: string;
@@ -42,6 +124,8 @@ interface Member {
 
 class Room {
   readonly slots: (Member | null)[] = Array(ROOM_SIZE).fill(null);
+  /** Adresa celui care a creat camera (pentru limita de camere pe IP). */
+  creatorIp = '';
   host = 0;
   sim: Simulation | null = null;
   private acc = 0;
@@ -74,7 +158,7 @@ class Room {
     const back = this.slots.findIndex((m) => m?.token === token);
     if (back >= 0) {
       const m = this.slots[back]!;
-      if (m.socket && m.socket !== socket) m.socket.close(4000, 'Joined from another tab');
+      if (m.socket && m.socket !== socket) m.socket.close(CLOSE_OTHER_TAB, 'Joined from another tab');
       m.socket = socket;
       if (!this.started) m.name = name;
       this.sim?.setHuman(back, true);
@@ -149,7 +233,7 @@ class Room {
   command(socket: WebSocket, msg: ClientMsg): void {
     const slot = this.slotOf(socket);
     if (slot < 0 || !this.sim) return;
-    if (msg.t === 'buy' && msg.id in UPGRADE_BY_ID) this.sim.buy(slot, msg.id as UpgradeId);
+    if (msg.t === 'buy' && isUpgradeId(msg.id)) this.sim.buy(slot, msg.id);
     else if (msg.t === 'reinforce') this.sim.callReinforcements(slot);
     else if (msg.t === 'wrath') this.sim.castWrath(slot);
     else if (msg.t === 'hero' && Number.isInteger(msg.lane)) this.sim.buyHero(slot, msg.lane);
@@ -194,14 +278,19 @@ function send(socket: WebSocket | null, msg: ServerMsg): void {
 /** Toate camerele unui server. */
 export class RoomServer {
   readonly rooms = new Map<string, Room>();
+  readonly limits: RoomLimits;
   private readonly roomOf = new Map<WebSocket, Room>();
+  private readonly ipOf = new Map<WebSocket, string>();
+  private readonly connectionsPerIp = new Map<string, number>();
   // Compresia (permessage-deflate) micșorează de câteva ori stările trimise: sunt mult text cu numere.
+  // maxPayload: niciun mesaj de la browser nu are nevoie de mai mult de câteva sute de octeți.
   private readonly wss = new WebSocketServer({ noServer: true, maxPayload: 4096, perMessageDeflate: { threshold: 1024 } });
   private timer: NodeJS.Timeout;
   private last = performance.now();
 
-  constructor() {
-    this.wss.on('connection', (ws) => this.onConnection(ws));
+  constructor(limits: Partial<RoomLimits> = {}) {
+    this.limits = { ...defaultLimits(), ...limits };
+    this.wss.on('connection', (ws: WebSocket, req: IncomingMessage) => this.onConnection(ws, req));
     this.timer = setInterval(() => this.loop(), TICK_MS);
   }
 
@@ -213,6 +302,10 @@ export class RoomServer {
     http.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
       const path = (req.url ?? '').split('?')[0];
       if (path !== MP_PATH) return;
+      if (!originAllowed(req, this.limits.allowedOrigins)) {
+        socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+        return;
+      }
       this.wss.handleUpgrade(req, socket, head, (ws) => this.wss.emit('connection', ws, req));
     });
   }
@@ -227,7 +320,14 @@ export class RoomServer {
     const elapsed = now - this.last;
     this.last = now;
     for (const room of this.rooms.values()) {
-      room.tick(elapsed);
+      try {
+        room.tick(elapsed);
+      } catch (err) {
+        // O greșeală în simulare oprește doar meciul ei; celelalte camere merg mai departe.
+        console.error(`Room ${room.id} crashed and was closed:`, err);
+        this.closeRoom(room, 'This game ran into an error and was closed. Sorry!');
+        continue;
+      }
       // Camerele fără nimeni conectat dispar după un timp (în lobby, imediat).
       if (room.connectedCount() > 0) room.emptySince = null;
       else if (!room.started) this.rooms.delete(room.id);
@@ -236,7 +336,40 @@ export class RoomServer {
     }
   }
 
-  private onConnection(ws: WebSocket): void {
+  /** Închide o cameră și conexiunile oamenilor din ea (cu un motiv pe care îl vede jucătorul). */
+  closeRoom(room: Room, reason: string): void {
+    this.rooms.delete(room.id);
+    for (const m of room.slots) {
+      if (!m?.socket) continue;
+      this.roomOf.delete(m.socket);
+      m.socket.close(CLOSE_ROOM_ERROR, reason);
+      m.socket = null;
+    }
+  }
+
+  private warnedNoProxyIp = false;
+
+  private onConnection(ws: WebSocket, req: IncomingMessage): void {
+    const ip = clientIp(req);
+    // Pe Render adresa reală vine în X-Forwarded-For; fără ea, toți jucătorii ar părea să vină de la proxy
+    // și ar împărți aceeași limită pe IP. Ar trebui să nu se întâmple; dacă totuși da, se vede în jurnal.
+    if (process.env.RENDER && !req.headers['x-forwarded-for'] && !this.warnedNoProxyIp) {
+      this.warnedNoProxyIp = true;
+      console.warn('No X-Forwarded-For header behind the Render proxy: per-IP limits would apply to everyone together.');
+    }
+    const fromIp = this.connectionsPerIp.get(ip) ?? 0;
+    // Conexiunea e deja deschisă, dar o închidem imediat cu un motiv pe care browserul îl poate arăta.
+    if (this.wss.clients.size > this.limits.maxConnections) {
+      ws.close(CLOSE_BUSY, 'The server is busy right now, try again in a few minutes.');
+      return;
+    }
+    if (fromIp >= this.limits.maxConnectionsPerIp) {
+      ws.close(CLOSE_BUSY, 'Too many connections from your network. Close some game tabs and try again.');
+      return;
+    }
+    this.connectionsPerIp.set(ip, fromIp + 1);
+    this.ipOf.set(ws, ip);
+
     // Ping regulat: conexiunile moarte (telefon blocat, Wi-Fi pierdut) sunt închise și AI-ul preia locul.
     let alive = true;
     ws.on('pong', () => (alive = true));
@@ -246,18 +379,40 @@ export class RoomServer {
       ws.ping();
     }, 15_000);
 
-    ws.on('message', (data: RawData) => {
+    // Câte mesaje a trimis în secunda curentă (un clic = un mesaj; nimeni nu dă 20 de clicuri pe secundă).
+    let windowStart = Date.now();
+    let count = 0;
+
+    ws.on('message', (data: RawData, isBinary: boolean) => {
+      const now = Date.now();
+      if (now - windowStart >= 1000) {
+        windowStart = now;
+        count = 0;
+      }
+      count++;
+      if (count > this.limits.floodPerSecond) return ws.close(CLOSE_FLOOD, 'Too many messages.');
+      if (count > this.limits.messagesPerSecond || isBinary) return;
       let msg: ClientMsg;
       try {
         msg = JSON.parse(data.toString());
       } catch {
         return;
       }
-      if (msg && typeof msg === 'object') this.onMessage(ws, msg);
+      if (!msg || typeof msg !== 'object' || typeof msg.t !== 'string') return;
+      try {
+        this.onMessage(ws, msg);
+      } catch (err) {
+        // Un mesaj neprevăzut nu are voie să oprească serverul: îl ignorăm și îl notăm în jurnal.
+        console.error('Message handling failed:', msg.t, err);
+      }
     });
     ws.on('close', () => {
       clearInterval(ping);
       this.leaveRoom(ws);
+      const left = (this.connectionsPerIp.get(ip) ?? 1) - 1;
+      if (left > 0) this.connectionsPerIp.set(ip, left);
+      else this.connectionsPerIp.delete(ip);
+      this.ipOf.delete(ws);
     });
   }
 
@@ -265,9 +420,16 @@ export class RoomServer {
     const room = this.roomOf.get(ws);
     switch (msg.t) {
       case 'create': {
-        if (this.rooms.size >= MAX_ROOMS) return send(ws, { t: 'error', message: 'The server is full, try again later.' });
         this.leaveRoom(ws);
+        if (this.rooms.size >= this.limits.maxRooms) return send(ws, { t: 'error', message: 'The server is full, try again later.' });
+        const ip = this.ipOf.get(ws) ?? 'unknown';
+        let mine = 0;
+        for (const r of this.rooms.values()) if (r.creatorIp === ip) mine++;
+        if (mine >= this.limits.maxRoomsPerIp) {
+          return send(ws, { t: 'error', message: 'Your network already has too many open rooms. Join one of them, or try again in a few minutes.' });
+        }
         const created = new Room(randomUUID());
+        created.creatorIp = ip;
         this.rooms.set(created.id, created);
         this.enter(ws, created, msg.name, msg.token);
         return;
@@ -309,5 +471,7 @@ export class RoomServer {
     if (!room) return;
     this.roomOf.delete(ws);
     room.leave(ws);
+    // O cameră de lobby rămasă goală dispare pe loc (nu mai ocupă un loc din limite).
+    if (!room.started && room.connectedCount() === 0) this.rooms.delete(room.id);
   }
 }
