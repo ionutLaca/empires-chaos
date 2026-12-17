@@ -99,6 +99,31 @@ export function shortestPath(from: number, to: number, avoid?: [number, number])
   return path[0] === from ? path : [];
 }
 
+/** Culoarele de pe marginea hărții formează un inel: baza 0, colțul 4, baza 1, colțul 5, baza 2, colțul 6, baza 3, colțul 7. */
+const RING = [0, 4, 1, 5, 2, 6, 3, 7];
+
+/**
+ * Drumul care continuă pe marginea hărții din nodul `from`, în același sens în care a venit unitatea (din `prev`,
+ * vecinul lui pe inel), până la primul nod pentru care `stop` e adevărat. Întoarce [from, ..., nodul găsit],
+ * sau null dacă `from` și `prev` nu sunt vecini pe inel, sau dacă drumul ar trece prin nodul `avoid` (baza proprie).
+ */
+export function ringRoute(from: number, prev: number, stop: (node: number) => boolean, avoid: number): number[] | null {
+  const i = RING.indexOf(from);
+  const j = RING.indexOf(prev);
+  if (i < 0 || j < 0) return null;
+  const dir = j === (i + 7) % 8 ? 1 : j === (i + 1) % 8 ? -1 : 0;
+  if (dir === 0) return null;
+  const path = [from];
+  for (let k = i, n = 0; n < RING.length; n++) {
+    k = (k + dir + RING.length) % RING.length;
+    const node = RING[k];
+    if (node === avoid) return null;
+    path.push(node);
+    if (stop(node)) return path;
+  }
+  return null;
+}
+
 /** Distanța de la un punct la segmentul [a, b]. */
 export function distToSegment(p: Vec, a: Vec, b: Vec): number {
   const abx = b.x - a.x;

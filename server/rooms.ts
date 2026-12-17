@@ -19,6 +19,7 @@ import {
   cleanName,
   encodeSnapshot,
   isCivId,
+  isFormationPick,
   isRoomId,
   type ClientMsg,
   type LobbySlot,
@@ -152,6 +153,7 @@ class Room {
     else if (msg.t === 'reinforce') this.sim.callReinforcements(slot);
     else if (msg.t === 'wrath') this.sim.castWrath(slot);
     else if (msg.t === 'hero' && Number.isInteger(msg.lane)) this.sim.buyHero(slot, msg.lane);
+    else if (msg.t === 'formation' && isFormationPick(msg.pick)) this.sim.chooseFormation(slot, msg.pick);
   }
 
   /** Avansează meciul cu timpul real scurs și trimite starea tuturor. */
@@ -288,6 +290,7 @@ export class RoomServer {
       case 'reinforce':
       case 'wrath':
       case 'hero':
+      case 'formation':
         return room?.command(ws, msg);
     }
   }

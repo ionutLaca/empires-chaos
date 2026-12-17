@@ -4,6 +4,7 @@ import { CIVS, PLAYABLE_CIVS, type CivDef, type CivId } from './game/civs';
 import { HUMAN_SLOT } from './game/config';
 import { CLASS_NAMES, COUNTER_RULES } from './game/counters';
 import { HERO } from './game/heroes';
+import { FORMATIONS, FORMATION_IDS, type FormationPick } from './game/formations';
 import { UPGRADES, UPGRADE_BY_ID, upgradeLevel, type UpgradeId } from './game/economy';
 import { Rng } from './game/rng';
 import { Simulation, type SimEvent } from './game/sim';
@@ -113,6 +114,9 @@ function stopMatch(): void {
   if (hudTimer !== undefined) window.clearInterval(hudTimer);
   hudTimer = undefined;
   statsPause = null;
+  $('formation-modal').classList.add('hidden');
+  formationModalWave = null;
+  myFormationPick = null;
   renderer?.dispose();
   renderer = null;
   match = null;
@@ -190,12 +194,83 @@ function updateHud(): void {
         <div class="player ${c.alive ? '' : 'dead'} ${p.slot === match!.localSlot ? 'me' : ''}" style="--civ:${p.css}">
           <div class="top"><span>${p.name}${tag ? ` (${escHtml(tag)})` : ''}</span><span>${c.alive ? hp + '%' : '✖'}</span></div>
           <div class="hpbar"><i style="width:${hp}%"></i></div>
-          <div class="meta">Castle: ${status}${c.alive ? `<br>Towers: ${sim.towersAlive(p.slot)} / ${p.towers.length} · ${sim.castleExposed(p.slot) ? 'Gate breached' : 'Gates holding'}` : ''}<br>Units: ${sim.unitCount(p.slot)} · Kills: ${p.kills}<br>Tier ${p.levels.tier + 1} · Attack ${p.levels.attack} · Armor ${p.levels.armor}${watchOnly ? aiDetails(p.slot) : ''}</div>
+          <div class="meta">Castle: ${status}${c.alive ? `<br>Towers: ${sim.towersAlive(p.slot)} / ${p.towers.length} · ${sim.castleExposed(p.slot) ? 'Gate breached' : 'Gates holding'}` : ''}<br>Units: ${sim.unitCount(p.slot)} · Kills: ${p.kills}<br>Tier ${p.levels.tier + 1} · Attack ${p.levels.attack} · Armor ${p.levels.armor}${p.formation ? ` · ${FORMATIONS[p.formation].name}` : ''}${watchOnly ? aiDetails(p.slot) : ''}</div>
         </div>`;
     })
     .join('');
 
   $('hud-log').innerHTML = log.map((l) => `<li>${l}</li>`).join('');
+  updateFormationModal();
+}
+
+// ------------------------------------------------------------------ evenimentul formațiilor
+
+/** Ce am ales în acest browser (în multiplayer, până confirmă serverul). */
+let myFormationPick: FormationPick | null = null;
+/** Valul evenimentului pentru care e construit pop-up-ul (ca să-l construim o singură dată). */
+let formationModalWave: number | null = null;
+
+const pickName = (p: FormationPick) => (p === 'gold' ? 'War Chest' : FORMATIONS[p].name);
+
+/** Pop-up-ul formațiilor: deschis la toți jucătorii cât timp se alege; jocul stă pe loc până aleg toți. */
+function updateFormationModal(): void {
+  const choice = match?.sim.formationChoice ?? null;
+  $('formation-modal').classList.toggle('hidden', !choice);
+  if (!match || !choice) {
+    formationModalWave = null;
+    myFormationPick = null;
+    return;
+  }
+  const sim = match.sim;
+  const slot = match.localSlot;
+  const mine = slot >= 0 && sim.players[slot].castle.alive ? (choice.picks[slot] ?? myFormationPick) : null;
+  const canPick = slot >= 0 && sim.players[slot].castle.alive && mine === null;
+
+  if (formationModalWave !== choice.wave) {
+    formationModalWave = choice.wave;
+    const opts = $('formation-options');
+    opts.innerHTML = '';
+    for (const pick of [...FORMATION_IDS, 'gold'] as FormationPick[]) {
+      const b = document.createElement('button');
+      b.className = 'formation-option';
+      b.dataset.pick = pick;
+      if (pick === 'gold') {
+        b.innerHTML = `<span class="style">No formation</span><b>War Chest</b><span class="gold">+${choice.gold} gold</span>
+          <p>Take the gold instead. Your soldiers keep marching each at their own pace.</p>`;
+      } else {
+        const f = FORMATIONS[pick];
+        b.innerHTML = `<span class="style">${f.style}</span><b>${f.name}</b><p>${f.describe}</p>`;
+      }
+      b.addEventListener('click', () => chooseFormation(pick));
+      opts.appendChild(b);
+    }
+  }
+
+  $('formation-text').textContent = canPick
+    ? `Wave ${choice.wave + 1}: choose how your army marches for the rest of the game. The game is paused until every player has chosen.`
+    : slot >= 0 && sim.players[slot].castle.alive
+      ? `You chose ${pickName(mine!)}. Waiting for the other players…`
+      : 'The players are choosing their battle formations. The game is paused until everyone has chosen.';
+  $('formation-options').querySelectorAll<HTMLButtonElement>('.formation-option').forEach((b) => {
+    b.disabled = !canPick;
+    b.classList.toggle('chosen', b.dataset.pick === mine);
+  });
+  $('formation-status').innerHTML = sim.players
+    .filter((p) => p.castle.alive)
+    .map((p) => {
+      const tag = playerTag(p.slot);
+      const done = choice.picks[p.slot] !== null;
+      return `<li class="${done ? 'done' : ''}" style="--civ:${p.css}">${p.name}${tag ? ` (${escHtml(tag)})` : ''}: ${done ? 'ready' : 'choosing…'}</li>`;
+    })
+    .join('');
+}
+
+function chooseFormation(pick: FormationPick): void {
+  if (!match || myFormationPick) return;
+  myFormationPick = pick;
+  if (net) mp.send({ t: 'formation', pick });
+  else match.sim.chooseFormation(match.localSlot, pick);
+  updateHud();
 }
 
 /** În modul spectator: ce face fiecare calculator (personalitate, aur, ce vrea să cumpere). */
@@ -432,6 +507,11 @@ function handleEvents(events: SimEvent[]): void {
       const p = sim.players[e.slot];
       const who = p.slot === match.localSlot ? 'You' : `The ${p.name}`;
       pushLog(`${fmtTime(sim.time)} – ${who} unleashed Castle Wrath: ${e.killed} enem${e.killed === 1 ? 'y' : 'ies'} destroyed.`);
+    } else if (e.type === 'formationChoice') {
+      pushLog(`${fmtTime(sim.time)} – Battle Formations! Every empire chooses a formation or ${e.gold} gold.`);
+    } else if (e.type === 'formationsChosen') {
+      const picks = sim.players.filter((p) => p.castle.alive).map((p) => `${p.slot === match!.localSlot ? 'You' : p.name}: ${pickName(e.picks[p.slot])}`);
+      pushLog(`${fmtTime(sim.time)} – Formations chosen. ${picks.join(', ')}.`);
     } else if (e.type === 'gameOver') {
       const winner = sim.players[e.winner];
       pushLog(`${fmtTime(sim.time)} – The ${winner.name} win the game!`);

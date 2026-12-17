@@ -3,7 +3,8 @@
 
 import { CIV_BY_ID, UNIT_KINDS, type CivId } from '../game/civs';
 import type { UpgradeId, UpgradeLevels } from '../game/economy';
-import type { PlayerStats, SimEvent, Simulation, StatsSample } from '../game/sim';
+import { FORMATION_PICKS, type FormationId, type FormationPick } from '../game/formations';
+import type { FormationChoice, PlayerStats, SimEvent, Simulation, StatsSample } from '../game/sim';
 
 /** Câți jucători are un meci. */
 export const ROOM_SIZE = 4;
@@ -40,7 +41,9 @@ export type ClientMsg =
   /** Abilitatea castelului („Castle Wrath”). */
   | { t: 'wrath' }
   /** Cumpără eroul și îl trimite pe culoarul spre baza `lane`. */
-  | { t: 'hero'; lane: number };
+  | { t: 'hero'; lane: number }
+  /** Alegerea de la evenimentul formațiilor: o formație sau aurul. */
+  | { t: 'formation'; pick: FormationPick };
 
 export type ServerMsg =
   | { t: 'lobby'; room: string; you: number; host: number; slots: (LobbySlot | null)[] }
@@ -62,6 +65,8 @@ export interface PlayerSnap {
   /** Când poate fi cumpărat din nou eroul (timpul jocului) și de câte ori a fost cumpărat. */
   hero: number;
   heroes: number;
+  /** Formația aleasă la evenimentul formațiilor (null = fără). */
+  formation: FormationId | null;
   stats: PlayerStats;
   human: boolean;
   /** Omul de pe această poziție e conectat acum (false: a ieșit și joacă AI-ul în locul lui). */
@@ -80,6 +85,8 @@ export interface Snapshot {
   wave: number;
   next: number;
   winner: number | null;
+  /** Evenimentul formațiilor, cât timp jucătorii aleg (jocul stă pe loc); null în rest. */
+  choice: FormationChoice | null;
   players: PlayerSnap[];
   /** Unitățile, câte UNIT_FIELDS numere la rând (vezi encodeSnapshot). */
   units: number[];
@@ -119,6 +126,7 @@ export function encodeSnapshot(sim: Simulation, online: boolean[], events: SimEv
     wave: sim.wave,
     next: sim.nextWaveAt,
     winner: sim.winner,
+    choice: sim.formationChoice && { ...sim.formationChoice, picks: [...sim.formationChoice.picks] },
     players: sim.players.map((p) => ({
       gold: r1(p.gold),
       levels: { ...p.levels },
@@ -129,6 +137,7 @@ export function encodeSnapshot(sim: Simulation, online: boolean[], events: SimEv
       wrath: p.wrathReadyAt,
       hero: p.heroReadyAt,
       heroes: p.heroesBought,
+      formation: p.formation,
       stats: { ...p.stats, unitsTrained: { ...p.stats.unitsTrained } },
       human: p.isHuman,
       online: online[p.slot] ?? false,
@@ -152,6 +161,7 @@ export function applyPlayers(sim: Simulation, snap: Snapshot): void {
   sim.wave = snap.wave;
   sim.nextWaveAt = snap.next;
   sim.winner = snap.winner;
+  sim.formationChoice = snap.choice;
   snap.players.forEach((ps, slot) => {
     const p = sim.players[slot];
     p.gold = ps.gold;
@@ -163,6 +173,7 @@ export function applyPlayers(sim: Simulation, snap: Snapshot): void {
     p.wrathReadyAt = ps.wrath;
     p.heroReadyAt = ps.hero;
     p.heroesBought = ps.heroes;
+    p.formation = ps.formation;
     p.stats = ps.stats;
     p.isHuman = ps.human;
     p.place = ps.place;
@@ -188,3 +199,5 @@ export function cleanName(name: unknown): string {
 }
 
 export const isCivId = (c: unknown): c is CivId => typeof c === 'string' && c in CIV_BY_ID && !CIV_BY_ID[c as CivId].testOnly;
+
+export const isFormationPick = (p: unknown): p is FormationPick => typeof p === 'string' && (FORMATION_PICKS as string[]).includes(p);

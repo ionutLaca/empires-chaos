@@ -5,6 +5,7 @@
 
 import type { UnitClass } from './civs';
 import { CASTLE_WRATH, WAVE_INTERVAL } from './config';
+import type { FormationPick } from './formations';
 import { COUNTERS, UNIT_CLASSES } from './counters';
 import { UPGRADE_BY_ID, type UpgradeId } from './economy';
 import { CASTLE_POS, NODES, laneRoute, laneTargets } from './map';
@@ -77,6 +78,13 @@ export const ACTION_NAMES: Record<AiAction, string> = {
   fortify: UPGRADE_BY_ID.fortify.name,
   trade: UPGRADE_BY_ID.trade.name,
   hero: 'Hero',
+};
+
+const FORMATION_BY_PERSONALITY: Record<Personality, FormationPick> = {
+  aggressive: 'wedge',
+  defensive: 'shieldWall',
+  balanced: 'line',
+  economic: 'gold',
 };
 
 export class AiPlayer {
@@ -202,6 +210,14 @@ export class AiPlayer {
     if (sim.reinforceCooldown(this.slot) !== 0) return;
     const sinceWave = sim.time - (sim.nextWaveAt - WAVE_INTERVAL);
     if (enemiesNear >= DANGER_REINFORCE || (sim.wave > 0 && sinceWave <= REINFORCE_WITH_WAVE)) sim.callReinforcements(this.slot);
+  }
+
+  /**
+   * Ce alege la evenimentul formațiilor, după personalitate: agresivul pana, defensivul zidul de scuturi,
+   * echilibratul linia de bătaie, iar cel economic ia aurul.
+   */
+  chooseFormation(): FormationPick {
+    return FORMATION_BY_PERSONALITY[this.personality];
   }
 
   /**

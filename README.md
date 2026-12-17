@@ -90,6 +90,8 @@ ferestre de browser.
   Un inamic aflat pe alt culoar, peste iarbă, e ignorat (dacă nu e deja în raza de tragere a arcașilor).
 - Valurile cresc puțin cu timpul; diferența dintre imperii o fac upgrade-urile cumpărate cu aur.
 - Când un castel cade, armata lui dispare, iar unitățile care mergeau spre el pornesc spre următorul inamic.
+- Pe un culoar de pe margine spre o bază distrusă, unitățile trec prin ea și merg mai departe pe margine, în același sens,
+  până la primul inamic (ruta lungă). Astfel, și când rămân doar două castele vecine, fiecare atacă pe toate cele 3 culoare.
 - Un singur nivel de dificultate: toți jucătorii, inclusiv calculatorul, au exact statisticile civilizației lor (x1),
   fără bonusuri ascunse. Singura excepție e civilizația de test (Atlanteans).
 
@@ -135,7 +137,7 @@ Deocamdată e o versiune de bază; mai târziu vom adăuga tipuri de armură (li
 
 | Upgrade | Efect | Cost | Nivel maxim |
 |---|---|---|---|
-| Barracks | Tier 2: o unitate grea pe fiecare culoar la fiecare val. Tier 3: și o mașină de asediu | 450, apoi 1000 | Tier 3 |
+| Barracks | Tier 2: o unitate grea pe fiecare culoar la fiecare val. Tier 3: și o mașină de asediu, plus încă o unitate grea | 450, apoi 1000 | Tier 3 |
 | Forged Weapons | +10% daune pentru toate unitățile tale (și cele deja pe hartă) | 100 + 70 × nivel | 10 |
 | Tempered Armor | +1 armură pentru toate unitățile tale (și cele deja pe hartă) | 100 + 70 × nivel | 10 |
 | Conscription | +1 pedestraș **sau** +1 arcaș pe fiecare culoar la fiecare val; alegi la fiecare nivel (de ex. 2 pedestrași, apoi un arcaș) | 150 + 120 × nivel (comun) | 5 în total |
@@ -144,6 +146,27 @@ Deocamdată e o versiune de bază; mai târziu vom adăuga tipuri de armură (li
 | Reinforcements | Un val în plus, trimis imediat, cu aceleași unități ca un val normal | 250 + 25 × numărul valului | fără limită |
 
 - Mașinile de asediu sunt lente, dar au rază mare, trag întâi în castele și fac daune de 4 ori mai mari clădirilor.
+
+### Evenimentul „Battle Formations”
+
+Fără formație, fiecare unitate merge cu viteza ei, iar grupul se întinde pe culoar. În jumătate din meciuri apare,
+o singură dată, evenimentul formațiilor: devreme (înaintea unuia din valurile 3–6) sau târziu (valurile 12–18).
+Jocul se oprește și fiecare jucător alege, într-un pop-up, una din variantele de mai jos. Jocul rămâne oprit până aleg toți
+(și în multiplayer); calculatoarele aleg pe loc, după personalitate.
+
+| Alegere | Stil | Ce face |
+|---|---|---|
+| Wedge | Agresivă | Formă de V, cu grele și pedestrași în vârf; pasul mediu al grupului; +20% daune în primele 4 secunde ale fiecărei lupte; −1 armură |
+| Battle Line | Balansată | Rânduri de câte 3, pedestrașii în față, arcașii în spate; pasul celui mai lent soldat; +5% daune, +1 armură |
+| Shield Wall | Defensivă | Pedestrașii în formă de U (un rând în față, restul pe laturi), arcașii înăuntru, niciun pedestraș în spate; +3 armură; soldații nu urmăresc departe inamicii; merge cu 10% sub pasul celui mai lent, iar cât are mașini de asediu merge cu pasul lor (fără să le aștepte) |
+| War Chest | Fără formație | Aur în loc de formație: 150 + 40 × numărul valului |
+
+Când formația dă de inamici la care se poate ajunge pe jos, se sparge: toți soldații ei atacă inamicii cu care se luptă tovarășii lor.
+Un inamic de peste câmp (de pe alt culoar) nu o oprește: arcașii trag în el din mers. După luptă, formația se reface acolo unde
+a ajuns lupta (așteaptă cel mult 5 secunde soldații rămași în urmă), fără mașinile de asediu, care merg de acum pe cont propriu.
+Formațiile aliate trec una pe lângă alta. La cetatea inamică se desface și fiecare atacă pe cont propriu.
+Fiecare soldat ține doar de formația cu care a ieșit din castel: oricât s-ar îndepărta în luptă sau oricât s-ar amesteca
+cu alte grupuri, se întoarce la locul lui din ea. Cifrele sunt provizorii (fără balansare).
 
 ### Calculatorul
 
