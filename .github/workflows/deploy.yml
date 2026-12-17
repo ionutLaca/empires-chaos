@@ -30,7 +30,7 @@ jobs:
           # Serverul de multiplayer de pe Render (render.yaml). Dacă Render i-a dat alt nume, adresa corectă se pune
           # în Settings → Secrets and variables → Actions → Variables → MP_SERVER_URL (wss://<nume>.onrender.com/mp).
           VITE_MP_SERVER: ${{ vars.MP_SERVER_URL || 'wss://empires-chaos.onrender.com/mp' }}
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v4
         with:
           path: dist
 
