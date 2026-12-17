@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { MatchLike } from '../match';
 import { RtsCamera } from './camera';
 import { CastleView } from './castles';
+import { PRANK_TEXT, PrankText } from './prank';
 import { buildTerrain } from './terrain';
 import { UnitsView } from './units';
 import { WrathEffect } from './wrath';
@@ -20,6 +21,7 @@ export class Renderer3D {
   private readonly units: UnitsView;
   private readonly wrath: WrathEffect[];
   private readonly heroFx = new HeroFx();
+  private readonly prank: PrankText | null = PRANK_TEXT ? new PrankText(PRANK_TEXT) : null;
   private readonly resizeObserver: ResizeObserver;
   private frameId = 0;
   private lastNow = performance.now();
@@ -65,6 +67,7 @@ export class Renderer3D {
     this.wrath = match.sim.players.map((p) => new WrathEffect(p));
     for (const w of this.wrath) this.scene.add(w.group);
     this.scene.add(this.heroFx.group);
+    if (this.prank) this.scene.add(this.prank.mesh);
 
     this.rts = new RtsCamera(this.renderer.domElement);
     this.lastSimTime = match.sim.time;
@@ -93,6 +96,7 @@ export class Renderer3D {
   dispose(): void {
     cancelAnimationFrame(this.frameId);
     this.heroFx.dispose();
+    this.prank?.dispose();
     for (const w of this.wrath) w.dispose();
     this.resizeObserver.disconnect();
     this.rts.dispose();
@@ -132,6 +136,7 @@ export class Renderer3D {
     this.units.update(animDt, this.rts.camera);
     for (const w of this.wrath) w.update(realDt);
     this.heroFx.update(realDt);
+    this.prank?.update(this.match.sim.time);
     this.renderer.render(this.scene, this.rts.camera);
   };
 }
