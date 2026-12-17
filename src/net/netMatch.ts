@@ -167,6 +167,8 @@ export class NetMatch implements MatchLike {
         buffs: [],
         aura: null,
         abilityReadyAt: [],
+        formation: null,
+        rank: { back: 0, side: 0 },
       };
       this.unitCache.set(id, u);
     }

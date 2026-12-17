@@ -918,3 +918,96 @@ button.active {
 #mp-back {
   margin-top: 0.4rem;
 }
+
+/* ------------------------------------------------------------------ evenimentul formațiilor */
+
+#formation-modal {
+  position: fixed;
+  inset: 0;
+  background: rgb(0 0 0 / 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 20;
+}
+
+#formation-modal.hidden {
+  display: none;
+}
+
+.formation-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 10px;
+  margin: 16px 0;
+}
+
+.formation-option {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+  padding: 12px;
+  background: var(--panel-2);
+  border: 2px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.formation-option:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.formation-option:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.formation-option.chosen {
+  border-color: var(--accent);
+  opacity: 1;
+}
+
+.formation-option b {
+  font-size: 1.1rem;
+}
+
+.formation-option .style {
+  color: var(--accent);
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.formation-option .gold {
+  color: var(--gold);
+  font-weight: 700;
+}
+
+.formation-option p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.formation-status {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 16px;
+  color: var(--muted);
+}
+
+.formation-status li {
+  border-left: 4px solid var(--civ);
+  padding-left: 6px;
+}
+
+.formation-status .done {
+  color: var(--text);
+}

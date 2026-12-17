@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { CIVS, PLAYABLE_CIVS, UNIT_KINDS, type CivId } from '../src/game/civs';
+import { CIVS, PLAYABLE_CIVS, UNIT_KINDS, type CivId, type UnitKind } from '../src/game/civs';
 import { COUNTERS, STRONG, WEAK, counterMultiplier, strongAgainst, weakAgainst } from '../src/game/counters';
 import { BASE, BUILDING_DAMAGE_BY_CLASS, CASTLE, CASTLE_WRATH, MAP_MARGIN, REINFORCEMENTS, SIM_DT, TOWER, WORLD_SIZE } from '../src/game/config';
 import { ECONOMY, UPGRADE_BY_ID } from '../src/game/economy';
 import { HERO, HEROES } from '../src/game/heroes';
 import type { Personality } from '../src/game/ai';
 import { CASTLE_POS, CENTER, CENTER_NODE, LANE_EDGES, NODES, baseGates, laneRoute, laneTargets, onWalkableGround, shortestPath } from '../src/game/map';
+import { FORMATIONS, FORMATION_IDS, formationGold, formationRanks, type FormationId, type FormationPick } from '../src/game/formations';
 import { Simulation, playerLooks } from '../src/game/sim';
 
 const CIVS4: CivId[] = ['romani', 'daci', 'egipteni', 'vikingi'];
@@ -813,5 +814,205 @@ describe('aceeași civilizație la mai mulți jucători', () => {
     expect(looks[0].css).toBe(PLAYABLE_CIVS.find((c) => c.id === 'romani')!.css);
     const sim = new Simulation({ civs: ['romani', 'romani', 'daci', 'vikingi'], humanSlot: 0, seed: 3 });
     expect(sim.players[1].name).toBe('Romans II');
+  });
+});
+
+describe('evenimentul formațiilor de luptă', () => {
+  const HUMAN = 3;
+  // Romanii în stânga (3): Equites (cavalerie) sunt mult mai rapizi decât legionarii.
+  const CIVS_R: CivId[] = ['vikingi', 'daci', 'egipteni', 'romani'];
+  const run = (sim: Simulation, seconds: number) => {
+    for (let i = 0; i < seconds / SIM_DT; i++) sim.step(SIM_DT);
+  };
+  /** Un meci în care evenimentul apare sigur la valul 1, iar calculatoarele au personalități cunoscute. */
+  const eventSim = (formationEvent: 'random' | 'off' | number = 1) =>
+    new Simulation({
+      civs: CIVS_R,
+      humanSlot: HUMAN,
+      seed: 21,
+      formationEvent,
+      personalities: ['aggressive', 'defensive', 'economic', 'balanced'],
+    });
+  /** Până la eveniment (înaintea valului 1). */
+  const runToChoice = (sim: Simulation) => {
+    for (let i = 0; i < 5000 && !sim.formationChoice; i++) sim.step(SIM_DT);
+    expect(sim.formationChoice).not.toBeNull();
+  };
+  /** Un val al jucătorului uman, cu formația dată (sau fără), cu unități grele. */
+  const humanWave = (pick: FormationPick | null) => {
+    const sim = eventSim(pick ? 1 : 'off');
+    sim.players[HUMAN].gold = 10_000;
+    sim.buy(HUMAN, 'tier');
+    if (pick) {
+      runToChoice(sim);
+      sim.chooseFormation(HUMAN, pick);
+    } else {
+      while (sim.wave < 2) sim.step(SIM_DT);
+    }
+    const before = new Set(sim.units.map((u) => u.id));
+    while (sim.wave < 2) sim.step(SIM_DT);
+    return { sim, mine: sim.units.filter((u) => u.owner === HUMAN && !before.has(u.id)) };
+  };
+
+  it('apare în aproximativ jumătate din meciuri, devreme (valurile 3-6) sau târziu (12-18)', () => {
+    const waves = Array.from({ length: 400 }, (_, i) => new Simulation({ civs: CIVS4, humanSlot: -1, seed: i }).formationWave);
+    const happened = waves.filter((w): w is number => w !== null);
+    expect(happened.length).toBeGreaterThan(150);
+    expect(happened.length).toBeLessThan(250);
+    for (const w of happened) expect((w >= 3 && w <= 6) || (w >= 12 && w <= 18)).toBe(true);
+    expect(happened.some((w) => w <= 6)).toBe(true);
+    expect(happened.some((w) => w >= 12)).toBe(true);
+    expect(new Simulation({ civs: CIVS4, humanSlot: -1, seed: 1, formationEvent: 'off' }).formationWave).toBeNull();
+  });
+
+  it('jocul stă pe loc până alege și omul; calculatoarele aleg pe loc, după personalitate', () => {
+    const sim = eventSim();
+    runToChoice(sim);
+    const c = sim.formationChoice!;
+    expect(c.wave).toBe(1);
+    expect(c.gold).toBe(formationGold(1));
+    expect(c.picks).toEqual(['wedge', 'shieldWall', 'gold', null]);
+    const time = sim.time;
+    const positions = sim.units.map((u) => [u.x, u.y]);
+    run(sim, 5);
+    expect(sim.time).toBe(time);
+    expect(sim.units.map((u) => [u.x, u.y])).toEqual(positions);
+    // Nu se poate alege ceva ce nu există, nici de două ori.
+    expect(sim.chooseFormation(HUMAN, 'phalanx' as FormationPick)).toBe(false);
+    const gold = sim.players[2].gold;
+    expect(sim.chooseFormation(HUMAN, 'line')).toBe(true);
+    expect(sim.chooseFormation(HUMAN, 'wedge')).toBe(false);
+    expect(sim.formationChoice).toBeNull();
+    expect(sim.players.map((p) => p.formation)).toEqual(['wedge', 'shieldWall', null, 'line']);
+    expect(sim.players[2].gold).toBe(gold + formationGold(1));
+    run(sim, 1);
+    expect(sim.time).toBeGreaterThan(time);
+  });
+
+  it('aurul crește cu valul la care apare evenimentul', () => {
+    expect(formationGold(12)).toBeGreaterThan(formationGold(3));
+  });
+
+  it('dacă omul iese din joc în timp ce se alege, calculatorul alege în locul lui', () => {
+    const sim = eventSim();
+    runToChoice(sim);
+    sim.setHuman(HUMAN, false);
+    expect(sim.formationChoice).toBeNull();
+    expect(sim.players[HUMAN].formation).toBe('line');
+  });
+
+  it('cu aurul ales (sau fără eveniment), fiecare unitate merge cu viteza ei', () => {
+    const { sim, mine } = humanWave('gold');
+    expect(mine.length).toBeGreaterThan(0);
+    expect(mine.every((u) => u.formation === null)).toBe(true);
+    expect(sim.formations.filter((f) => f.owner === HUMAN)).toHaveLength(0);
+    const heavy = mine.find((u) => u.kind === 'heavy')!;
+    const start = { x: heavy.x, y: heavy.y };
+    run(sim, 2);
+    expect(Math.hypot(heavy.x - start.x, heavy.y - start.y)).toBeGreaterThan(heavy.stats.speed * 1.5);
+  });
+
+  it('cu o formație, fiecare culoar pleacă în formație: pedestrașii în față, arcașii în spate', () => {
+    for (const pick of FORMATION_IDS) {
+      const { sim, mine } = humanWave(pick);
+      const forms = sim.formations.filter((f) => f.owner === HUMAN);
+      expect(forms).toHaveLength(3);
+      expect(mine.every((u) => u.formation !== null)).toBe(true);
+      for (const f of forms) {
+        expect(f.type).toBe(pick);
+        const back = (k: string) => f.members.filter((m) => m.kind === k).map((m) => m.rank.back);
+        // La zidul de scuturi, arcașii sunt la mijloc: o parte din pedestrași merge în spatele lor.
+        expect(Math.min(...back('melee'))).toBeLessThan(Math.min(...back('ranged')));
+        if (pick !== 'shieldWall') expect(Math.max(...back('melee'))).toBeLessThan(Math.min(...back('ranged')));
+        else expect(Math.max(...back('melee'))).toBeGreaterThan(Math.max(...back('ranged')));
+      }
+    }
+  });
+
+  it('pana are un singur soldat în vârf; linia de bătaie are rânduri de câte trei', () => {
+    const kinds: UnitKind[] = ['heavy', 'melee', 'melee', 'melee', 'melee', 'melee', 'melee', 'melee', 'ranged', 'ranged'];
+    const front = (id: FormationId) => formationRanks(id, kinds).filter((r) => r.back === 0).length;
+    expect(front('wedge')).toBe(1);
+    expect(front('line')).toBe(3);
+    expect(front('shieldWall')).toBe(4);
+  });
+
+  it('linia de bătaie merge cu pasul celui mai lent soldat, iar cavaleria nu fuge înainte', () => {
+    const { sim } = humanWave('line');
+    const f = sim.formations.find((x) => x.owner === HUMAN)!;
+    const slowest = Math.min(...f.members.map((m) => m.stats.speed));
+    const heavy = f.members.find((m) => m.kind === 'heavy')!;
+    const start = { x: f.x, y: f.y };
+    const heavyStart = { x: heavy.x, y: heavy.y };
+    run(sim, 2);
+    expect(Math.hypot(f.x - start.x, f.y - start.y)).toBeLessThanOrEqual(slowest * 2 + 1);
+    expect(Math.hypot(heavy.x - heavyStart.x, heavy.y - heavyStart.y)).toBeLessThanOrEqual(slowest * 2 + 15);
+  });
+
+  it('formațiile dau bonusuri: zidul de scuturi armură, pana șarjă la începutul luptei', () => {
+    const shield = humanWave('shieldWall');
+    const su = shield.mine.find((u) => u.kind === 'melee')!;
+    const plain = humanWave('gold').mine.find((u) => u.kind === 'melee')!;
+    expect(shield.sim.armorOf(su)).toBe(plain.stats.armor + 3);
+
+    const { sim } = humanWave('wedge');
+    const f = sim.formations.find((x) => x.owner === HUMAN)!;
+    const u = f.members.find((m) => m.kind === 'melee')!;
+    const calm = sim.unitDamage(u);
+    const enemy = sim.spawnUnit(0, 'melee', f.x, f.y);
+    enemy.hp = 1e9;
+    run(sim, 1);
+    expect(f.fighting).toBe(true);
+    expect(sim.unitDamage(u)).toBeCloseTo(calm * 1.2, 5);
+    run(sim, FORMATIONS.wedge.chargeSeconds! + 0.5);
+    expect(sim.unitDamage(u)).toBeCloseTo(calm, 5);
+  });
+
+  it('când cineva din formație luptă, formația se oprește', () => {
+    const { sim } = humanWave('line');
+    const f = sim.formations.find((x) => x.owner === HUMAN)!;
+    const enemy = sim.spawnUnit(0, 'melee', f.x, f.y);
+    enemy.hp = 1e9;
+    run(sim, 1);
+    expect(f.members.some((m) => m.target === enemy)).toBe(true);
+    const pos = { x: f.x, y: f.y };
+    run(sim, 1);
+    expect(Math.hypot(f.x - pos.x, f.y - pos.y)).toBeLessThan(0.01);
+  });
+
+  it('cine fuge prea departe iese din formație și merge singur pe culoar', () => {
+    const { sim } = humanWave('line');
+    const f = sim.formations.find((x) => x.owner === HUMAN)!;
+    const u = f.members[0];
+    u.x = MID;
+    u.y = MID;
+    sim.step(SIM_DT);
+    expect(u.formation).toBeNull();
+    expect(f.members).not.toContain(u);
+    expect(u.path.length).toBeGreaterThan(0);
+  });
+
+  it('meciurile cu formații se termină, ca și celelalte', () => {
+    const sim = new Simulation({ civs: CIVS4, humanSlot: -1, seed: 3, formationEvent: 4 });
+    for (let i = 0; i < (40 * 60) / SIM_DT && !sim.isOver; i++) sim.step(SIM_DT);
+    expect(sim.isOver).toBe(true);
+  }, 120_000);
+
+  it('zidul de scuturi își așteaptă mașinile de asediu și merge cu pasul lor', () => {
+    const sim = eventSim();
+    sim.players[HUMAN].gold = 10_000;
+    sim.buy(HUMAN, 'tier');
+    sim.buy(HUMAN, 'tier');
+    runToChoice(sim);
+    sim.chooseFormation(HUMAN, 'shieldWall');
+    while (sim.wave < 2) sim.step(SIM_DT);
+    const f = sim.formations.find((x) => x.owner === HUMAN)!;
+    const siege = f.members.find((m) => m.kind === 'siege')!;
+    const start = { x: f.x, y: f.y };
+    run(sim, 3);
+    expect(siege.formation).toBe(f);
+    expect(Math.hypot(f.x - start.x, f.y - start.y)).toBeLessThanOrEqual(siege.stats.speed * 3 + 1);
+    // Fără asediu: 10% sub pasul celui mai lent soldat.
+    expect(FORMATIONS.shieldWall.pace([50, 60])).toBeCloseTo(45, 5);
   });
 });

@@ -3,6 +3,7 @@ import { BASE, BUILDING_DAMAGE_BY_CLASS, CASTLE, CASTLE_WRATH, FIRST_WAVE_DELAY,
 import { CIV_BY_ID, PLAYABLE_CIVS, isRangedKind, type CivDef, type CivId, type UnitClass, type UnitKind, type UnitStats } from './civs';
 import { counterMultiplier } from './counters';
 import { HERO, type BuffEffect, type HeroAbility } from './heroes';
+import { FORMATIONS, FORMATION_EVENT, formationGold, formationRanks, type FormationId, type FormationPick, type Rank } from './formations';
 import { ECONOMY, EFFECTS, UPGRADE_BY_ID, emptyLevels, upgradeLevel, type UpgradeId, type UpgradeLevels } from './economy';
 import {
   CASTLE_POS,
@@ -85,6 +86,53 @@ export interface Unit {
   aura: BuffEffect | null;
   /** Doar pentru eroi: momentul de la care poate fi folosită din nou fiecare abilitate. */
   abilityReadyAt: number[];
+  /** Formația din care face parte (după evenimentul formațiilor); null = merge pe cont propriu. */
+  formation: Formation | null;
+  /** Locul unității în formație, față de punctul de conducere. */
+  rank: Rank;
+}
+
+/** Ce are nevoie cineva ca să meargă pe culoare: o unitate sau punctul de conducere al unei formații. */
+interface Walker {
+  id: number;
+  owner: number;
+  x: number;
+  y: number;
+  /** Raza (0 pentru punctul de conducere al unei formații). */
+  radius: number;
+  targetBase: number;
+  path: Vec[];
+  waypoint: number;
+  segmentStart: Vec;
+  laneOffset: number;
+}
+
+/**
+ * O formație de luptă: grupul trimis pe un culoar într-un val, după ce jucătorul a ales o formație.
+ * Un punct de conducere (invizibil) merge pe mijlocul culoarului, cu pasul formației,
+ * iar fiecare soldat își ține locul față de el (vezi formationRanks). Când cineva din grup luptă,
+ * toată formația se oprește și luptă împreună. Mașinile de asediu vin la urmă, în ritmul lor.
+ */
+export interface Formation extends Walker {
+  type: FormationId;
+  /** Direcția de mers (radiani), rotită lin la cotituri ca rândurile să nu se rupă. */
+  heading: number;
+  members: Unit[];
+  /** De câte secunde așteaptă formația soldații rămași în urmă; 0 = nu așteaptă. */
+  regroupTime: number;
+  /** Dacă formația luptă acum (pentru șarja penei: bonusul ține câteva secunde de la începutul luptei). */
+  fighting: boolean;
+  chargeUntil: number;
+  alive: boolean;
+}
+
+/** Evenimentul formațiilor, cât timp jucătorii aleg (jocul stă pe loc). */
+export interface FormationChoice {
+  wave: number;
+  /** Aurul oferit în locul formației. */
+  gold: number;
+  /** Ce a ales fiecare jucător (null = încă n-a ales). */
+  picks: (FormationPick | null)[];
 }
 
 export type ActiveBuff = BuffEffect & { until: number };
@@ -129,6 +177,8 @@ export interface PlayerState {
   gates: GateLayout[];
   /** Personalitatea calculatorului (null pentru jucătorul uman). */
   personality: Personality | null;
+  /** Formația aleasă la evenimentul formațiilor (null = fără formație: fiecare soldat merge cu viteza lui). */
+  formation: FormationId | null;
   gold: number;
   /** Nivelul fiecărui upgrade cumpărat. */
   levels: UpgradeLevels;
@@ -208,6 +258,10 @@ export type SimEvent =
   /** Un erou și-a folosit abilitatea `ability` (0 sau 1), cu efectul centrat în (x, y). */
   | { type: 'heroAbility'; slot: number; ability: number; x: number; y: number }
   | { type: 'heroDied'; slot: number; by: number }
+  /** A început evenimentul formațiilor: jocul stă pe loc până aleg toți jucătorii. */
+  | { type: 'formationChoice'; wave: number; gold: number }
+  /** Toți au ales: ce a ales fiecare jucător (pe poziții). */
+  | { type: 'formationsChosen'; picks: FormationPick[] }
   | { type: 'gameOver'; winner: number };
 
 export interface SimOptions {
@@ -220,6 +274,11 @@ export interface SimOptions {
   seed?: number;
   /** Personalitatea fiecărui calculator (pe poziții); implicit sunt amestecate la întâmplare. */
   personalities?: Personality[];
+  /**
+   * Evenimentul formațiilor: 'random' (implicit) = apare sau nu, la întâmplare; 'off' = nu apare;
+   * un număr = apare sigur, la începutul valului cu acel număr.
+   */
+  formationEvent?: 'random' | 'off' | number;
 }
 
 const MELEE_AGGRO = 150;
@@ -230,6 +289,20 @@ const WAYPOINT_REACHED = 14;
 const SPAWN_SPACING = 11;
 /** Cât de departe de drumul ei poate ajunge o unitate (urmărind inamici) până își alege alt culoar. */
 const OFF_ROUTE = 80;
+
+// Formații de luptă
+/** Dacă un soldat (nu mașinile de asediu) e mai departe de atât de locul lui, formația îl așteaptă... */
+const REGROUP_LAG = 25;
+/** ...până ajunge la mai puțin de atât... */
+const REGROUP_DONE = 8;
+/** ...dar nu la nesfârșit (de exemplu, un soldat blocat în îmbulzeala unei lupte): după atâtea secunde pleacă. */
+const REGROUP_MAX_WAIT = 3;
+/** Un soldat care a ajuns mai departe de atât de formație (urmărind inamici) iese din ea. */
+const LEAVE_FORMATION = 200;
+/** Cât de repede se rotește formația la cotituri (radiani pe secundă). */
+const TURN_RATE = 1.5;
+/** Ajunsă pe terenul unei cetăți inamice, formația se desface și fiecare atacă (pe la porți) pe cont propriu. */
+const ASSAULT_DISTANCE = BASE.groundRadius + 40;
 
 export class Simulation {
   time = 0;
@@ -242,6 +315,12 @@ export class Simulation {
   private nextSampleAt = 0;
   units: Unit[] = [];
   projectiles: Projectile[] = [];
+  formations: Formation[] = [];
+  /** La ce val apare evenimentul formațiilor (null = nu apare în meciul ăsta). */
+  readonly formationWave: number | null;
+  /** Evenimentul formațiilor, cât timp jucătorii aleg; null în rest. Cât timp nu e null, jocul stă pe loc. */
+  formationChoice: FormationChoice | null = null;
+  private formationEventDone = false;
   /** Evenimente noi de la ultima citire; interfața le golește cu takeEvents(). */
   private events: SimEvent[] = [];
   private nextUnitId = 1;
@@ -263,6 +342,7 @@ export class Simulation {
     this.personalityBySlot = personalities;
     this.seed = seed;
     const humans = opts.humanSlots ?? [opts.humanSlot];
+    this.formationWave = pickFormationWave(opts.formationEvent ?? 'random', new Rng(seed * 13 + 5));
     const looks = playerLooks(opts.civs);
     this.players = opts.civs.map((civId, slot) => ({
       slot,
@@ -270,6 +350,7 @@ export class Simulation {
       ...looks[slot],
       isHuman: humans.includes(slot),
       personality: humans.includes(slot) ? null : personalities[slot],
+      formation: null,
       gold: ECONOMY.startGold,
       levels: emptyLevels(),
       reinforcements: 0,
@@ -336,8 +417,41 @@ export class Simulation {
       this.ais = this.ais.filter((a) => a.slot !== slot);
     } else {
       p.personality = this.personalityBySlot[slot];
-      this.ais.push(this.makeAi(slot, p.personality));
+      const ai = this.makeAi(slot, p.personality);
+      this.ais.push(ai);
+      // Dacă omul iese chiar când se alege formația, calculatorul alege în locul lui (altfel jocul ar sta pe loc).
+      if (this.formationChoice && this.formationChoice.picks[slot] === null) this.chooseFormation(slot, ai.chooseFormation());
     }
+  }
+
+  // ---------------------------------------------------------------- evenimentul formațiilor
+
+  /** Pornește evenimentul: jocul stă pe loc până aleg toți; calculatoarele aleg pe loc. */
+  private openFormationChoice(): void {
+    this.formationEventDone = true;
+    const gold = formationGold(this.wave);
+    // Jucătorii eliminați nu mai au ce alege.
+    this.formationChoice = { wave: this.wave, gold, picks: this.players.map((p) => (p.castle.alive ? null : 'gold')) };
+    this.events.push({ type: 'formationChoice', wave: this.wave, gold });
+    for (const ai of this.ais) if (this.players[ai.slot].castle.alive) this.chooseFormation(ai.slot, ai.chooseFormation());
+  }
+
+  /** Alegerea unui jucător la evenimentul formațiilor. Întoarce false dacă nu se poate (nu e eveniment, a ales deja). */
+  chooseFormation(slot: number, pick: FormationPick): boolean {
+    const c = this.formationChoice;
+    if (!c || c.picks[slot] !== null || !(pick === 'gold' || pick in FORMATIONS)) return false;
+    c.picks[slot] = pick;
+    if (c.picks.every((x) => x !== null)) {
+      for (const p of this.players) {
+        const choice = c.picks[p.slot]!;
+        if (!p.castle.alive) continue;
+        if (choice === 'gold') this.earn(p, c.gold);
+        else p.formation = choice;
+      }
+      this.formationChoice = null;
+      this.events.push({ type: 'formationsChosen', picks: c.picks as FormationPick[] });
+    }
+    return true;
   }
 
   get isOver(): boolean {
@@ -494,7 +608,7 @@ export class Simulation {
     }
   }
 
-  /** Efectele de acum asupra unei unități (aura plus abilitățile active), combinate. */
+  /** Efectele de acum asupra unei unități (aura, abilitățile active și formația), combinate. */
   private mods(u: Unit): Required<BuffEffect> {
     const m = { damageMult: 1, armor: 0, attackSpeed: 1, damageTaken: 1 };
     const add = (b: BuffEffect) => {
@@ -505,6 +619,11 @@ export class Simulation {
     };
     if (u.aura) add(u.aura);
     for (const b of u.buffs) if (b.until > this.time) add(b);
+    if (u.formation) {
+      const def = FORMATIONS[u.formation.type];
+      add(def.bonus);
+      if (def.charge && this.time < u.formation.chargeUntil) add(def.charge);
+    }
     return m;
   }
 
@@ -656,7 +775,13 @@ export class Simulation {
   }
 
   step(dt: number): void {
-    if (this.isOver) return;
+    // Cât timp jucătorii aleg formațiile, jocul stă pe loc.
+    if (this.isOver || this.formationChoice) return;
+    if (!this.formationEventDone && this.wave === this.formationWave && this.time + dt >= this.nextWaveAt) {
+      // Evenimentul vine chiar înaintea valului, ca valul acesta să plece deja în formație.
+      this.openFormationChoice();
+      if (this.formationChoice) return;
+    }
     this.time += dt;
 
     for (const p of this.players) if (p.castle.alive) this.earn(p, this.income(p.slot) * dt);
@@ -673,6 +798,7 @@ export class Simulation {
     for (const u of this.units) if (u.alive) this.grid.insert(u);
     this.applyAuras();
 
+    for (const f of this.formations) if (f.alive) this.updateFormation(f, dt);
     for (const u of this.units) if (u.alive) this.updateUnit(u, dt);
     for (const p of this.players) {
       if (!p.castle.alive) continue;
@@ -685,6 +811,7 @@ export class Simulation {
 
     this.units = this.units.filter((u) => u.alive);
     this.projectiles = this.projectiles.filter((p) => p.alive);
+    this.formations = this.formations.filter((f) => f.alive);
 
     const army = this.armySizes();
     for (const p of this.players) p.stats.peakArmy = Math.max(p.stats.peakArmy, army[p.slot]);
@@ -773,6 +900,10 @@ export class Simulation {
     const len = Math.hypot(first.x - origin.x, first.y - origin.y);
     const dir = { x: (first.x - origin.x) / len, y: (first.y - origin.y) / len };
     const start = CASTLE.radius + 16;
+    if (player.formation && kinds.length > 1) {
+      this.spawnFormation(player, player.formation, route, targetBase, kinds, origin, dir, start);
+      return;
+    }
     kinds.forEach((kind, i) => {
       // Unitățile grele și cei de corp la corp merg în față, arcașii și mașinile de asediu în spate.
       const row = Math.floor(i / 2);
@@ -784,6 +915,49 @@ export class Simulation {
       u.segmentStart = origin;
       u.laneOffset = offset;
     });
+  }
+
+  /** Un grup care pleacă în formație (vezi formationRanks pentru forma fiecărei formații). */
+  private spawnFormation(player: PlayerState, type: FormationId, route: number[], targetBase: number, kinds: UnitKind[], origin: Vec, dir: Vec, start: number): void {
+    const ranks = formationRanks(type, kinds);
+    const depth = Math.max(...ranks.map((r) => r.back));
+    const f: Formation = {
+      id: this.nextUnitId++,
+      owner: player.slot,
+      type,
+      x: origin.x + dir.x * (start + depth),
+      y: origin.y + dir.y * (start + depth),
+      radius: 0,
+      targetBase,
+      path: route.slice(1).map((n) => NODES[n]),
+      waypoint: 0,
+      segmentStart: origin,
+      laneOffset: 0,
+      heading: Math.atan2(dir.y, dir.x),
+      members: [],
+      regroupTime: 0,
+      fighting: false,
+      chargeUntil: 0,
+      alive: true,
+    };
+    kinds.forEach((kind, i) => {
+      const pos = this.rankPosition(f, ranks[i]);
+      const u = this.createUnit(player.slot, kind, pos.x, pos.y);
+      u.targetBase = targetBase;
+      u.path = f.path;
+      u.segmentStart = origin;
+      u.formation = f;
+      u.rank = ranks[i];
+      f.members.push(u);
+    });
+    this.formations.push(f);
+  }
+
+  /** Locul unui soldat în formație, pe hartă. */
+  private rankPosition(f: Formation, rank: Rank): Vec {
+    const fx = Math.cos(f.heading);
+    const fy = Math.sin(f.heading);
+    return { x: f.x - fx * rank.back - fy * rank.side, y: f.y - fy * rank.back + fx * rank.side };
   }
 
   /**
@@ -823,6 +997,8 @@ export class Simulation {
       buffs: [],
       aura: null,
       abilityReadyAt: kind === 'hero' ? [this.time + HERO.firstCast, this.time + HERO.firstCast] : [],
+      formation: null,
+      rank: { back: 0, side: 0 },
     };
     this.players[slot].stats.unitsTrained[kind]++;
     this.units.push(u);
@@ -849,7 +1025,8 @@ export class Simulation {
     // 2. dacă nu vede pe nimeni, dar urmărea deja pe cineva care n-a fugit prea departe, continuă urmărirea;
     // 3. altfel merge pe culoarul ei și atacă primul inamic care îi iese în cale.
     //    Dacă urmărirea a dus-o pe alt culoar, continuă pe culoarul unde a ajuns (vezi followPath).
-    if (u.target && (!u.target.alive || this.gap(u, u.target) > aggro * LEASH_FACTOR)) u.target = null;
+    const leash = LEASH_FACTOR * (u.formation ? FORMATIONS[u.formation.type].leash : 1);
+    if (u.target && (!u.target.alive || this.gap(u, u.target) > aggro * leash)) u.target = null;
     if (u.retargetIn <= 0) {
       u.retargetIn = RETARGET_INTERVAL;
       const old = u.target;
@@ -862,18 +1039,85 @@ export class Simulation {
       if (gap <= u.stats.range) {
         if (u.cooldown <= 0) this.attack(u, t);
       } else {
-        this.moveToward(u, t.x, t.y, dt);
+        this.moveToward(u, t.x, t.y, u.stats.speed, dt);
       }
+      return;
+    }
+
+    if (u.formation) {
+      // În formație: își ține locul în rânduri (merge cu viteza lui până acolo).
+      const pos = this.rankPosition(u.formation, u.rank);
+      this.moveToward(u, pos.x, pos.y, u.stats.speed, dt);
       return;
     }
 
     // Lângă o cetate inamică, zidul nu se poate trece decât pe la porți: ocolește zidul spre cea mai apropiată.
     const detour = this.wallDetour(u);
     if (detour) {
-      this.moveToward(u, detour.x, detour.y, dt);
+      this.moveToward(u, detour.x, detour.y, u.stats.speed, dt);
       return;
     }
-    this.followPath(u, dt);
+    this.followPath(u, u.stats.speed, dt);
+  }
+
+  // ---------------------------------------------------------------- formații
+
+  private updateFormation(f: Formation, dt: number): void {
+    // Cine a fugit prea departe (urmărind inamici) iese din formație și își continuă singur drumul.
+    for (const m of f.members) {
+      if (m.alive && m.formation === f && Math.hypot(m.x - f.x, m.y - f.y) > LEAVE_FORMATION) this.leaveFormation(m);
+    }
+    f.members = f.members.filter((m) => m.alive && m.formation === f);
+    // Mașinile de asediu merg la urmă, în ritmul lor: formația nu le așteaptă (în afară de zidul de scuturi).
+    const def = FORMATIONS[f.type];
+    const marchers = f.members.filter((m) => m.kind !== 'siege');
+    const siege = f.members.filter((m) => m.kind === 'siege');
+    const waited = def.waitsForSiege ? f.members : marchers;
+    // Formația se desface când au rămas prea puțini sau când a ajuns la o cetate inamică (asaltul se dă liber).
+    const atFortress = this.players.some((p) => p.slot !== f.owner && p.castle.alive && dist(f, p.castle) < ASSAULT_DISTANCE);
+    if (marchers.length < 2 || atFortress) {
+      for (const m of f.members) this.leaveFormation(m);
+      f.alive = false;
+      return;
+    }
+
+    const fighting = f.members.some((m) => m.target !== null);
+    if (fighting && !f.fighting && def.chargeSeconds) f.chargeUntil = this.time + def.chargeSeconds;
+    f.fighting = fighting;
+    let lag = 0;
+    for (const m of waited) {
+      const pos = this.rankPosition(f, m.rank);
+      lag = Math.max(lag, Math.hypot(pos.x - m.x, pos.y - m.y));
+    }
+    // Așteaptă soldații rămași în urmă (cu histerezis), dar nu la nesfârșit.
+    if (fighting || lag < REGROUP_DONE) f.regroupTime = 0;
+    else if (lag > REGROUP_LAG || f.regroupTime > 0) f.regroupTime += dt;
+    const regrouping = f.regroupTime > 0 && f.regroupTime < REGROUP_MAX_WAIT;
+
+    if (!fighting && !regrouping) {
+      const before = { x: f.x, y: f.y };
+      const pace = def.waitsForSiege && siege.length > 0 ? Math.min(...siege.map((m) => m.stats.speed)) : def.pace(marchers.map((m) => m.stats.speed));
+      this.followPath(f, pace, dt);
+      // Formația se întoarce lin spre direcția în care merge.
+      const wp = f.path[f.waypoint];
+      if (wp && Math.hypot(wp.x - f.x, wp.y - f.y) > 1 && (f.x !== before.x || f.y !== before.y)) {
+        const diff = Math.atan2(Math.sin(Math.atan2(wp.y - f.y, wp.x - f.x) - f.heading), Math.cos(Math.atan2(wp.y - f.y, wp.x - f.x) - f.heading));
+        f.heading += Math.sign(diff) * Math.min(Math.abs(diff), TURN_RATE * dt);
+      }
+    }
+    for (const m of f.members) {
+      m.targetBase = f.targetBase;
+      m.path = f.path;
+      m.waypoint = f.waypoint;
+      m.segmentStart = f.segmentStart;
+    }
+  }
+
+  /** Unitatea iese din formație și merge mai departe pe cont propriu. */
+  private leaveFormation(u: Unit): void {
+    u.formation = null;
+    u.laneOffset = 0;
+    this.replan(u);
   }
 
   /**
@@ -905,7 +1149,7 @@ export class Simulation {
     return best;
   }
 
-  private followPath(u: Unit, dt: number): void {
+  private followPath(u: Walker, speed: number, dt: number): void {
     if (!this.players[u.targetBase].castle.alive || this.isOffRoute(u)) this.replan(u);
     const wp = u.path[u.waypoint];
     if (!wp) return;
@@ -924,11 +1168,11 @@ export class Simulation {
       u.waypoint++;
       return;
     }
-    this.moveToward(u, tx, ty, dt);
+    this.moveToward(u, tx, ty, speed, dt);
   }
 
   /** True dacă unitatea a ajuns departe de drumul ei (de exemplu, urmărind un inamic pe alt culoar). */
-  private isOffRoute(u: Unit): boolean {
+  private isOffRoute(u: Walker): boolean {
     const wp = u.path[u.waypoint];
     return wp !== undefined && distToSegment(u, u.segmentStart, wp) > OFF_ROUTE;
   }
@@ -940,7 +1184,7 @@ export class Simulation {
    * dacă a intrat pe culoar dintr-un nod al vechiului ei drum, merge mai departe spre capătul celălalt
    * (chiar dacă acolo e o bază distrusă), fără să mai treacă înapoi pe același culoar.
    */
-  private replan(u: Unit): void {
+  private replan(u: Walker): void {
     let edge = LANE_EDGES[0];
     let edgeDist = Infinity;
     for (const e of LANE_EDGES) {
@@ -966,7 +1210,7 @@ export class Simulation {
   }
 
   /** Cel mai scurt drum de la unitate, prin unul din nodurile `starts`, spre o bază inamică încă în picioare. */
-  private bestRoute(u: Unit, starts: number[], avoid?: [number, number]): number[] | null {
+  private bestRoute(u: Walker, starts: number[], avoid?: [number, number]): number[] | null {
     let best: number[] | null = null;
     let bestLen = Infinity;
     for (const end of starts) {
@@ -1074,12 +1318,12 @@ export class Simulation {
     return null;
   }
 
-  private moveToward(u: Unit, tx: number, ty: number, dt: number): void {
+  private moveToward(u: { x: number; y: number }, tx: number, ty: number, speed: number, dt: number): void {
     const dx = tx - u.x;
     const dy = ty - u.y;
     const d = Math.hypot(dx, dy);
     if (d < 0.001) return;
-    const stepLen = Math.min(d, u.stats.speed * dt);
+    const stepLen = Math.min(d, speed * dt);
     u.x += (dx / d) * stepLen;
     u.y += (dy / d) * stepLen;
   }
@@ -1315,4 +1559,13 @@ export function playerLooks(civs: readonly CivId[]): { name: string; color: numb
     const css = n === 0 ? civ.css : spare.shift() ?? civ.css;
     return { name: dup && n > 0 ? `${civ.name} ${ROMAN[n] ?? n + 1}` : civ.name, color: parseInt(css.slice(1), 16), css };
   });
+}
+
+/** La ce val apare evenimentul formațiilor (null = deloc): jumătate din meciuri, devreme sau târziu. */
+function pickFormationWave(mode: 'random' | 'off' | number, rng: Rng): number | null {
+  if (mode === 'off') return null;
+  if (typeof mode === 'number') return mode;
+  if (rng.next() >= FORMATION_EVENT.chance) return null;
+  const [lo, hi] = rng.next() < 0.5 ? FORMATION_EVENT.earlyWaves : FORMATION_EVENT.lateWaves;
+  return lo + Math.floor(rng.next() * (hi - lo + 1));
 }
