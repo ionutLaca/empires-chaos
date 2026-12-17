@@ -196,9 +196,9 @@ deci o unitate ≈ 12 cm.
 
 | Ce | Cum |
 |---|---|
-| Mutarea camerei | Tragi cu mouse-ul (click stânga), **WASD** / săgeți, sau duci mouse-ul la marginea ecranului |
+| Mutarea camerei | Tragi cu mouse-ul (click stânga) sau cu un deget, **WASD** / săgeți |
 | Zoom | Rotița mouse-ului (pe telefon: ciupit cu două degete) |
-| Rotirea camerei | **Q / E** sau tragi cu click dreapta |
+| Rotirea camerei | **Q / E** sau tragi cu click dreapta; pe telefon rotești două degete sau ții apăsat butoanele ⟲ / ⟳ de pe hartă |
 | Vederea inițială | **H** |
 | Pauză / viteză | **Space** = pauză, **1 / 2 / 3** = viteză 1x / 2x / 4x |
 | Statistici | **T** sau butonul **Statistics** (T / Escape le închid) |

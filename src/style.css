@@ -649,6 +649,35 @@ button.active {
   font-variant-numeric: tabular-nums;
 }
 
+/* Butoane de rotire a camerei: doar pe ecrane tactile. */
+.cam-rotate {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: none;
+  gap: 8px;
+}
+
+.cam-rotate button {
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  font-size: 1.6rem;
+  line-height: 1;
+  border-radius: 50%;
+  background: rgba(20, 24, 18, 0.75);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+@media (pointer: coarse), (hover: none) {
+  .cam-rotate {
+    display: flex;
+  }
+}
+
 /* ---------------- telefon */
 
 @media (max-width: 760px) {
