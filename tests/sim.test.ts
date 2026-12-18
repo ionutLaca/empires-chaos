@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CIVS, PLAYABLE_CIVS, UNIT_KINDS, type CivId, type UnitKind } from '../src/game/civs';
 import { COUNTERS, STRONG, WEAK, counterMultiplier, strongAgainst, weakAgainst } from '../src/game/counters';
-import { BASE, BUILDING_DAMAGE_BY_CLASS, CASTLE, CASTLE_WRATH, MAP_MARGIN, REINFORCEMENTS, SIM_DT, TOWER, WORLD_SIZE, waveComposition } from '../src/game/config';
+import { BASE, BUILDING_DAMAGE_BY_CLASS, CASTLE, CASTLE_WRATH, MAP_MARGIN, MONUMENT, REINFORCEMENTS, SIM_DT, TOWER, WORLD_SIZE, waveComposition } from '../src/game/config';
 import { ECONOMY, EFFECTS, LEVY_ORDER, UPGRADE_BY_ID } from '../src/game/economy';
 import { HERO, HEROES, HERO_LEVELS, heroDamageFactor, heroHpFactor, heroRespawnTime, heroXpToNext, scaleEffect } from '../src/game/heroes';
 import type { Personality } from '../src/game/ai';
@@ -1072,6 +1072,79 @@ describe('eroii', () => {
     expect(sim.players.some((p) => p.heroesBought > 0)).toBe(true);
     // 4 minute de joc durează aproape 5 secunde (limita implicită a unui test), deci îi dăm mai mult timp.
   }, 60_000);
+});
+
+describe('Victory Monument (cel prea bun valorează mai mult)', () => {
+  /** Jucătorul 1 e om (nu-și cheltuie aurul), jucătorul 0 e cel care o ia înainte. */
+  const newSim = () => new Simulation({ civs: CIVS4, humanSlot: 1, seed: 5, formationEvent: 'off' });
+  /** Aurul câștigat: jucătorul 0 are `leader`, ceilalți `others`, apoi pas până la următoarea verificare. */
+  const check = (sim: Simulation, leader: number, others: number) => {
+    sim.players.forEach((p) => (p.stats.goldEarned = p.slot === 0 ? leader : others));
+    const s = sim as unknown as { nextMonumentCheck: number };
+    sim.time = Math.max(sim.time, s.nextMonumentCheck - SIM_DT / 2);
+    sim.step(SIM_DT);
+    return sim.players.map((p) => p.monument);
+  };
+
+  it('nu apare la începutul meciului, chiar dacă cineva e mult înainte', () => {
+    const sim = newSim();
+    sim.players[0].stats.goldEarned = 5000;
+    for (let i = 0; i < 30; i++) sim.step(SIM_DT);
+    expect(sim.players[0].monument).toBe(0);
+  });
+
+  it('crește cu avansul față de al doilea imperiu și cade doar când ceilalți îl ajung clar', () => {
+    const sim = newSim();
+    expect(check(sim, 2600, 2400)).toEqual([0, 0, 0, 0]); // avans prea mic
+    expect(check(sim, 3300, 2400)).toEqual([1, 0, 0, 0]); // 1,37× și 900 în plus
+    expect(sim.takeEvents()).toContainEqual({ type: 'monument', slot: 0, level: 1 });
+    expect(sim.bountyMult(0)).toBeCloseTo(1 + MONUMENT.bountyPerLevel);
+    expect(sim.bountyMult(1)).toBe(1);
+    expect(check(sim, 4000, 2400)).toEqual([2, 0, 0, 0]); // 1,67×
+    expect(check(sim, 5000, 2400)).toEqual([3, 0, 0, 0]); // 2,08×
+    // Puțin sub prag (1,96× < 2×, dar peste 2× - 0,1): rămâne.
+    expect(check(sim, 4700, 2400)).toEqual([3, 0, 0, 0]);
+    // Ceilalți se apropie (1,77×): coboară la nivelul 2.
+    expect(check(sim, 4700, 2650)).toEqual([2, 0, 0, 0]);
+    // L-au ajuns: monumentul cade.
+    expect(check(sim, 4700, 4500)).toEqual([0, 0, 0, 0]);
+    expect(sim.takeEvents()).toContainEqual({ type: 'monument', slot: 0, level: 0 });
+    // Un imperiu eliminat nu are monument.
+    check(sim, 9000, 3000);
+    expect(sim.players[0].monument).toBe(3);
+    const castle = sim.players[0].castle;
+    castle.hp = 0;
+    castle.alive = false;
+    (sim as unknown as { destroyCastle(slot: number, by: number): void }).destroyCastle(0, 2);
+    expect(check(sim, 9000, 3000)).toEqual([0, 0, 0, 0]);
+  });
+
+  it('unitățile celui cu monument aduc mai mult aur celui care le ucide (și prin Castle Wrath)', () => {
+    const sim = newSim();
+    check(sim, 4000, 2400);
+    expect(sim.players[0].monument).toBe(2);
+    const p1 = sim.players[1];
+    const victim = sim.spawnUnit(0, 'melee', MID, MID);
+    victim.hp = 1;
+    victim.cooldown = 1e9;
+    const killer = sim.spawnUnit(1, 'melee', MID + 12, MID);
+    killer.retargetIn = 0;
+    const gold = p1.gold;
+    const t0 = sim.time;
+    for (let i = 0; i < 2 / SIM_DT && victim.alive; i++) sim.step(SIM_DT);
+    expect(victim.alive).toBe(false);
+    const fromKill = p1.gold - gold - sim.income(1) * (sim.time - t0);
+    expect(fromKill).toBeCloseTo(victim.stats.bounty * (1 + 2 * MONUMENT.bountyPerLevel), 3);
+    // Castle Wrath: aceeași recompensă mărită.
+    sim.time = Math.max(sim.time, CASTLE_WRATH.firstReady);
+    const c = sim.players[1].castle;
+    const near = sim.spawnUnit(0, 'melee', c.x, c.y + 150);
+    const before = p1.gold;
+    expect(sim.castWrath(1)).toBe(true);
+    expect(near.alive).toBe(false);
+    expect(p1.gold - before).toBeCloseTo(sim.unitBounty(near) * 1, 3);
+    expect(sim.unitBounty(near)).toBeCloseTo(near.stats.bounty * 2);
+  });
 });
 
 describe('statisticile meciului', () => {

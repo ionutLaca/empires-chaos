@@ -217,6 +217,29 @@ sunt în `src/game/economy.ts` (`LEVY_BLOCKS`, `LEVY_UNIT_PRICE`, `LEVY_PRICE_ST
   și la 10+; câștigătorul are de regulă eroul cu cel mai mare nivel.
 - Constantele sunt în `src/game/heroes.ts` (`HERO`, `HERO_LEVELS`).
 
+### Victory Monument (cel prea bun valorează mai mult)
+
+Ca jocul să nu fie decis prea devreme, cine o ia mult înaintea celorlalți devine o țintă mai bănoasă:
+
+- La fiecare 5 secunde (după primele 2 minute) se compară **tot aurul câștigat de la începutul meciului**
+  (venit și recompense) al fiecărui imperiu încă în joc. Cel de pe primul loc e „prea bun” dacă are cu cel puțin
+  **800 de aur** mai mult decât al doilea și:
+
+| Nivel | Aur câștigat față de al doilea | Unitățile lui (și eroul) valorează |
+|---|---|---|
+| 1 | de 1,3 ori | +50% aur |
+| 2 | de 1,6 ori | +100% aur |
+| 3 | de 2 ori | +150% aur |
+
+- Atunci, **în spatele castelului lui, pe latura fără poartă, se ridică un monument** (un obelisc cu benzi aurii,
+  câte una pe nivel, și eticheta „Bounty +X%”). Panoul jucătorilor, rândul de sub aur și jurnalul arată cine îl are.
+- Recompensa mărită se aplică oricui îi ucide unitățile (atacuri, abilități de erou, Castle Wrath); eroii primesc
+  și experiență pe măsură.
+- Un nivel cade doar când avansul scade clar sub prag (cu 0,1 sub el), ca monumentul să nu apară și să dispară
+  întruna; când ceilalți îl ajung, monumentul se scufundă. Un imperiu eliminat nu are monument.
+- În meciurile între calculatoare, monumentul apare cam într-un meci din trei, la imperiul care domină clar.
+- Constantele sunt în `src/game/config.ts` (`MONUMENT`).
+
 ### Evenimentul „Battle Formations”
 
 Fără formație, fiecare unitate merge cu viteza ei, iar grupul se întinde pe culoar. În 80% din meciuri apare,
