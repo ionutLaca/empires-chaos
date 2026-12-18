@@ -4,6 +4,7 @@ import { CENTER } from '../game/map';
 import type { Building, PlayerState } from '../game/sim';
 import { wx, wz } from './coords';
 import { merge, paint, place } from './materials';
+import { MonumentView } from './monument';
 
 const STONE = 0xa39d92;
 const STONE_LIGHT = 0xb4aea3;
@@ -25,6 +26,8 @@ export class CastleView {
   readonly group = new THREE.Group();
   private readonly keep: BuildingView;
   private readonly towers: BuildingView[];
+  /** Monumentul din spatele castelului, când imperiul o ia mult înaintea celorlalți. */
+  private readonly monument: MonumentView;
 
   /** `mine`: cetatea jucătorului din acest browser (are raza de atac desenată); `tag` apare lângă nume. */
   constructor(player: PlayerState, mine: boolean, tag: string) {
@@ -59,6 +62,9 @@ export class CastleView {
       return view;
     });
 
+    this.monument = new MonumentView(player, civColor);
+    this.group.add(this.monument.group);
+
     // Raza de atac a castelului tău, desenată pe sol.
     if (mine) {
       const r = CASTLE.radius;
@@ -74,6 +80,7 @@ export class CastleView {
   update(dt: number): void {
     this.keep.update(dt);
     for (const t of this.towers) t.update(dt);
+    this.monument.update(dt);
   }
 
   dispose(): void {

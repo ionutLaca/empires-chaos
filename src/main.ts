@@ -1,7 +1,7 @@
 import './style.css';
 import { ACTION_NAMES } from './game/ai';
 import { CIVS, PLAYABLE_CIVS, type CivDef, type CivId } from './game/civs';
-import { HUMAN_SLOT } from './game/config';
+import { HUMAN_SLOT, MONUMENT } from './game/config';
 import { CLASS_NAMES, COUNTER_RULES } from './game/counters';
 import { HERO, HERO_LEVELS, heroDamageFactor, heroHpFactor, heroPower, heroRespawnTime, heroXpToNext } from './game/heroes';
 import { infoBody, infoIcon, initInfoTips, refreshInfoTip } from './infoTip';
@@ -187,6 +187,7 @@ function updateHud(): void {
     updateHero();
     $('hud-gold').textContent = String(Math.floor(mine.gold));
     $('hud-income').textContent = `+${sim.income(mine.slot).toFixed(1)} / s`;
+    updateMonumentHint();
     updateShop();
     refreshInfoTip();
   }
@@ -201,6 +202,7 @@ function updateHud(): void {
       return `
         <div class="player ${c.alive ? '' : 'dead'} ${p.slot === match!.localSlot ? 'me' : ''}" style="--civ:${p.css}">
           <div class="top"><span>${p.name}${tag ? ` (${escHtml(tag)})` : ''}${p.heroesBought > 0 ? `<small class="hero-lv"> · Hero Lv ${p.heroLevel}</small>` : ''}</span><span>${c.alive ? hp + '%' : '✖'}</span></div>
+          ${p.monument > 0 && c.alive ? `<div class="bounty">Victory Monument · units worth +${Math.round((sim.bountyMult(p.slot) - 1) * 100)}% gold</div>` : ''}
           <div class="hpbar"><i style="width:${hp}%"></i></div>
           <div class="meta">Castle: ${status}${c.alive ? `<br>Towers: ${sim.towersAlive(p.slot)} / ${p.towers.length} · ${sim.castleExposed(p.slot) ? 'Gate breached' : 'Gates holding'}` : sim.towersAlive(p.slot) > 0 ? `<br>Towers still standing: ${sim.towersAlive(p.slot)} (${ECONOMY.towerBounty} gold each)` : ''}<br>Units: ${sim.unitCount(p.slot)} · Kills: ${p.kills}<br>Tier ${p.levels.tier + 1} · Attack ${p.levels.attack} · Armor ${p.levels.armor}${p.formation ? ` · ${FORMATIONS[p.formation].name}` : ''}${watchOnly ? aiDetails(p.slot) : ''}</div>
         </div>`;
@@ -405,6 +407,13 @@ $('hud-reinforce').addEventListener('click', () => !isOff($('hud-reinforce')) &&
 
 // ------------------------------------------------------------------ eroul
 
+infoBody($('hud-gold-rules')).innerHTML =
+  `<b>Gold</b>: you earn it over time and for every enemy you kill.<br><b>Victory Monument</b>: when an empire has earned ` +
+  `${Math.round((MONUMENT.ratios[0] - 1) * 100)}% more gold than any other (and at least ${MONUMENT.minLead} more), a monument rises ` +
+  `behind its castle and its units (hero included) are worth +${MONUMENT.bountyPerLevel * 100}% gold to whoever kills them: ` +
+  `+${MONUMENT.bountyPerLevel * 200}% at ${Math.round((MONUMENT.ratios[1] - 1) * 100)}% ahead, +${MONUMENT.bountyPerLevel * 300}% at ` +
+  `${MONUMENT.ratios[2]}× the gold. It sinks again when the others catch up.`;
+
 infoBody($('hud-hero-rules')).textContent =
   `A hero costs ${HERO.cost} gold and only one can be on the battlefield at a time. When he falls, you wait ` +
   `${HERO_LEVELS.respawnBase} s + ${HERO_LEVELS.respawnPerLevel} s per level before you can summon him again. ` +
@@ -501,6 +510,23 @@ function isOff(b: HTMLElement): boolean {
 }
 
 /** Schimbă textul doar dacă e diferit (fără să atingem DOM-ul degeaba). */
+/** Sub aur: cine are acum monumentul (și cât valorează în plus unitățile lui). */
+function updateMonumentHint(): void {
+  if (!match) return;
+  const sim = match.sim;
+  const leader = sim.players.find((p) => p.monument > 0 && p.castle.alive);
+  const el = $('hud-monument');
+  el.classList.toggle('hidden', !leader);
+  if (!leader) return;
+  const bonus = `+${Math.round((sim.bountyMult(leader.slot) - 1) * 100)}%`;
+  setText(
+    el,
+    leader.slot === match.localSlot
+      ? `Your Victory Monument stands: your units are worth ${bonus} gold to your enemies.`
+      : `The ${leader.name} have a Victory Monument: their units are worth ${bonus} gold to you.`,
+  );
+}
+
 function setText(el: Element, text: string): void {
   if (el.textContent !== text) el.textContent = text;
 }
@@ -538,6 +564,17 @@ function handleEvents(events: SimEvent[]): void {
       const p = sim.players[e.slot];
       const who = p.slot === match.localSlot ? 'You' : `The ${p.name}`;
       pushLog(`${fmtTime(sim.time)} – ${who} sent ${p.civ.hero.name} towards the ${sim.players[e.lane].name}.`);
+    } else if (e.type === 'monument') {
+      const p = sim.players[e.slot];
+      const mineMon = p.slot === match.localSlot;
+      const bonus = `+${Math.round((sim.bountyMult(p.slot) - 1) * 100)}%`;
+      if (e.level === 0) {
+        pushLog(`${fmtTime(sim.time)} – ${mineMon ? 'Your' : `The ${p.name}'`} Victory Monument sinks: the others caught up.`);
+      } else if (mineMon) {
+        pushLog(`${fmtTime(sim.time)} – You are far ahead: a Victory Monument rises behind your castle. Your units are worth ${bonus} gold to your enemies.`);
+      } else {
+        pushLog(`${fmtTime(sim.time)} – The ${p.name} are far ahead: a Victory Monument rises behind their castle. Their units are worth ${bonus} gold.`);
+      }
     } else if (e.type === 'heroLevel') {
       const p = sim.players[e.slot];
       // Nivelele propriului erou le vedem pe toate; ale celorlalți, din 5 în 5.

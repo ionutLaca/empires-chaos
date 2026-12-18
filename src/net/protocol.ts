@@ -80,6 +80,8 @@ export interface PlayerSnap {
   /** Nivelul eroului și experiența spre nivelul următor. */
   heroLevel: number;
   heroXp: number;
+  /** Nivelul monumentului (0 = nu are). */
+  monument: number;
   /** Formația aleasă la evenimentul formațiilor (null = fără). */
   formation: FormationId | null;
   stats: PlayerStats;
@@ -154,6 +156,7 @@ export function encodeSnapshot(sim: Simulation, online: boolean[], events: SimEv
       heroes: p.heroesBought,
       heroLevel: p.heroLevel,
       heroXp: r1(p.heroXp),
+      monument: p.monument,
       formation: p.formation,
       stats: { ...p.stats, unitsTrained: { ...p.stats.unitsTrained } },
       human: p.isHuman,
@@ -192,6 +195,7 @@ export function applyPlayers(sim: Simulation, snap: Snapshot): void {
     p.heroesBought = ps.heroes;
     p.heroLevel = ps.heroLevel;
     p.heroXp = ps.heroXp;
+    p.monument = ps.monument;
     p.formation = ps.formation;
     p.stats = ps.stats;
     p.isHuman = ps.human;
