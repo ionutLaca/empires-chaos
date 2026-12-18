@@ -91,6 +91,26 @@ export const REINFORCEMENTS = {
   firstReady: 30,
 };
 
+/**
+ * „Victory Monument”: când un imperiu o ia mult înaintea celorlalți, în spatele castelului lui se ridică un monument,
+ * iar unitățile lui (și eroul) aduc mai mult aur celui care le ucide. Departajarea se face după tot aurul câștigat
+ * de la începutul meciului (venit și recompense), comparat cu al doilea imperiu încă în joc.
+ */
+export const MONUMENT = {
+  /** Înainte de atât (secunde de joc) nu se ridică niciun monument: la început diferențele sunt doar noroc. */
+  startAfter: 120,
+  /** Cât de des (secunde de joc) se verifică cine e prea bun. */
+  checkEvery: 5,
+  /** De câte ori mai mult aur câștigat decât al doilea imperiu, pentru nivelele 1, 2 și 3 ale monumentului. */
+  ratios: [1.3, 1.6, 2],
+  /** Și cel puțin atâta aur în plus față de al doilea (ca să nu conteze diferențele mici). */
+  minLead: 800,
+  /** Un nivel cade doar când avansul scade sub prag minus atât (ca monumentul să nu apară și să dispară întruna). */
+  hysteresis: 0.1,
+  /** Cât aur în plus aduce fiecare unitate a lui, pe nivel de monument (0.5 = +50%). */
+  bountyPerLevel: 0.5,
+};
+
 /** Poziția jucătorului uman: 0 = sus, 1 = dreapta, 2 = jos, 3 = stânga. */
 export const HUMAN_SLOT = 2;
 

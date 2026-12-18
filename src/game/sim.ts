@@ -1,5 +1,5 @@
 import { AiPlayer, PERSONALITIES, type Personality } from './ai';
-import { BASE, BUILDING_DAMAGE_BY_CLASS, CASTLE, CASTLE_WRATH, FIRST_WAVE_DELAY, LANE_WIDTH, PROJECTILE_SPEED, REINFORCEMENTS, TOWER, WAVE_INTERVAL, WORLD_SIZE, waveComposition } from './config';
+import { BASE, BUILDING_DAMAGE_BY_CLASS, CASTLE, CASTLE_WRATH, FIRST_WAVE_DELAY, LANE_WIDTH, MONUMENT, PROJECTILE_SPEED, REINFORCEMENTS, TOWER, WAVE_INTERVAL, WORLD_SIZE, waveComposition } from './config';
 import { CIV_BY_ID, PLAYABLE_CIVS, isRangedKind, type CivDef, type CivId, type UnitClass, type UnitKind, type UnitStats } from './civs';
 import { counterMultiplier } from './counters';
 import {
@@ -208,6 +208,8 @@ export interface PlayerState {
   heroLevel: number;
   /** Experiența strânsă spre nivelul următor (heroXpToNext(heroLevel) ca să treacă de nivel). */
   heroXp: number;
+  /** Nivelul monumentului („Victory Monument”, 0 = nu are): unitățile lui aduc mai mult aur celor care le ucid. */
+  monument: number;
   kills: number;
   unitsLost: number;
   /** Statisticile meciului, pentru ecranul de la final. */
@@ -276,6 +278,8 @@ export type SimEvent =
   | { type: 'heroDied'; slot: number; by: number }
   /** Eroul jucătorului a ajuns la nivelul `level`. */
   | { type: 'heroLevel'; slot: number; level: number }
+  /** Monumentul jucătorului a ajuns la nivelul `level` (0 = a căzut). */
+  | { type: 'monument'; slot: number; level: number }
   /** A început evenimentul formațiilor: jocul stă pe loc până aleg toți jucătorii. */
   | { type: 'formationChoice'; wave: number; gold: number }
   /** Toți au ales: ce a ales fiecare jucător (pe poziții). */
@@ -336,6 +340,7 @@ export class Simulation {
   /** Evoluția meciului în timp, câte o „fotografie” la fiecare STATS_SAMPLE_INTERVAL secunde și una la final. */
   readonly history: StatsSample[] = [];
   private nextSampleAt = 0;
+  private nextMonumentCheck = MONUMENT.startAfter;
   units: Unit[] = [];
   projectiles: Projectile[] = [];
   formations: Formation[] = [];
@@ -385,6 +390,7 @@ export class Simulation {
       heroesBought: 0,
       heroLevel: 1,
       heroXp: 0,
+      monument: 0,
       castle: {
         isBuilding: true,
         type: 'castle',
@@ -660,6 +666,44 @@ export class Simulation {
     }
   }
 
+  // ---------------------------------------------------------------- monumentul celui prea bun
+
+  /** Aurul pe care îl aduce uciderea unei unități: recompensa ei, mărită de monumentul proprietarului. */
+  unitBounty(u: Unit): number {
+    return u.stats.bounty * this.bountyMult(u.owner);
+  }
+
+  /** De câte ori valorează mai mult unitățile unui jucător (1 = normal), din cauza monumentului lui. */
+  bountyMult(slot: number): number {
+    return 1 + MONUMENT.bountyPerLevel * this.players[slot].monument;
+  }
+
+  /**
+   * Cine e prea bun: imperiul care a câștigat de departe cel mai mult aur primește monumentul (nivelul după cât de mare
+   * e avansul față de al doilea imperiu încă în joc). Ceilalți nu au monument. Un nivel cade doar când avansul scade
+   * clar sub prag (MONUMENT.hysteresis), ca monumentul să nu tot apară și dispară.
+   */
+  private updateMonuments(): void {
+    const alive = this.players.filter((p) => p.castle.alive).sort((a, b) => b.stats.goldEarned - a.stats.goldEarned);
+    const leader = alive.length >= 2 ? alive[0] : null;
+    for (const p of this.players) {
+      let level = 0;
+      if (p === leader) {
+        const second = alive[1].stats.goldEarned;
+        const lead = p.stats.goldEarned - second;
+        const ratio = p.stats.goldEarned / Math.max(1, second);
+        const reached = (slack: number, minLead: number) =>
+          lead >= minLead ? MONUMENT.ratios.filter((r) => ratio >= r - slack).length : 0;
+        // Urcă la pragul atins; coboară doar sub prag minus hysteresis (și cu un avans mai mic decât minimul).
+        level = Math.max(reached(0, MONUMENT.minLead), Math.min(p.monument, reached(MONUMENT.hysteresis, MONUMENT.minLead * 0.75)));
+      }
+      if (level !== p.monument) {
+        p.monument = level;
+        this.events.push({ type: 'monument', slot: p.slot, level });
+      }
+    }
+  }
+
   /** Aura eroului unui jucător, întărită după nivelul eroului. */
   heroAura(slot: number): HeroAura {
     const p = this.players[slot];
@@ -819,7 +863,7 @@ export class Simulation {
       u.hp = 0;
       u.alive = false;
       p.kills++;
-      this.earn(p, u.stats.bounty);
+      this.earn(p, this.unitBounty(u));
       this.players[u.owner].unitsLost++;
       killed++;
     }
@@ -861,6 +905,10 @@ export class Simulation {
     this.time += dt;
 
     for (const p of this.players) if (p.castle.alive) this.earn(p, this.income(p.slot) * dt);
+    if (this.time >= this.nextMonumentCheck) {
+      this.nextMonumentCheck += MONUMENT.checkEvery;
+      this.updateMonuments();
+    }
     for (const ai of this.ais) ai.update(this);
 
     if (this.time >= this.nextWaveAt) {
@@ -1803,7 +1851,7 @@ export class Simulation {
     if (t.hp > 0) return;
     t.hp = 0;
     t.alive = false;
-    const bounty = !t.isBuilding ? t.stats.bounty : t.type === 'tower' ? ECONOMY.towerBounty : ECONOMY.castleBounty;
+    const bounty = !t.isBuilding ? this.unitBounty(t) : t.type === 'tower' ? ECONOMY.towerBounty : ECONOMY.castleBounty;
     if (source?.kind === 'hero' && source.alive) this.giveHeroXp(source, bounty);
     // Un jucător eliminat nu mai are ce face cu aurul (nu mai poate cumpăra nimic).
     if (attacker.castle.alive) this.earn(attacker, bounty);
