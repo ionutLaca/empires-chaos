@@ -177,12 +177,26 @@ Deocamdată e o versiune de bază; mai târziu vom adăuga tipuri de armură (li
 | Barracks | Tier 2: o unitate grea pe fiecare culoar la fiecare val. Tier 3: și o mașină de asediu, plus încă o unitate grea | 450, apoi 1000 | Tier 3 |
 | Forged Weapons | +10% daune pentru toate unitățile tale (și cele deja pe hartă) | 100 + 70 × nivel | 10 |
 | Tempered Armor | +1 armură pentru toate unitățile tale (și cele deja pe hartă) | 100 + 70 × nivel | 10 |
-| Conscription | +1 pedestraș **sau** +1 arcaș pe fiecare culoar la fiecare val; alegi la fiecare nivel (de ex. 2 pedestrași, apoi un arcaș) | 150 + 120 × nivel (comun) | 5 în total |
+| Conscription | +1 unitate pe fiecare culoar la fiecare val, într-o ordine fixă (vezi mai jos) | prețul unității + 100 × nivel | 13 |
 | Fortify Castle | +25% viață pentru castel și turnuri (se și repară cu atât) și +20% daune pentru castel și turnuri | 200 + 120 × nivel | 5 |
 | Trade Routes | +1,5 aur pe secundă | 120 + 90 × nivel | 5 |
 | Reinforcements | Un val în plus, trimis imediat, cu aceleași unități ca un val normal | 250 + 25 × numărul valului | fără limită |
 
 - Mașinile de asediu sunt lente, dar au rază mare, trag întâi în castele și fac daune de 4 ori mai mari clădirilor.
+
+**Conscription** nu te mai lasă să alegi: fiecare nivel aduce următoarea unitate din listă. După fiecare bloc
+se blochează până cumperi Barracks la tier-ul următor; atunci începe cu unitatea nou deblocată.
+Prețul = prețul unității (pedestraș sau arcaș 150, cavalerie 300, asediu 400) + 100 pentru fiecare nivel deja cumpărat,
+deci unitățile grele costă mai mult, iar același tip de unitate se scumpește de la un nivel la altul.
+
+| Nivel | Barracks necesar | Unitatea adăugată pe culoar | Preț |
+|---|---|---|---|
+| 1–4 | Tier 1 | pedestraș, arcaș, pedestraș, arcaș | 150, 250, 350, 450 |
+| 5–8 | Tier 2 | cavalerie, pedestraș, arcaș, cavalerie | 700, 650, 750, 1000 |
+| 9–13 | Tier 3 | asediu, pedestraș, arcaș, cavalerie, asediu | 1200, 1050, 1150, 1400, 1600 |
+
+„Cavalerie” e unitatea grea a civilizației (la vikingi, Huscarl-ul, care e infanterie grea). Ordinea și prețurile
+sunt în `src/game/economy.ts` (`LEVY_BLOCKS`, `LEVY_UNIT_PRICE`, `LEVY_PRICE_STEP`).
 
 ### Evenimentul „Battle Formations”
 
@@ -221,8 +235,7 @@ controlat de el are o personalitate (agresiv, defensiv, economic sau echilibrat)
 - **Apărare:** când baza e atacată (cel puțin 8 inamici lângă castel sau cetatea, adică castelul plus turnurile,
   pierde peste 5% din viață în 10 secunde), cumpără întâi Fortify Castle sau Tempered Armor. La un atac mare (12+ inamici), trimite un val
   în plus, care iese chiar din castel. După o cumpărătură pentru apărare, revine la plan cel puțin 15 secunde.
-- **Conscription după counter-e:** recrutează ce bate armata inamicilor. De exemplu, pedestrași contra cavaleriei
-  și arcași contra infanteriei. Fără un răspuns clar, păstrează un amestec de doi pedestrași la un arcaș.
+- **Conscription:** urmează aceeași ordine fixă ca jucătorul; cât e blocat (așteaptă Barracks), trece la următorul pas din plan.
 
 ### Modul spectator
 

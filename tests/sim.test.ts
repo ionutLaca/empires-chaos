@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { CIVS, PLAYABLE_CIVS, UNIT_KINDS, type CivId, type UnitKind } from '../src/game/civs';
 import { COUNTERS, STRONG, WEAK, counterMultiplier, strongAgainst, weakAgainst } from '../src/game/counters';
-import { BASE, BUILDING_DAMAGE_BY_CLASS, CASTLE, CASTLE_WRATH, MAP_MARGIN, REINFORCEMENTS, SIM_DT, TOWER, WORLD_SIZE } from '../src/game/config';
-import { ECONOMY, EFFECTS, UPGRADE_BY_ID } from '../src/game/economy';
+import { BASE, BUILDING_DAMAGE_BY_CLASS, CASTLE, CASTLE_WRATH, MAP_MARGIN, REINFORCEMENTS, SIM_DT, TOWER, WORLD_SIZE, waveComposition } from '../src/game/config';
+import { ECONOMY, EFFECTS, LEVY_ORDER, UPGRADE_BY_ID } from '../src/game/economy';
 import { HERO, HEROES } from '../src/game/heroes';
 import type { Personality } from '../src/game/ai';
 import { CASTLE_POS, CENTER, CENTER_NODE, LANE_EDGES, NODES, baseGates, laneRoute, laneTargets, onWalkableGround, shortestPath } from '../src/game/map';
@@ -82,7 +82,7 @@ describe('simularea', () => {
       expect([...targets].sort()).toEqual(laneTargets(slot).sort());
       // Calculatorul poate cumpăra „Conscription” înainte de primul val (un soldat în plus pe culoar).
       const l = sim.players[slot].levels;
-      expect(sim.unitCount(slot)).toBe(3 * (5 + l.levyMelee + l.levyRanged) + 3 * 5 * sim.players[slot].reinforcements);
+      expect(sim.unitCount(slot)).toBe(3 * (5 + l.levy) + 3 * 5 * sim.players[slot].reinforcements);
     }
     expect(sim.unitCount(3)).toBe(3 * 5);
   });
@@ -201,23 +201,59 @@ describe('economia', () => {
     expect(fresh.filter((u) => u.kind === 'heavy')).toHaveLength(6);
   });
 
-  it('Conscription: alegi la fiecare nivel ce recrutezi, cu nivel maxim și cost comune', () => {
+  it('Conscription: ordinea e fixă, iar după fiecare bloc așteaptă Barracks (cavaleria la Tier 2, asediul la Tier 3)', () => {
+    expect(LEVY_ORDER).toEqual([
+      'melee', 'ranged', 'melee', 'ranged',
+      'heavy', 'melee', 'ranged', 'heavy',
+      'siege', 'melee', 'ranged', 'heavy', 'siege',
+    ]);
     const sim = newSim();
     const me = sim.players[HUMAN];
-    me.gold = 10_000;
-    expect(sim.buy(HUMAN, 'levyMelee')).toBe(true);
-    expect(sim.buy(HUMAN, 'levyMelee')).toBe(true);
-    // Al treilea nivel costă la fel, indiferent de tipul ales.
-    expect(sim.upgradeCost(HUMAN, 'levyRanged')).toBe(UPGRADE_BY_ID.levyRanged.cost(2));
-    expect(sim.buy(HUMAN, 'levyRanged')).toBe(true);
-    run(sim, 4);
-    const mine = sim.units.filter((u) => u.owner === HUMAN);
-    expect(mine.filter((u) => u.kind === 'melee')).toHaveLength(3 * (3 + 2));
-    expect(mine.filter((u) => u.kind === 'ranged')).toHaveLength(3 * (2 + 1));
-    sim.buy(HUMAN, 'levyRanged');
-    sim.buy(HUMAN, 'levyMelee');
-    expect(sim.upgradeCost(HUMAN, 'levyMelee')).toBeNull();
-    expect(sim.upgradeCost(HUMAN, 'levyRanged')).toBeNull();
+    me.gold = 100_000;
+    const costs: number[] = [];
+    const buyLevy = (times: number) => {
+      for (let i = 0; i < times; i++) {
+        costs.push(sim.upgradeCost(HUMAN, 'levy')!);
+        expect(sim.buy(HUMAN, 'levy')).toBe(true);
+      }
+    };
+    /** Câte unități de fiecare tip aduce următorul val pe un culoar, peste valul de bază (fără upgrade-uri). */
+    const extraPerLane = () => {
+      const before = new Set(sim.units.map((u) => u.id));
+      const wave = sim.wave;
+      const base = waveComposition(wave);
+      while (sim.wave === wave) sim.step(SIM_DT);
+      const mine = sim.units.filter((u) => u.owner === HUMAN && !before.has(u.id));
+      const perLane = (kind: UnitKind) => mine.filter((u) => u.kind === kind).length / 3;
+      return { melee: perLane('melee') - base.melee, ranged: perLane('ranged') - base.ranged, heavy: perLane('heavy'), siege: perLane('siege') };
+    };
+
+    // Tier 1: pedestraș, arcaș, pedestraș, arcaș; apoi e blocat până la Barracks Tier 2.
+    buyLevy(4);
+    expect(sim.upgradeCost(HUMAN, 'levy')).toBeNull();
+    expect(sim.upgradeLocked(HUMAN, 'levy')).toBe(1);
+    expect(sim.buy(HUMAN, 'levy')).toBe(false);
+    expect(extraPerLane()).toEqual({ melee: 2, ranged: 2, heavy: 0, siege: 0 });
+
+    // Tier 2: cavalerie, pedestraș, arcaș, cavalerie; apoi blocat până la Tier 3.
+    expect(sim.buy(HUMAN, 'tier')).toBe(true);
+    expect(sim.upgradeLocked(HUMAN, 'levy')).toBeNull();
+    buyLevy(4);
+    expect(sim.upgradeLocked(HUMAN, 'levy')).toBe(2);
+    // Unitățile grele: una de la Barracks, două de la Conscription.
+    expect(extraPerLane()).toEqual({ melee: 3, ranged: 3, heavy: 1 + 2, siege: 0 });
+
+    // Tier 3: asediu, pedestraș, arcaș, cavalerie, asediu; apoi nivel maxim.
+    expect(sim.buy(HUMAN, 'tier')).toBe(true);
+    buyLevy(5);
+    expect(me.levels.levy).toBe(UPGRADE_BY_ID.levy.maxLevel);
+    expect(sim.upgradeCost(HUMAN, 'levy')).toBeNull();
+    expect(sim.upgradeLocked(HUMAN, 'levy')).toBeNull();
+    // Barracks Tier 3: două unități grele și o mașină de asediu; Conscription: încă trei grele și două mașini.
+    expect(extraPerLane()).toEqual({ melee: 4, ranged: 4, heavy: 2 + 3, siege: 1 + 2 });
+
+    // Prețul = prețul unității (soldat 150, cavalerie 300, asediu 400) + 100 pentru fiecare nivel deja cumpărat.
+    expect(costs).toEqual([150, 250, 350, 450, 700, 650, 750, 1000, 1200, 1050, 1150, 1400, 1600]);
   });
 
   it('Reinforcements e o abilitate gratuită: un val în plus, apoi se reîncarcă', () => {
@@ -496,7 +532,7 @@ describe('calculatorul', () => {
     for (const p of eco.players) expect(p.levels.trade, p.civ.name).toBe(1);
     const aggro = allAi('aggressive', 22);
     run(aggro, 0.2);
-    for (const p of aggro.players) expect(p.levels.attack + p.levels.levyMelee + p.levels.levyRanged, p.civ.name).toBe(1);
+    for (const p of aggro.players) expect(p.levels.attack + p.levels.levy, p.civ.name).toBe(1);
   });
 
   it('când baza e atacată, cumpără întâi pentru apărare', () => {
@@ -518,18 +554,6 @@ describe('calculatorul', () => {
     for (let i = 0; i < 14; i++) sim.spawnUnit(1, 'melee', me.castle.x - 130 + i * 20, me.castle.y + 110);
     run(sim, 0.1);
     expect(me.reinforcements).toBe(1);
-  });
-
-  it('la Conscription recrutează ce bate armata inamicilor', () => {
-    const vsCavalry = allAi('balanced');
-    for (let i = 0; i < 6; i++) vsCavalry.spawnUnit(1, 'heavy', 600 + i * 25, 600);
-    // Romanii (poziția 0): infanteria bate cavaleria.
-    expect(vsCavalry.aiFor(0)!.chooseLevy(vsCavalry)).toBe('levyMelee');
-
-    const vsInfantry = allAi('balanced');
-    for (let i = 0; i < 6; i++) vsInfantry.spawnUnit(1, 'melee', 600 + i * 25, 600);
-    // Arcașii bat infanteria.
-    expect(vsInfantry.aiFor(0)!.chooseLevy(vsInfantry)).toBe('levyRanged');
   });
 
   it('vitezele sunt realiste: asediul e cel mai lent, cavaleria cea mai rapidă, armura grea încetinește', () => {

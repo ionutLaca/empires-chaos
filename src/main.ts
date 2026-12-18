@@ -6,7 +6,7 @@ import { CLASS_NAMES, COUNTER_RULES } from './game/counters';
 import { HERO } from './game/heroes';
 import { infoBody, infoIcon, initInfoTips, refreshInfoTip } from './infoTip';
 import { FORMATIONS, FORMATION_IDS, type FormationPick } from './game/formations';
-import { UPGRADES, UPGRADE_BY_ID, upgradeLevel, type UpgradeId } from './game/economy';
+import { LEVY_ORDER, UPGRADES, UPGRADE_BY_ID, type UpgradeId } from './game/economy';
 import { Rng } from './game/rng';
 import { Simulation, type SimEvent } from './game/sim';
 import { MatchController, type MatchLike } from './match';
@@ -290,7 +290,7 @@ function aiDetails(slot: number): string {
   const l = p.levels;
   const plan = ai.goal ? `${ai.defending ? 'Defending: ' : 'Next: '}${ACTION_NAMES[ai.goal]}` : '';
   const personality = ai.personality[0].toUpperCase() + ai.personality.slice(1);
-  return `<br>Conscription ${l.levyMelee} + ${l.levyRanged} · Fortify ${l.fortify} · Trade ${l.trade} · Extra waves ${p.reinforcements}
+  return `<br>Conscription ${l.levy} · Fortify ${l.fortify} · Trade ${l.trade} · Extra waves ${p.reinforcements}
     <br><span class="ai">${personality} AI · ${Math.floor(p.gold)} g${plan ? ' · ' + plan : ''}</span>`;
 }
 
@@ -308,12 +308,7 @@ function buildShop(): void {
   shopButtons.clear();
   const mine = me();
   if (!mine) return;
-  const units = mine.civ.units;
-  const entries: { id: UpgradeId; name: string }[] = UPGRADES.map((up) => ({
-      id: up.id,
-      // Conscription are câte un buton pentru fiecare tip de soldat, cu nivelul maxim comun.
-      name: up.id === 'levyMelee' ? `${up.name}: ${units.melee.name}` : up.id === 'levyRanged' ? `${up.name}: ${units.ranged.name}` : up.name,
-  }));
+  const entries: { id: UpgradeId; name: string }[] = UPGRADES.map((up) => ({ id: up.id, name: up.name }));
   for (const entry of entries) {
     const b = document.createElement('button');
     b.className = 'upgrade';
@@ -351,14 +346,19 @@ function updateShop(): void {
   if (!me) return;
   for (const [id, b] of shopButtons) {
     const def = UPGRADE_BY_ID[id];
-    const level = upgradeLevel(me.levels, id);
+    const level = me.levels[id];
     const cost = sim.upgradeCost(me.slot, id);
     const maxed = level >= def.maxLevel;
+    // Blocat până la un anumit Barracks (Conscription): arătăm totuși prețul, ca să știi cât te va costa.
+    const lockedTier = sim.upgradeLocked(me.slot, id);
+    const needs = lockedTier === null ? '' : `needs Barracks Tier ${lockedTier + 1}`;
     let levelText = `Level ${level} / ${def.maxLevel}`;
     if (id === 'tier') levelText = `Tier ${level + 1} / ${def.maxLevel + 1}`;
-    else if (def.pool) levelText = `Level ${level} / ${def.maxLevel} (shared) · ${me.levels[id]} of these`;
-    setText(b.querySelector('.up-cost')!, maxed ? 'MAX' : cost === null ? '-' : `${cost} g`);
-    setText(infoBody(b), maxed ? 'Fully upgraded.' : `${def.describe(me.levels[id], me.civ)}.`);
+    else if (id === 'levy' && !maxed) levelText += ` · ${needs || `next: ${me.civ.units[LEVY_ORDER[level]].name}`}`;
+    const price = lockedTier !== null ? def.cost(level) : cost;
+    setText(b.querySelector('.up-cost')!, maxed ? 'MAX' : price === null ? '-' : `${price} g`);
+    const describe = maxed ? 'Fully upgraded.' : `${def.describe(level, me.civ)}.`;
+    setText(infoBody(b), lockedTier === null ? describe : `First ${needs.replace('needs ', 'get ')}. Then: ${describe}`);
     setText(b.querySelector('.up-level')!, levelText);
     setOff(b, !sim.canBuy(me.slot, id));
     b.classList.toggle('maxed', maxed);
