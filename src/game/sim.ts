@@ -4,7 +4,7 @@ import { CIV_BY_ID, PLAYABLE_CIVS, isRangedKind, type CivDef, type CivId, type U
 import { counterMultiplier } from './counters';
 import { HERO, type BuffEffect, type HeroAbility } from './heroes';
 import { FORMATIONS, FORMATION_EVENT, formationGold, formationRanks, type FormationId, type FormationPick, type Rank } from './formations';
-import { ECONOMY, EFFECTS, UPGRADE_BY_ID, emptyLevels, upgradeLevel, type UpgradeId, type UpgradeLevels } from './economy';
+import { ECONOMY, EFFECTS, UPGRADE_BY_ID, emptyLevels, levyCount, type UpgradeId, type UpgradeLevels } from './economy';
 import {
   CASTLE_POS,
   CENTER_NODE,
@@ -509,13 +509,26 @@ export class Simulation {
     return ECONOMY.baseIncome + ECONOMY.incomePerTrade * this.players[slot].levels.trade;
   }
 
-  /** Costul următorului nivel al unui upgrade, sau null dacă nu se mai poate cumpăra. */
+  /** Costul următorului nivel al unui upgrade, sau null dacă nu se poate cumpăra (nivel maxim sau blocat). */
   upgradeCost(slot: number, id: UpgradeId): number | null {
     const p = this.players[slot];
     const def = UPGRADE_BY_ID[id];
-    const level = upgradeLevel(p.levels, id);
-    if (!p.castle.alive || this.isOver || level >= def.maxLevel) return null;
+    const level = p.levels[id];
+    if (!p.castle.alive || this.isOver || level >= def.maxLevel || this.upgradeLocked(slot, id)) return null;
     return def.cost(level);
+  }
+
+  /**
+   * Nivelul de Barracks (0 = Tier 1) de care e nevoie ca să cumperi următorul nivel, dacă încă nu-l ai;
+   * null dacă upgrade-ul nu e blocat (de ex. Conscription după al 4-lea nivel, până la Tier 2).
+   */
+  upgradeLocked(slot: number, id: UpgradeId): number | null {
+    const p = this.players[slot];
+    const def = UPGRADE_BY_ID[id];
+    const level = p.levels[id];
+    if (!def.tierNeeded || level >= def.maxLevel) return null;
+    const need = def.tierNeeded(level);
+    return p.levels.tier < need ? need : null;
   }
 
   canBuy(slot: number, id: UpgradeId): boolean {
@@ -899,13 +912,14 @@ export class Simulation {
 
   /** Unitățile unui grup de pe un culoar, de la cele din față la cele din spate. */
   private waveKinds(player: PlayerState, comp: { melee: number; ranged: number }): UnitKind[] {
-    const { tier, levyMelee, levyRanged } = player.levels;
+    const { tier, levy } = player.levels;
     return [
       // Tier 2 aduce o unitate grea pe culoar; Tier 3 încă una (pe lângă mașina de asediu).
-      ...Array<UnitKind>(tier >= 2 ? 2 : tier >= 1 ? 1 : 0).fill('heavy'),
-      ...Array<UnitKind>(comp.melee + levyMelee).fill('melee'),
-      ...Array<UnitKind>(comp.ranged + levyRanged).fill('ranged'),
-      ...Array<UnitKind>(tier >= 2 ? 1 : 0).fill('siege'),
+      // Conscription adaugă la fiecare tip câte unități au adus nivelurile lui (vezi LEVY_ORDER).
+      ...Array<UnitKind>((tier >= 2 ? 2 : tier >= 1 ? 1 : 0) + levyCount(levy, 'heavy')).fill('heavy'),
+      ...Array<UnitKind>(comp.melee + levyCount(levy, 'melee')).fill('melee'),
+      ...Array<UnitKind>(comp.ranged + levyCount(levy, 'ranged')).fill('ranged'),
+      ...Array<UnitKind>((tier >= 2 ? 1 : 0) + levyCount(levy, 'siege')).fill('siege'),
     ];
   }
 

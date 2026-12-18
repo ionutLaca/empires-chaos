@@ -1,12 +1,9 @@
 // Calculatorul: ce cumpără fiecare imperiu controlat de el.
-// Are un plan de joc (ordinea cumpărăturilor, după personalitate), se apără când e atacat
-// și, la Conscription, recrutează ce bate armata inamicilor (după tabelul de counter-e).
+// Are un plan de joc (ordinea cumpărăturilor, după personalitate) și se apără când e atacat.
 // Nu trișează: are același aur, aceleași prețuri și aceleași unități ca jucătorul uman.
 
-import type { UnitClass } from './civs';
 import { CASTLE_WRATH, WAVE_INTERVAL } from './config';
 import type { FormationPick } from './formations';
-import { COUNTERS, UNIT_CLASSES } from './counters';
 import { UPGRADE_BY_ID, type UpgradeId } from './economy';
 import { CASTLE_POS, NODES, laneRoute, laneTargets } from './map';
 import type { Rng } from './rng';
@@ -16,10 +13,11 @@ export type Personality = 'aggressive' | 'defensive' | 'economic' | 'balanced';
 export const PERSONALITIES: Personality[] = ['aggressive', 'defensive', 'economic', 'balanced'];
 
 /**
- * Ce poate cumpăra calculatorul: un upgrade, „levy” (Conscription: alege pe loc infanterie sau arcași) sau eroul.
+ * Ce poate cumpăra calculatorul: un upgrade sau eroul. Conscription („levy”) aduce soldații într-o ordine fixă,
+ * ca la jucător; cât e blocat (așteaptă Barracks), calculatorul trece la următorul pas din plan.
  * Abilitățile (Castle Wrath, Reinforcements) sunt gratuite și le folosește separat, când sunt gata.
  */
-export type AiAction = Exclude<UpgradeId, 'levyMelee' | 'levyRanged'> | 'levy' | 'hero';
+export type AiAction = UpgradeId | 'hero';
 
 /** Deschiderea: ce cumpără, în ordine, la începutul meciului. Fiecare pas e încă un nivel. */
 const OPENINGS: Record<Personality, AiAction[]> = {
@@ -74,7 +72,7 @@ export const ACTION_NAMES: Record<AiAction, string> = {
   attack: UPGRADE_BY_ID.attack.name,
   armor: UPGRADE_BY_ID.armor.name,
   tier: UPGRADE_BY_ID.tier.name,
-  levy: UPGRADE_BY_ID.levyMelee.name,
+  levy: UPGRADE_BY_ID.levy.name,
   fortify: UPGRADE_BY_ID.fortify.name,
   trade: UPGRADE_BY_ID.trade.name,
   hero: 'Hero',
@@ -221,30 +219,6 @@ export class AiPlayer {
   }
 
   /**
-   * Ce recrutează cu Conscription: unitatea care bate cel mai bine armata inamicilor
-   * (contează dublu cei care vin spre baza lui). Fără un răspuns clar, păstrează un amestec:
-   * doi pedestrași la un arcaș.
-   */
-  chooseLevy(sim: Simulation): 'levyMelee' | 'levyRanged' {
-    const me = sim.players[this.slot];
-    const seen: Record<UnitClass, number> = { infantry: 0, archer: 0, cavalry: 0, siege: 0 };
-    let total = 0;
-    for (const u of sim.units) {
-      if (u.owner === this.slot || !u.alive) continue;
-      const w = u.targetBase === this.slot ? 2 : 1;
-      seen[u.stats.unitClass] += w;
-      total += w;
-    }
-    const score = (cls: UnitClass) => UNIT_CLASSES.reduce((s, e) => s + seen[e] * (COUNTERS[cls][e] - COUNTERS[e][cls]), 0);
-    const melee = score(me.civ.units.melee.unitClass);
-    const ranged = score(me.civ.units.ranged.unitClass);
-    if (Math.abs(melee - ranged) <= 0.1 * total + 0.5) {
-      return me.levels.levyMelee < 2 * (me.levels.levyRanged + 1) ? 'levyMelee' : 'levyRanged';
-    }
-    return melee > ranged ? 'levyMelee' : 'levyRanged';
-  }
-
-  /**
    * Culoarul pe care trimite eroul: dacă baza e asediată, culoarul de unde vin cei mai mulți inamici;
    * altfel, spre inamicul cu cetatea cea mai slăbită (eroul ajută la dărâmat turnurile și castelul).
    */
@@ -333,13 +307,11 @@ export class AiPlayer {
 
   private available(sim: Simulation, a: AiAction): boolean {
     if (a === 'hero') return sim.heroCost(this.slot) !== null;
-    if (a === 'levy') return sim.upgradeCost(this.slot, 'levyMelee') !== null;
     return sim.upgradeCost(this.slot, a) !== null;
   }
 
   private tryBuy(sim: Simulation, a: AiAction): boolean {
     if (a === 'hero') return sim.buyHero(this.slot, this.chooseHeroLane(sim));
-    if (a === 'levy') return sim.buy(this.slot, this.chooseLevy(sim));
     return sim.buy(this.slot, a);
   }
 }

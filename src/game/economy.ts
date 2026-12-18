@@ -1,6 +1,6 @@
 // Economia: aur, venit și upgrade-urile pe care le cumpără fiecare imperiu.
 
-import type { CivDef } from './civs';
+import type { CivDef, WaveKind } from './civs';
 import { CLASS_NAMES } from './counters';
 
 export const ECONOMY = {
@@ -27,21 +27,48 @@ export const EFFECTS = {
   fortifyTowerRegenPerLevel: 2,
 };
 
-export type UpgradeId = 'attack' | 'armor' | 'tier' | 'levyMelee' | 'levyRanged' | 'fortify' | 'trade';
-
-/** Upgrade-urile din același grup împart nivelul maxim și costul (de ex. Conscription: infanterie sau arcași). */
-export type UpgradePool = 'conscription';
+export type UpgradeId = 'attack' | 'armor' | 'tier' | 'levy' | 'fortify' | 'trade';
 
 export interface UpgradeDef {
   id: UpgradeId;
   name: string;
-  /** Nivelul maxim; pentru un grup, e nivelul maxim al întregului grup. */
   maxLevel: number;
-  pool?: UpgradePool;
+  /** Nivelul de Barracks (0 = Tier 1) de care e nevoie pentru nivelul `level + 1`; lipsește = fără condiție. */
+  tierNeeded?(level: number): number;
   /** Costul pentru a trece de la nivelul `level` la `level + 1`. */
   cost(level: number): number;
   /** Ce face următorul nivel (textul din magazin). */
   describe(level: number, civ: CivDef): string;
+}
+
+/**
+ * Conscription: soldații recrutați vin într-o ordine fixă (nu se alege). Fiecare nivel adaugă încă o unitate
+ * de tipul lui pe fiecare culoar, la fiecare val. Un bloc începe doar când Barracks a ajuns la tier-ul lui:
+ * întâi unitatea nou deblocată (cavaleria la Tier 2, asediul la Tier 3), apoi iar pedestraș, arcaș și așa mai departe.
+ */
+export const LEVY_BLOCKS: { tier: number; kinds: WaveKind[] }[] = [
+  { tier: 0, kinds: ['melee', 'ranged', 'melee', 'ranged'] },
+  { tier: 1, kinds: ['heavy', 'melee', 'ranged', 'heavy'] },
+  { tier: 2, kinds: ['siege', 'melee', 'ranged', 'heavy', 'siege'] },
+];
+
+/** Ce aduce fiecare nivel de Conscription, în ordine (nivelul 1 = LEVY_ORDER[0]). */
+export const LEVY_ORDER: WaveKind[] = LEVY_BLOCKS.flatMap((b) => b.kinds);
+
+const LEVY_TIER: number[] = LEVY_BLOCKS.flatMap((b) => b.kinds.map(() => b.tier));
+
+/**
+ * Prețul unui nivel de Conscription = prețul unității + LEVY_PRICE_STEP pentru fiecare nivel deja cumpărat.
+ * Unitățile grele costă cât doi soldați, mașinile de asediu și mai mult (ca la aurul primit când mor).
+ */
+export const LEVY_UNIT_PRICE: Record<WaveKind, number> = { melee: 150, ranged: 150, heavy: 300, siege: 400 };
+export const LEVY_PRICE_STEP = 100;
+
+/** Câte unități de un anumit tip adaugă, pe culoar, primele `level` niveluri de Conscription. */
+export function levyCount(level: number, kind: WaveKind): number {
+  let n = 0;
+  for (let i = 0; i < Math.min(level, LEVY_ORDER.length); i++) if (LEVY_ORDER[i] === kind) n++;
+  return n;
 }
 
 export const UPGRADES: UpgradeDef[] = [
@@ -70,22 +97,16 @@ export const UPGRADES: UpgradeDef[] = [
     cost: (l) => 100 + 70 * l,
     describe: () => `+${EFFECTS.armorPerLevel} armor for all your units`,
   },
-  // Conscription: la fiecare nivel alegi ce recrutezi (de ex. 2 niveluri de infanterie, apoi un arcaș).
   {
-    id: 'levyMelee',
+    id: 'levy',
     name: 'Conscription',
-    pool: 'conscription',
-    maxLevel: 5,
-    cost: (l) => 150 + 120 * l,
-    describe: (_l, civ) => `+1 ${civ.units.melee.name} per lane each wave`,
-  },
-  {
-    id: 'levyRanged',
-    name: 'Conscription',
-    pool: 'conscription',
-    maxLevel: 5,
-    cost: (l) => 150 + 120 * l,
-    describe: (_l, civ) => `+1 ${civ.units.ranged.name} per lane each wave`,
+    maxLevel: LEVY_ORDER.length,
+    tierNeeded: (l) => LEVY_TIER[l] ?? 0,
+    cost: (l) => LEVY_UNIT_PRICE[LEVY_ORDER[l]] + LEVY_PRICE_STEP * l,
+    describe: (l, civ) => {
+      const u = civ.units[LEVY_ORDER[l]];
+      return `+1 ${u.name} (${CLASS_NAMES[u.unitClass].toLowerCase()}) per lane each wave`;
+    },
   },
   {
     id: 'fortify',
@@ -113,12 +134,5 @@ export const UPGRADE_BY_ID: Record<UpgradeId, UpgradeDef> = Object.fromEntries(U
 export type UpgradeLevels = Record<UpgradeId, number>;
 
 export function emptyLevels(): UpgradeLevels {
-  return { attack: 0, armor: 0, tier: 0, levyMelee: 0, levyRanged: 0, fortify: 0, trade: 0 };
-}
-
-/** Nivelul care contează pentru cost și pentru nivelul maxim: al grupului, dacă upgrade-ul face parte dintr-unul. */
-export function upgradeLevel(levels: UpgradeLevels, id: UpgradeId): number {
-  const pool = UPGRADE_BY_ID[id].pool;
-  if (!pool) return levels[id];
-  return UPGRADES.filter((u) => u.pool === pool).reduce((sum, u) => sum + levels[u.id], 0);
+  return { attack: 0, armor: 0, tier: 0, levy: 0, fortify: 0, trade: 0 };
 }
