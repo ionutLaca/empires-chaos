@@ -120,12 +120,13 @@ propriul joc. Dacă vom avea vreodată clasament, se numără doar meciurile rul
   (poarta e atunci deschisă). Zidul nu se poate dărâma și nu se poate trece prin el, doar pe porți
   (porțile proprii sunt mereu deschise pentru unitățile tale).
 - Castelul și turnurile se apără singure, trăgând în cea mai apropiată unitate inamică (castelul cu pietre, turnurile cu săgeți).
-- Când un castel cade, se prăbușesc și turnurile lui.
+- Când un castel cade, turnurile lui care mai stau în picioare rămân: trag mai departe (dar nu se mai repară),
+  iar ceilalți jucători le pot dărâma pentru aur (recompensa obișnuită pentru un turn).
 - **Unitățile nu calcă pe iarbă:** merg doar pe culoare, prin piața din centru și pe terenul din jurul cetăților.
   Un inamic aflat pe alt culoar, peste iarbă, e ignorat (dacă nu e deja în raza de tragere a arcașilor).
 - Valurile cresc puțin cu timpul; diferența dintre imperii o fac upgrade-urile cumpărate cu aur.
-- Când un castel cade, turnurile cetății cad odată cu el, dar armata lui (și eroul) rămâne pe hartă și luptă mai departe
-  până moare; jucătorul eliminat nu mai primește valuri noi și nici aur. Unitățile care mergeau spre castelul căzut
+- Când un castel cade, armata lui (și eroul) rămâne pe hartă și luptă mai departe
+  până moare, la fel ca turnurile rămase; jucătorul eliminat nu mai primește valuri noi și nici aur. Unitățile care mergeau spre castelul căzut
   pornesc spre următorul inamic.
 - Pe un culoar de pe margine spre o bază distrusă, unitățile trec prin ea și merg mai departe pe margine, în același sens,
   până la primul inamic (ruta lungă). Astfel, și când rămân doar două castele vecine, fiecare atacă pe toate cele 3 culoare.

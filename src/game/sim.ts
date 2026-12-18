@@ -823,9 +823,11 @@ export class Simulation {
     for (const f of this.formations) if (f.alive) this.updateFormation(f, dt);
     for (const u of this.units) if (u.alive) this.updateUnit(u, dt);
     for (const p of this.players) {
-      if (!p.castle.alive) continue;
-      this.regenCastle(p, dt);
-      this.updateBuilding(p.castle, dt);
+      // Turnurile rămase în picioare după căderea castelului trag mai departe, dar nu se mai refac.
+      if (p.castle.alive) {
+        this.regenCastle(p, dt);
+        this.updateBuilding(p.castle, dt);
+      }
       for (const t of p.towers) if (t.alive) this.updateBuilding(t, dt);
     }
     for (const pr of this.projectiles) if (pr.alive) this.updateProjectile(pr, dt);
@@ -868,7 +870,8 @@ export class Simulation {
       time: this.time,
       players: this.players.map((p) => {
         const buildings = [p.castle, ...p.towers];
-        const hp = buildings.reduce((sum, b) => sum + (b.alive ? b.hp : 0), 0);
+        // Un jucător eliminat nu mai are apărare, chiar dacă i-au rămas turnuri în picioare (pe care le pot dărâma ceilalți).
+        const hp = p.castle.alive ? buildings.reduce((sum, b) => sum + (b.alive ? b.hp : 0), 0) : 0;
         const max = buildings.reduce((sum, b) => sum + b.maxHp, 0);
         return { army: army[p.slot], kills: p.kills, goldEarned: p.stats.goldEarned, defenses: (hp / max) * 100 };
       }),
@@ -1528,13 +1531,14 @@ export class Simulation {
    * (peste iarbă) e ignorat, dacă nu e deja în raza de tragere.
    * Excepție: mașinile de asediu trag în clădiri de câte ori au una în rază, fiindcă pentru asta există.
    * Castelul poate fi atacat doar după ce o poartă a cetății a fost deschisă (ambele ei turnuri distruse).
+   * Turnurile rămase în picioare ale unui jucător eliminat sunt și ele ținte (aduc aur celui care le dărâmă).
    */
   private findTarget(u: Unit, aggro: number): Target | null {
     const buildings: { t: Target; g: number }[] = [];
     for (const p of this.players) {
-      if (p.slot === u.owner || !p.castle.alive) continue;
+      if (p.slot === u.owner) continue;
       const list: Building[] = p.towers.filter((t) => t.alive);
-      if (this.castleExposed(p.slot)) list.push(p.castle);
+      if (p.castle.alive && this.castleExposed(p.slot)) list.push(p.castle);
       for (const b of list) {
         const g = this.gap(u, b);
         if (g <= aggro) buildings.push({ t: b, g });
@@ -1755,12 +1759,9 @@ export class Simulation {
     const remaining = this.aliveSlots().length;
     player.eliminatedAt = this.time;
     player.place = remaining + 1;
-    // Turnurile cetății se prăbușesc odată cu castelul. Unitățile jucătorului eliminat (și eroul lui) rămân pe hartă
-    // și luptă mai departe până mor; doar că nu mai vin valuri noi și nu mai primește aur.
-    for (const t of player.towers) {
-      t.alive = false;
-      t.hp = 0;
-    }
+    // Unitățile jucătorului eliminat (și eroul lui) rămân pe hartă și luptă mai departe până mor; la fel turnurile
+    // cetății care mai stau în picioare: trag în continuare, iar ceilalți le pot dărâma pentru aur.
+    // Doar că nu mai vin valuri noi și jucătorul eliminat nu mai primește aur.
     this.events.push({ type: 'castleDestroyed', slot, by });
     this.recordSample();
 
@@ -1804,7 +1805,6 @@ export class Simulation {
         o.y += (dy / d) * push;
       });
       for (const p of this.players) {
-        if (!p.castle.alive) continue;
         for (const c of [p.castle, ...p.towers]) {
           if (!c.alive) continue;
           const dx = u.x - c.x;

@@ -6,7 +6,7 @@ import { CLASS_NAMES, COUNTER_RULES } from './game/counters';
 import { HERO } from './game/heroes';
 import { infoBody, infoIcon, initInfoTips, refreshInfoTip } from './infoTip';
 import { FORMATIONS, FORMATION_IDS, type FormationPick } from './game/formations';
-import { LEVY_ORDER, UPGRADES, UPGRADE_BY_ID, type UpgradeId } from './game/economy';
+import { ECONOMY, LEVY_ORDER, UPGRADES, UPGRADE_BY_ID, type UpgradeId } from './game/economy';
 import { Rng } from './game/rng';
 import { Simulation, type SimEvent } from './game/sim';
 import { MatchController, type MatchLike } from './match';
@@ -202,7 +202,7 @@ function updateHud(): void {
         <div class="player ${c.alive ? '' : 'dead'} ${p.slot === match!.localSlot ? 'me' : ''}" style="--civ:${p.css}">
           <div class="top"><span>${p.name}${tag ? ` (${escHtml(tag)})` : ''}</span><span>${c.alive ? hp + '%' : '✖'}</span></div>
           <div class="hpbar"><i style="width:${hp}%"></i></div>
-          <div class="meta">Castle: ${status}${c.alive ? `<br>Towers: ${sim.towersAlive(p.slot)} / ${p.towers.length} · ${sim.castleExposed(p.slot) ? 'Gate breached' : 'Gates holding'}` : ''}<br>Units: ${sim.unitCount(p.slot)} · Kills: ${p.kills}<br>Tier ${p.levels.tier + 1} · Attack ${p.levels.attack} · Armor ${p.levels.armor}${p.formation ? ` · ${FORMATIONS[p.formation].name}` : ''}${watchOnly ? aiDetails(p.slot) : ''}</div>
+          <div class="meta">Castle: ${status}${c.alive ? `<br>Towers: ${sim.towersAlive(p.slot)} / ${p.towers.length} · ${sim.castleExposed(p.slot) ? 'Gate breached' : 'Gates holding'}` : sim.towersAlive(p.slot) > 0 ? `<br>Towers still standing: ${sim.towersAlive(p.slot)} (${ECONOMY.towerBounty} gold each)` : ''}<br>Units: ${sim.unitCount(p.slot)} · Kills: ${p.kills}<br>Tier ${p.levels.tier + 1} · Attack ${p.levels.attack} · Armor ${p.levels.armor}${p.formation ? ` · ${FORMATIONS[p.formation].name}` : ''}${watchOnly ? aiDetails(p.slot) : ''}</div>
         </div>`;
     })
     .join('');

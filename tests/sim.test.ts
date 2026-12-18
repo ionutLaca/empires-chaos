@@ -682,16 +682,42 @@ describe('cetățile: zid, porți și turnuri', () => {
     expect(sim.players[0].gold).toBeGreaterThanOrEqual(gold + ECONOMY.towerBounty);
   });
 
-  it('Fortify Castle întărește și turnurile; când castelul cade, cad și turnurile', () => {
+  it('Fortify Castle întărește și turnurile', () => {
     const sim = newSim();
     sim.players[0].gold = 10000;
     sim.buy(0, 'fortify');
     for (const t of sim.players[0].towers) expect(t.maxHp).toBeCloseTo(TOWER.hp * 1.25);
+  });
+
+  it('când castelul cade, turnurile rămase stau în picioare, trag mai departe și aduc aur celui care le dărâmă', () => {
+    // Jucătorul 1 e om, ca să nu-și cheltuie aurul singur în timpul testului.
+    const sim = new Simulation({ civs: CIVS4, humanSlot: 1, seed: 11, formationEvent: 'off' });
+    razeTowers(sim, 0, 0);
     const castle = sim.players[0].castle;
     castle.hp = 0;
     castle.alive = false;
     (sim as unknown as { destroyCastle(slot: number, by: number): void }).destroyCastle(0, 2);
-    expect(sim.towersAlive(0)).toBe(0);
+    expect(sim.towersAlive(0)).toBe(4);
+    // Nu se mai refac (Fortify cere castelul), dar trag în continuare.
+    sim.players[0].levels.fortify = 3;
+    const t = sim.players[0].towers.find((x) => x.alive)!;
+    t.hp = 500;
+    const enemy = sim.spawnUnit(1, 'melee', t.x - t.radius - 30, t.y);
+    enemy.hp = 1e6;
+    enemy.maxHp = 1e6;
+    run(sim, 3);
+    expect(enemy.hp).toBeLessThan(1e6);
+    expect(t.hp).toBeLessThan(500);
+    // Unitatea inamică îl atacă singură și primește recompensa pentru turn.
+    expect(enemy.target).toBe(t);
+    const gold = sim.players[1].gold;
+    t.hp = 1;
+    run(sim, 2);
+    expect(t.alive).toBe(false);
+    expect(sim.takeEvents().some((e) => e.type === 'towerDestroyed' && e.slot === 0 && e.by === 1)).toBe(true);
+    expect(sim.players[1].gold).toBeGreaterThanOrEqual(gold + ECONOMY.towerBounty);
+    // Pe grafic, jucătorul eliminat nu mai are apărare, chiar dacă i-au rămas turnuri.
+    expect(sim.snapshot().players[0].defenses).toBe(0);
   });
 
   it('când castelul cade, armata lui rămâne pe hartă și luptă mai departe, dar fără valuri noi și fără aur', () => {
