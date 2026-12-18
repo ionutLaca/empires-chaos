@@ -291,6 +291,27 @@ button.active {
   margin-top: 4px;
 }
 
+/* Monumentul celui prea bun: unitățile lui valorează mai mult. */
+.player .bounty,
+.hint.monument {
+  color: var(--gold);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.player .bounty {
+  margin-top: 2px;
+}
+
+.hint.monument {
+  margin: 6px 0 0;
+}
+
+.player .top .hero-lv {
+  color: var(--muted);
+  font-weight: 600;
+}
+
 .hpbar {
   height: 7px;
   background: #111;
