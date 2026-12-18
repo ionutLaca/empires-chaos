@@ -5,9 +5,11 @@ import { wx, wz } from './coords';
 /**
  * FARSĂ: un text mic care apare din când în când în mijlocul unuia din cele 4 pătrate de iarbă dintre culoare
  * (ales la întâmplare), stă câteva secunde și dispare. E doar grafică: nu schimbă nimic în joc.
- * Pentru a o scoate, pune `PRANK_TEXT = null` (sau șterge fișierul și rândurile care îl folosesc în Renderer3D.ts).
+ *
+ * Acum e OPRITĂ (`null`): codul rămâne pentru alte texte pe viitor. Ca s-o pornești, pune aici textul dorit,
+ * de exemplu `'M**e Prajica'` (textul de până acum).
  */
-export const PRANK_TEXT: string | null = 'M**e Prajica';
+export const PRANK_TEXT: string | null = null;
 
 /** Lățimea textului pe hartă (farsa veche avea 640). */
 const WIDTH = 160;
