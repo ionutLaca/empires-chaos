@@ -191,6 +191,8 @@ export class UnitsView {
   private readonly stones: THREE.InstancedMesh;
   /** Inelul auriu de sub fiecare erou, ca să se vadă ușor printre soldați. */
   private readonly heroRings: THREE.InstancedMesh;
+  /** Eticheta „Lv N” de deasupra fiecărui erou (una pe jucător, refăcută când crește nivelul). */
+  private readonly levelLabels = new Map<number, { sprite: THREE.Sprite; level: number }>();
   private readonly tracked = new Map<number, Tracked>();
   private readonly lastSeen = new Map<number, Unit>();
   private dying: Dying[] = [];
@@ -256,6 +258,7 @@ export class UnitsView {
     const counts: Record<UnitModel, number> = { infantry: 0, archer: 0, rider: 0, brute: 0, catapult: 0 };
     let bars = 0;
     let rings = 0;
+    for (const l of this.levelLabels.values()) l.sprite.visible = false;
 
     // Unitățile care au dispărut din simulare de la cadrul trecut au murit: le animăm căderea.
     const present = new Set<number>();
@@ -314,7 +317,11 @@ export class UnitsView {
           this.m.compose(this.p, IDENTITY, this.s);
           this.heroRings.setMatrixAt(rings++, this.m);
         }
-        if (bars < MAX_UNITS) this.addBar(bars++, wx(u.x), (BAR_HEIGHT[model] / VISUAL_SCALE) * scale + 4, wz(u.y), 22, 2.4, u.hp / u.maxHp, camera);
+        const barY = (BAR_HEIGHT[model] / VISUAL_SCALE) * scale + 4;
+        if (bars < MAX_UNITS) this.addBar(bars++, wx(u.x), barY, wz(u.y), 22, 2.4, u.hp / u.maxHp, camera);
+        const label = this.levelLabel(u.owner, this.sim.players[u.owner].heroLevel);
+        label.position.set(wx(u.x), barY + 6, wz(u.y));
+        label.visible = true;
       } else if (u.hp < u.maxHp && bars < MAX_UNITS) {
         this.addBar(bars++, wx(u.x), (BAR_HEIGHT[model] / VISUAL_SCALE) * scale, wz(u.y), model === 'catapult' || model === 'rider' ? 13 : 10, 1.6, u.hp / u.maxHp, camera);
       }
@@ -419,6 +426,21 @@ export class UnitsView {
     this.stones.instanceMatrix.needsUpdate = true;
   }
 
+  /** Eticheta de nivel a eroului unui jucător (o refacem doar când se schimbă nivelul). */
+  private levelLabel(owner: number, level: number): THREE.Sprite {
+    let l = this.levelLabels.get(owner);
+    if (l && l.level === level) return l.sprite;
+    if (l) {
+      l.sprite.material.map?.dispose();
+      l.sprite.material.dispose();
+      this.group.remove(l.sprite);
+    }
+    l = { sprite: makeLevelLabel(`Lv ${level}`), level };
+    this.levelLabels.set(owner, l);
+    this.group.add(l.sprite);
+    return l.sprite;
+  }
+
   dispose(): void {
     this.group.traverse((o) => {
       if (o instanceof THREE.Mesh) {
@@ -426,10 +448,41 @@ export class UnitsView {
         (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m.dispose());
       }
     });
+    for (const l of this.levelLabels.values()) {
+      l.sprite.material.map?.dispose();
+      l.sprite.material.dispose();
+    }
+    this.levelLabels.clear();
   }
 }
 
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
+
+/** Un text mic, auriu, mereu cu fața spre cameră (nivelul eroului). */
+function makeLevelLabel(text: string): THREE.Sprite {
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d')!;
+  const font = 'bold 56px system-ui, sans-serif';
+  ctx.font = font;
+  const w = Math.ceil(ctx.measureText(text).width) + 28;
+  canvas.width = w;
+  canvas.height = 80;
+  ctx.font = font;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineWidth = 10;
+  ctx.strokeStyle = '#000';
+  ctx.strokeText(text, w / 2, 40);
+  ctx.fillStyle = '#ffd54a';
+  ctx.fillText(text, w / 2, 40);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+  sprite.renderOrder = 6;
+  const h = 9;
+  sprite.scale.set((h * w) / 80, h, 1);
+  return sprite;
+}
 
 function lerpAngle(a: number, b: number, t: number): number {
   let d = b - a;

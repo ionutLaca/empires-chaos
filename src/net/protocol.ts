@@ -77,6 +77,9 @@ export interface PlayerSnap {
   /** Când poate fi cumpărat din nou eroul (timpul jocului) și de câte ori a fost cumpărat. */
   hero: number;
   heroes: number;
+  /** Nivelul eroului și experiența spre nivelul următor. */
+  heroLevel: number;
+  heroXp: number;
   /** Formația aleasă la evenimentul formațiilor (null = fără). */
   formation: FormationId | null;
   stats: PlayerStats;
@@ -149,6 +152,8 @@ export function encodeSnapshot(sim: Simulation, online: boolean[], events: SimEv
       wrath: p.wrathReadyAt,
       hero: p.heroReadyAt,
       heroes: p.heroesBought,
+      heroLevel: p.heroLevel,
+      heroXp: r1(p.heroXp),
       formation: p.formation,
       stats: { ...p.stats, unitsTrained: { ...p.stats.unitsTrained } },
       human: p.isHuman,
@@ -185,6 +190,8 @@ export function applyPlayers(sim: Simulation, snap: Snapshot): void {
     p.wrathReadyAt = ps.wrath;
     p.heroReadyAt = ps.hero;
     p.heroesBought = ps.heroes;
+    p.heroLevel = ps.heroLevel;
+    p.heroXp = ps.heroXp;
     p.formation = ps.formation;
     p.stats = ps.stats;
     p.isHuman = ps.human;

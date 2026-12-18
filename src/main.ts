@@ -3,7 +3,7 @@ import { ACTION_NAMES } from './game/ai';
 import { CIVS, PLAYABLE_CIVS, type CivDef, type CivId } from './game/civs';
 import { HUMAN_SLOT } from './game/config';
 import { CLASS_NAMES, COUNTER_RULES } from './game/counters';
-import { HERO } from './game/heroes';
+import { HERO, HERO_LEVELS, heroDamageFactor, heroHpFactor, heroPower, heroRespawnTime, heroXpToNext } from './game/heroes';
 import { infoBody, infoIcon, initInfoTips, refreshInfoTip } from './infoTip';
 import { FORMATIONS, FORMATION_IDS, type FormationPick } from './game/formations';
 import { LEVY_ORDER, UPGRADES, UPGRADE_BY_ID, type UpgradeId } from './game/economy';
@@ -200,7 +200,7 @@ function updateHud(): void {
       const tag = playerTag(p.slot);
       return `
         <div class="player ${c.alive ? '' : 'dead'} ${p.slot === match!.localSlot ? 'me' : ''}" style="--civ:${p.css}">
-          <div class="top"><span>${p.name}${tag ? ` (${escHtml(tag)})` : ''}</span><span>${c.alive ? hp + '%' : '✖'}</span></div>
+          <div class="top"><span>${p.name}${tag ? ` (${escHtml(tag)})` : ''}${p.heroesBought > 0 ? `<small class="hero-lv"> · Hero Lv ${p.heroLevel}</small>` : ''}</span><span>${c.alive ? hp + '%' : '✖'}</span></div>
           <div class="hpbar"><i style="width:${hp}%"></i></div>
           <div class="meta">Castle: ${status}${c.alive ? `<br>Towers: ${sim.towersAlive(p.slot)} / ${p.towers.length} · ${sim.castleExposed(p.slot) ? 'Gate breached' : 'Gates holding'}` : ''}<br>Units: ${sim.unitCount(p.slot)} · Kills: ${p.kills}<br>Tier ${p.levels.tier + 1} · Attack ${p.levels.attack} · Armor ${p.levels.armor}${p.formation ? ` · ${FORMATIONS[p.formation].name}` : ''}${watchOnly ? aiDetails(p.slot) : ''}</div>
         </div>`;
@@ -406,7 +406,11 @@ $('hud-reinforce').addEventListener('click', () => !isOff($('hud-reinforce')) &&
 // ------------------------------------------------------------------ eroul
 
 infoBody($('hud-hero-rules')).textContent =
-  `A hero costs gold. After you summon one, you wait ${HERO.cooldown} s before you can summon the next. Only one hero at a time.`;
+  `A hero costs ${HERO.cost} gold and only one can be on the battlefield at a time. When he falls, you wait ` +
+  `${HERO_LEVELS.respawnBase} s + ${HERO_LEVELS.respawnPerLevel} s per level before you can summon him again. ` +
+  `He gains experience from his own kills (units, heroes, towers and castles) and has no level cap: each level gives ` +
+  `+${HERO_LEVELS.hpPerLevel * 100}% health and damage and +${HERO_LEVELS.powerPerLevel * 100}% ability and aura strength. ` +
+  `He keeps his level when he dies. Heroes hit buildings as hard as cavalry.`;
 
 /** Butoanele culoarelor pe care poate fi trimis eroul (create o dată pe meci). */
 const heroLaneButtons: { lane: number; button: HTMLButtonElement }[] = [];
@@ -423,7 +427,8 @@ function buildHero(): void {
   $('hud-hero-desc').innerHTML =
     `${escHtml(hero.title)}. Fights on the lane you pick and uses his abilities on his own.` +
     ability(`${hero.aura.name} (aura)`, hero.aura.description) +
-    hero.abilities.map((a) => ability(a.name, `${a.description} (every ${a.cooldown} s)`)).join('');
+    hero.abilities.map((a) => ability(a.name, `${a.description} (every ${a.cooldown} s)`)).join('') +
+    '<br><span id="hud-hero-power"></span>';
   for (const lane of laneTargets(mine.slot)) {
     const b = document.createElement('button');
     b.addEventListener('click', () => sendHero(lane));
@@ -453,11 +458,23 @@ function updateHero(): void {
   const alive = sim.heroOf(mine.slot);
   let status: string;
   if (cd === null) status = '-';
-  else if (alive) status = `On the battlefield · ${Math.ceil(alive.hp)} / ${alive.maxHp} health`;
-  else if (cd > 0) status = `Can be summoned again in ${Math.ceil(cd)}s`;
+  else if (alive) status = `On the battlefield · ${Math.ceil(alive.hp)} / ${Math.round(alive.maxHp)} HP`;
+  else if (cd > 0) status = `Fallen · can be summoned again in ${Math.ceil(cd)}s`;
   else status = mine.gold >= (cost ?? Infinity) ? 'Ready: pick a lane to send him down' : 'Ready when you have the gold';
   setText($('hud-hero-cost'), cost === null ? (cd ? `${Math.ceil(cd)}s` : '-') : `${cost} g`);
-  setText($('hud-hero-status'), status);
+  const level = mine.heroLevel;
+  const levelText = `Lv ${level} · ${Math.floor(mine.heroXp)} / ${heroXpToNext(level)} XP`;
+  setText($('hud-hero-status'), cd === null ? status : `${levelText} · ${status}`);
+  const power = heroPower(level);
+  const powerEl = document.getElementById('hud-hero-power');
+  if (powerEl)
+    setText(
+      powerEl,
+      level > 1
+      ? `Level ${level}: +${Math.round((heroHpFactor(level) - 1) * 100)}% health, +${Math.round((heroDamageFactor(level) - 1) * 100)}% damage, ` +
+            `+${Math.round((power - 1) * 100)}% ability and aura strength. If he falls: ${heroRespawnTime(level)} s wait.`
+        : `Level 1. Each kill gives him experience. If he falls: ${heroRespawnTime(level)} s wait.`,
+    );
   const canBuy = cost !== null && mine.gold >= cost;
   for (const { lane, button } of heroLaneButtons) {
     const target = sim.players[lane];
@@ -521,6 +538,11 @@ function handleEvents(events: SimEvent[]): void {
       const p = sim.players[e.slot];
       const who = p.slot === match.localSlot ? 'You' : `The ${p.name}`;
       pushLog(`${fmtTime(sim.time)} – ${who} sent ${p.civ.hero.name} towards the ${sim.players[e.lane].name}.`);
+    } else if (e.type === 'heroLevel') {
+      const p = sim.players[e.slot];
+      // Nivelele propriului erou le vedem pe toate; ale celorlalți, din 5 în 5.
+      if (p.slot === match.localSlot) pushLog(`${fmtTime(sim.time)} – ${p.civ.hero.name} reached level ${e.level}.`);
+      else if (e.level % 5 === 0) pushLog(`${fmtTime(sim.time)} – ${p.civ.hero.name} (${p.name}) reached level ${e.level}.`);
     } else if (e.type === 'heroDied') {
       const p = sim.players[e.slot];
       pushLog(`${fmtTime(sim.time)} – ${p.civ.hero.name} (${p.name}) was slain by the ${sim.players[e.by].name}.`);

@@ -54,16 +54,75 @@ export interface HeroDef {
 
 export const HERO = {
   cost: 450,
-  /** Secunde de la cumpărare până când eroul poate fi cumpărat din nou. */
-  cooldown: 150,
   bounty: 150,
   /** Prima folosire a fiecărei abilități, la atâtea secunde după ce eroul iese din castel. */
   firstCast: 3,
-  /** Eroul își reface singur viața, încet (viață pe secundă). */
+  /** Eroul își reface singur viața, încet (viață pe secundă, la nivelul 1; crește cu viața maximă). */
   regen: 4,
-  /** Daunele eroilor împotriva clădirilor (puternici, dar nu mașini de asediu). */
-  buildingMult: 1.5,
+  /** Daunele eroilor împotriva clădirilor: cât cavaleria (mașinile de asediu rămân mai bune). */
+  buildingMult: 3,
 };
+
+/**
+ * Nivelele eroului (fără limită). Eroul primește experiență când el dă lovitura de grație (atac sau abilitate):
+ * cât aur ar aduce victima (unitate, erou, turn sau castel). Nivelul e al jucătorului: rămâne și după ce eroul moare,
+ * iar eroul cumpărat din nou vine cu nivelul la care a ajuns. Cu fiecare nivel crește viața, daunele, puterea
+ * abilităților și a aurei, dar și timpul de așteptare după moarte.
+ */
+export const HERO_LEVELS = {
+  /** Experiența pentru nivelul 2; fiecare nivel următor cere cu `xpStep` mai mult. */
+  xpFirst: 30,
+  xpStep: 15,
+  /** +8% viață maximă și +8% daune pe nivel (față de nivelul 1). */
+  hpPerLevel: 0.08,
+  damagePerLevel: 0.08,
+  /** +10% putere a abilităților și a aurei pe nivel. */
+  powerPerLevel: 0.1,
+  /** Cel mai mic multiplicator al daunelor primite pe care îl poate da o abilitate sau aura (0.2 = -80%). */
+  minDamageTaken: 0.2,
+  /** Așteptarea după moartea eroului, până poate fi cumpărat din nou: respawnBase + respawnPerLevel × nivel secunde. */
+  respawnBase: 45,
+  respawnPerLevel: 5,
+};
+
+/** Experiența de care e nevoie pentru a trece de la nivelul `level` la următorul. */
+export function heroXpToNext(level: number): number {
+  return HERO_LEVELS.xpFirst + HERO_LEVELS.xpStep * (level - 1);
+}
+
+/** Multiplicatorul vieții maxime a eroului la nivelul dat. */
+export function heroHpFactor(level: number): number {
+  return 1 + HERO_LEVELS.hpPerLevel * (level - 1);
+}
+
+/** Multiplicatorul daunelor eroului la nivelul dat. */
+export function heroDamageFactor(level: number): number {
+  return 1 + HERO_LEVELS.damagePerLevel * (level - 1);
+}
+
+/** Puterea abilităților și a aurei la nivelul dat (1 = cum sunt descrise). */
+export function heroPower(level: number): number {
+  return 1 + HERO_LEVELS.powerPerLevel * (level - 1);
+}
+
+/** Secundele de așteptare după ce eroul de nivelul dat moare. */
+export function heroRespawnTime(level: number): number {
+  return HERO_LEVELS.respawnBase + HERO_LEVELS.respawnPerLevel * level;
+}
+
+/**
+ * Un efect (abilitate sau aură) întărit cu puterea `power`: bonusurile cresc proporțional
+ * (+30% daune devine +30% × power), iar reducerea daunelor primite se înmulțește, dar nu trece de minDamageTaken.
+ */
+export function scaleEffect<T extends BuffEffect>(e: T, power: number): T {
+  if (power === 1) return e;
+  const out: T = { ...e };
+  if (e.damageMult !== undefined) out.damageMult = 1 + (e.damageMult - 1) * power;
+  if (e.armor !== undefined) out.armor = e.armor * power;
+  if (e.attackSpeed !== undefined) out.attackSpeed = 1 + (e.attackSpeed - 1) * power;
+  if (e.damageTaken !== undefined) out.damageTaken = Math.max(HERO_LEVELS.minDamageTaken, Math.min(e.damageTaken, e.damageTaken ** power));
+  return out;
+}
 
 type HeroStatsBase = Pick<UnitStats, 'name' | 'model' | 'unitClass' | 'hp' | 'damage' | 'armor' | 'attackCooldown' | 'speed'>;
 /** Eroul e desenat mai mare decât un soldat obișnuit, deci are și raza mai mare. */

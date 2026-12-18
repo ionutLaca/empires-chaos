@@ -2,7 +2,18 @@ import { AiPlayer, PERSONALITIES, type Personality } from './ai';
 import { BASE, BUILDING_DAMAGE_BY_CLASS, CASTLE, CASTLE_WRATH, FIRST_WAVE_DELAY, LANE_WIDTH, PROJECTILE_SPEED, REINFORCEMENTS, TOWER, WAVE_INTERVAL, WORLD_SIZE, waveComposition } from './config';
 import { CIV_BY_ID, PLAYABLE_CIVS, isRangedKind, type CivDef, type CivId, type UnitClass, type UnitKind, type UnitStats } from './civs';
 import { counterMultiplier } from './counters';
-import { HERO, type BuffEffect, type HeroAbility } from './heroes';
+import {
+  HERO,
+  heroDamageFactor,
+  heroHpFactor,
+  heroPower,
+  heroRespawnTime,
+  heroXpToNext,
+  scaleEffect,
+  type BuffEffect,
+  type HeroAbility,
+  type HeroAura,
+} from './heroes';
 import { FORMATIONS, FORMATION_EVENT, formationGold, formationRanks, type FormationId, type FormationPick, type Rank } from './formations';
 import { ECONOMY, EFFECTS, UPGRADE_BY_ID, emptyLevels, levyCount, type UpgradeId, type UpgradeLevels } from './economy';
 import {
@@ -189,10 +200,14 @@ export interface PlayerState {
   reinforceReadyAt: number;
   /** Momentul (timpul jocului) de la care abilitatea castelului („Castle Wrath”) poate fi folosită din nou. */
   wrathReadyAt: number;
-  /** Momentul de la care eroul poate fi cumpărat din nou. */
+  /** Momentul de la care eroul poate fi cumpărat din nou (după moartea lui). */
   heroReadyAt: number;
   /** De câte ori a cumpărat eroul. */
   heroesBought: number;
+  /** Nivelul eroului (de la 1, fără limită); rămâne și după ce eroul moare. */
+  heroLevel: number;
+  /** Experiența strânsă spre nivelul următor (heroXpToNext(heroLevel) ca să treacă de nivel). */
+  heroXp: number;
   kills: number;
   unitsLost: number;
   /** Statisticile meciului, pentru ecranul de la final. */
@@ -259,6 +274,8 @@ export type SimEvent =
   /** Un erou și-a folosit abilitatea `ability` (0 sau 1), cu efectul centrat în (x, y). */
   | { type: 'heroAbility'; slot: number; ability: number; x: number; y: number }
   | { type: 'heroDied'; slot: number; by: number }
+  /** Eroul jucătorului a ajuns la nivelul `level`. */
+  | { type: 'heroLevel'; slot: number; level: number }
   /** A început evenimentul formațiilor: jocul stă pe loc până aleg toți jucătorii. */
   | { type: 'formationChoice'; wave: number; gold: number }
   /** Toți au ales: ce a ales fiecare jucător (pe poziții). */
@@ -366,6 +383,8 @@ export class Simulation {
       wrathReadyAt: CASTLE_WRATH.firstReady,
       heroReadyAt: 0,
       heroesBought: 0,
+      heroLevel: 1,
+      heroXp: 0,
       castle: {
         isBuilding: true,
         type: 'castle',
@@ -589,7 +608,10 @@ export class Simulation {
     return this.units.find((u) => u.alive && u.owner === slot && u.kind === 'hero');
   }
 
-  /** Secundele rămase până când eroul poate fi cumpărat din nou (0 = acum), sau null dacă nu se mai poate. */
+  /**
+   * Secundele rămase până când eroul poate fi cumpărat din nou (0 = acum), sau null dacă nu se mai poate.
+   * Așteptarea pornește când moare eroul; cât e în viață, nu se poate cumpăra altul (vezi heroCost).
+   */
   heroCooldown(slot: number): number | null {
     const p = this.players[slot];
     if (!p.castle.alive || this.isOver) return null;
@@ -611,11 +633,37 @@ export class Simulation {
     if (!route) return false;
     p.gold -= cost;
     p.stats.goldOnHeroes += cost;
-    p.heroReadyAt = this.time + HERO.cooldown;
     p.heroesBought++;
     this.spawnGroup(p, route.route, route.targetBase, ['hero']);
     this.events.push({ type: 'hero', slot, lane });
     return true;
+  }
+
+  /** Moartea eroului: de acum pornește așteptarea până poate fi cumpărat din nou (o singură dată pentru fiecare erou). */
+  private heroDown(h: Unit): void {
+    const p = this.players[h.owner];
+    if (p.heroReadyAt <= this.time) p.heroReadyAt = this.time + heroRespawnTime(p.heroLevel);
+  }
+
+  /** Eroul jucătorului primește experiență; poate trece peste mai multe nivele deodată. */
+  private giveHeroXp(h: Unit, xp: number): void {
+    const p = this.players[h.owner];
+    p.heroXp += xp;
+    while (p.heroXp >= heroXpToNext(p.heroLevel)) {
+      p.heroXp -= heroXpToNext(p.heroLevel);
+      p.heroLevel++;
+      // Viața maximă crește, iar eroul primește și viața câștigată.
+      const maxHp = h.stats.hp * heroHpFactor(p.heroLevel);
+      if (h.alive) h.hp += maxHp - h.maxHp;
+      h.maxHp = maxHp;
+      this.events.push({ type: 'heroLevel', slot: h.owner, level: p.heroLevel });
+    }
+  }
+
+  /** Aura eroului unui jucător, întărită după nivelul eroului. */
+  heroAura(slot: number): HeroAura {
+    const p = this.players[slot];
+    return scaleEffect(p.civ.hero.aura, heroPower(p.heroLevel));
   }
 
   /** Aurele eroilor: fiecare unitate din raza aurei unui erou aliat primește efectul, cât timp e acolo. */
@@ -623,7 +671,7 @@ export class Simulation {
     for (const u of this.units) u.aura = null;
     for (const h of this.units) {
       if (!h.alive || h.kind !== 'hero') continue;
-      const aura = this.players[h.owner].civ.hero.aura;
+      const aura = this.heroAura(h.owner);
       this.grid.query(h.x, h.y, aura.radius, (o) => {
         if (o.owner === h.owner && o.alive && dist(o, h) <= aura.radius) o.aura = aura;
       });
@@ -674,19 +722,22 @@ export class Simulation {
   private castHeroAbility(h: Unit, a: HeroAbility): Vec | null {
     const enemy = (o: Unit) => o.owner !== h.owner;
     const ally = (o: Unit) => o.owner === h.owner;
+    // Abilitățile cresc cu nivelul eroului.
+    const power = heroPower(this.players[h.owner].heroLevel);
     switch (a.type) {
       case 'buff': {
         const enemies = this.unitsNear(h.x, h.y, a.radius + 60, enemy).length;
         const hurt = a.whenHurt !== undefined && h.hp / h.maxHp <= a.whenHurt && enemies > 0;
         if (enemies < a.minEnemies && !hurt) return null;
         const targets = a.selfOnly ? [h] : this.unitsNear(h.x, h.y, a.radius, ally);
-        for (const t of targets) t.buffs.push({ ...a.effect, until: this.time + a.duration });
+        const effect = scaleEffect(a.effect, power);
+        for (const t of targets) t.buffs.push({ ...effect, until: this.time + a.duration });
         return h;
       }
       case 'nova': {
         const hit = this.unitsNear(h.x, h.y, a.radius, enemy);
         if (hit.length < a.minEnemies) return null;
-        for (const t of hit) this.dealDamage(t, a.damage, h.owner, 1, null);
+        for (const t of hit) this.dealDamage(t, a.damage * power, h.owner, 1, null, false, h);
         return h;
       }
       case 'volley': {
@@ -702,14 +753,15 @@ export class Simulation {
         }
         if (!best || bestHits.length < a.minEnemies) return null;
         const at = { x: best.x, y: best.y };
-        for (const t of bestHits) this.dealDamage(t, a.damage, h.owner, 1, null);
+        for (const t of bestHits) this.dealDamage(t, a.damage * power, h.owner, 1, null, false, h);
         return at;
       }
       case 'heal': {
         const allies = this.unitsNear(h.x, h.y, a.radius, ally);
         const missing = allies.reduce((s, o) => s + o.maxHp - o.hp, 0);
         if (missing < a.minMissing) return null;
-        for (const o of allies) o.hp = Math.min(o.maxHp, o.hp + o.maxHp * a.fraction);
+        const fraction = Math.min(1, a.fraction * power);
+        for (const o of allies) o.hp = Math.min(o.maxHp, o.hp + o.maxHp * fraction);
         return h;
       }
     }
@@ -776,9 +828,11 @@ export class Simulation {
     return true;
   }
 
-  /** Daunele unei unități, cu upgrade-ul „Forged Weapons” (se aplică și unităților deja pe hartă). */
+  /** Daunele unei unități, cu upgrade-ul „Forged Weapons” (se aplică și unităților deja pe hartă) și nivelul eroului. */
   unitDamage(u: Unit): number {
-    return u.stats.damage * (1 + EFFECTS.attackPerLevel * this.players[u.owner].levels.attack) * this.mods(u).damageMult;
+    const p = this.players[u.owner];
+    const level = u.kind === 'hero' ? heroDamageFactor(p.heroLevel) : 1;
+    return u.stats.damage * (1 + EFFECTS.attackPerLevel * p.levels.attack) * this.mods(u).damageMult * level;
   }
 
   /** Armura unei entități; la unități include upgrade-ul „Tempered Armor”. */
@@ -832,6 +886,8 @@ export class Simulation {
 
     this.separate();
 
+    // Eroii morți altfel decât din lovituri (de exemplu, scoși direct din joc) pornesc și ei așteptarea.
+    for (const u of this.units) if (!u.alive && u.kind === 'hero') this.heroDown(u);
     this.units = this.units.filter((u) => u.alive);
     this.projectiles = this.projectiles.filter((p) => p.alive);
     this.formations = this.formations.filter((f) => f.alive);
@@ -1002,6 +1058,8 @@ export class Simulation {
   private createUnit(slot: number, kind: UnitKind, x: number, y: number): Unit {
     // Toți jucătorii (oameni sau calculator) au exact statisticile civilizației lor: un singur nivel de dificultate.
     const stats = this.players[slot].civ.units[kind];
+    // Eroul vine cu viața nivelului la care a ajuns jucătorul.
+    const maxHp = kind === 'hero' ? stats.hp * heroHpFactor(this.players[slot].heroLevel) : stats.hp;
     const u: Unit = {
       isBuilding: false,
       id: this.nextUnitId++,
@@ -1010,8 +1068,8 @@ export class Simulation {
       stats,
       x,
       y,
-      hp: stats.hp,
-      maxHp: stats.hp,
+      hp: maxHp,
+      maxHp,
       radius: stats.radius,
       alive: true,
       cooldown: this.rng.range(0, stats.attackCooldown),
@@ -1042,7 +1100,7 @@ export class Simulation {
     u.retargetIn -= dt;
     if (u.buffs.length > 0) u.buffs = u.buffs.filter((b) => b.until > this.time);
     if (u.kind === 'hero') {
-      u.hp = Math.min(u.maxHp, u.hp + HERO.regen * dt);
+      u.hp = Math.min(u.maxHp, u.hp + HERO.regen * (u.maxHp / u.stats.hp) * dt);
       if (u.retargetIn <= 0) this.updateHeroAbilities(u);
       if (!u.alive) return;
     }
@@ -1611,7 +1669,7 @@ export class Simulation {
     u.attackFlash = 0.12;
     const buildingMult = u.stats.buildingMult ?? BUILDING_DAMAGE_BY_CLASS[u.stats.unitClass];
     if (!isRangedKind(u.kind)) {
-      this.dealDamage(t, this.unitDamage(u), u.owner, buildingMult, u.stats.unitClass);
+      this.dealDamage(t, this.unitDamage(u), u.owner, buildingMult, u.stats.unitClass, false, u);
     } else {
       this.projectiles.push({
         id: this.nextProjectileId++,
@@ -1717,7 +1775,19 @@ export class Simulation {
   }
 
   /** `pure`: daune fără armură și fără efectele de protecție (de exemplu Castle Wrath pe un erou). */
-  private dealDamage(t: Target, amount: number, by: number, buildingMult: number, attackerClass: UnitClass | null, pure = false): void {
+  /**
+   * `source`: unitatea care lovește direct (atac de aproape sau abilitate). Dacă e un erou și dă lovitura de grație,
+   * primește experiență cât aurul pe care îl aduce victima.
+   */
+  private dealDamage(
+    t: Target,
+    amount: number,
+    by: number,
+    buildingMult: number,
+    attackerClass: UnitClass | null,
+    pure = false,
+    source?: Unit,
+  ): void {
     if (!t.alive) return;
     const dealt = pure
       ? amount
@@ -1733,20 +1803,23 @@ export class Simulation {
     if (t.hp > 0) return;
     t.hp = 0;
     t.alive = false;
+    const bounty = !t.isBuilding ? t.stats.bounty : t.type === 'tower' ? ECONOMY.towerBounty : ECONOMY.castleBounty;
+    if (source?.kind === 'hero' && source.alive) this.giveHeroXp(source, bounty);
+    // Un jucător eliminat nu mai are ce face cu aurul (nu mai poate cumpăra nimic).
+    if (attacker.castle.alive) this.earn(attacker, bounty);
     if (t.isBuilding && t.type === 'tower') {
-      if (attacker.castle.alive) this.earn(attacker, ECONOMY.towerBounty);
       attacker.stats.towersDestroyed++;
       this.events.push({ type: 'towerDestroyed', slot: t.owner, by });
     } else if (t.isBuilding) {
-      if (attacker.castle.alive) this.earn(attacker, ECONOMY.castleBounty);
       attacker.stats.castlesDestroyed++;
       this.destroyCastle(t.owner, by);
     } else {
       attacker.kills++;
-      // Un jucător eliminat nu mai are ce face cu aurul (nu mai poate cumpăra nimic).
-      if (attacker.castle.alive) this.earn(attacker, t.stats.bounty);
       this.players[t.owner].unitsLost++;
-      if (t.kind === 'hero') this.events.push({ type: 'heroDied', slot: t.owner, by });
+      if (t.kind === 'hero') {
+        this.heroDown(t);
+        this.events.push({ type: 'heroDied', slot: t.owner, by });
+      }
     }
   }
 

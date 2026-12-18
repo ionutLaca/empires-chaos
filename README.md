@@ -198,6 +198,24 @@ deci unitățile grele costă mai mult, iar același tip de unitate se scumpeșt
 „Cavalerie” e unitatea grea a civilizației (la vikingi, Huscarl-ul, care e infanterie grea). Ordinea și prețurile
 sunt în `src/game/economy.ts` (`LEVY_BLOCKS`, `LEVY_UNIT_PRICE`, `LEVY_PRICE_STEP`).
 
+### Eroii
+
+- Fiecare imperiu are un erou (Julius Caesar, Decebalus, Ramesses II, Ragnar Lothbrok), cumpărat cu **450 de aur**
+  și trimis pe culoarul ales. Luptă singur, are o aură (ajută aliații din jur) și două abilități pe care le folosește singur.
+- **Un singur erou odată:** cât e în viață, nu poți cumpăra altul. **Așteptarea pornește când moare:**
+  45 s + 5 s × nivelul eroului.
+- Lovește clădirile la fel de tare ca un cavalerist (×3); mașinile de asediu rămân mai bune (×5).
+- **Nivele, fără limită:** eroul primește experiență când dă el lovitura de grație (atac sau abilitate), cât aurul
+  pe care îl aduce victima: 5–15 pentru unități, 150 pentru un erou, 80 pentru un turn, 250 pentru un castel.
+  Nivelul 2 cere 30 de experiență, fiecare nivel următor cu 15 mai mult (45, 60, 75...).
+- Fiecare nivel: **+8% viață maximă și daune** și **+10% putere pentru abilități și aură** (daune, vindecare,
+  bonusuri; reducerea daunelor primite merge până la cel mult -80%). La trecerea de nivel eroul primește și viața câștigată.
+- **Nivelul rămâne și după moarte:** eroul cumpărat din nou vine cu nivelul la care ajunsese, deci un erou ținut
+  în viață și trimis unde are ce ucide devine tot mai greu de oprit (dar se și așteaptă mai mult după el).
+- În meciurile între calculatoare, eroii ajung de obicei la nivelul 3–7 până la final, iar cel mai bun ajunge
+  și la 10+; câștigătorul are de regulă eroul cu cel mai mare nivel.
+- Constantele sunt în `src/game/heroes.ts` (`HERO`, `HERO_LEVELS`).
+
 ### Evenimentul „Battle Formations”
 
 Fără formație, fiecare unitate merge cu viteza ei, iar grupul se întinde pe culoar. În 80% din meciuri apare,
@@ -352,6 +370,6 @@ tests/         teste (Vitest) și scriptul de echilibrare
      sulițași / spadasini, cumpărarea de unități (ca upgrade)
 4. **Eroii și turnurile**
    - **Cetăți:** zid cu porți și câte 2 turnuri de apărare pe culoar *(gata)*
-   - eroii
+   - **Eroii:** un erou pe imperiu, cu aură, două abilități și nivele fără limită *(gata)*
 5. **Multiplayer:** camere cu cod UUID, 4 jucători, AI pe locurile goale și în locul celor deconectați *(gata)*
 6. **Finisare:** grafică, sunete, echilibrare
