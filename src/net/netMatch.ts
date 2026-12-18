@@ -1,4 +1,5 @@
 import { CIV_BY_ID, UNIT_KINDS, type CivId } from '../game/civs';
+import { heroHpFactor } from '../game/heroes';
 import type { Projectile, SimEvent, Unit } from '../game/sim';
 import { Simulation } from '../game/sim';
 import type { MatchLike } from '../match';
@@ -104,6 +105,8 @@ export class NetMatch implements MatchLike {
       u.x = j === undefined ? x : lerp(a.units[j + 3], x);
       u.y = j === undefined ? y : lerp(a.units[j + 4], y);
       u.hp = hp;
+      // Viața maximă a eroului crește cu nivelul (nivelul vine cu datele jucătorului).
+      if (u.kind === 'hero') u.maxHp = u.stats.hp * heroHpFactor(this.sim.players[owner].heroLevel);
       u.attackFlash = flash ? 0.1 : 0;
       u.target = tx < 0 ? null : ({ x: tx, y: ty } as Unit);
       units.push(u);

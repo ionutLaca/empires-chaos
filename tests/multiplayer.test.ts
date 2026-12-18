@@ -159,7 +159,9 @@ describe('multiplayer rooms', { timeout: 15_000 }, () => {
     const snap = await a.next('snap', (m) => m.events.some((e) => e.type === 'hero'));
     expect(snap.events).toContainEqual({ type: 'hero', slot: 0, lane: 2 });
     expect(snap.players[0].heroes).toBe(1);
-    expect(snap.players[0].hero).toBeGreaterThan(snap.time);
+    // Așteptarea pornește abia când moare eroul; nivelul ajunge și el la clienți.
+    expect(snap.players[0].hero).toBeLessThanOrEqual(snap.time);
+    expect(snap.players[0].heroLevel).toBe(1);
     expect(sim.heroOf(0)?.targetBase).toBe(2);
   });
 
