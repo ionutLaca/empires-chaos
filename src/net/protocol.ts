@@ -1,5 +1,5 @@
 // Mesajele schimbate între browser și serverul de multiplayer, plus „fotografia” stării meciului
-// pe care serverul o trimite de ~10 ori pe secundă. Fișierul e folosit și de server, și de client.
+// pe care serverul o trimite de ~15 ori pe secundă. Fișierul e folosit și de server, și de client.
 
 import { CIV_BY_ID, UNIT_KINDS, type CivId } from '../game/civs';
 import { UPGRADE_BY_ID, type UpgradeId, type UpgradeLevels } from '../game/economy';
@@ -10,11 +10,8 @@ import type { FormationChoice, PlayerStats, SimEvent, Simulation, StatsSample } 
 export const ROOM_SIZE = 4;
 /** Calea pe care ascultă serverul conexiunile WebSocket. */
 export const MP_PATH = '/mp';
-/**
- * La câți pași de simulare (1/30 s) trimite serverul o stare nouă: 3 = de 10 ori pe secundă.
- * (Era 2, de 15 ori pe secundă; cu interpolarea din browser nu se vede diferența, iar traficul scade cu o treime.)
- */
-export const SNAPSHOT_EVERY = 3;
+/** La câți pași de simulare (1/30 s) trimite serverul o stare nouă: 2 = de 15 ori pe secundă. */
+export const SNAPSHOT_EVERY = 2;
 /** La câte secunde (din timpul jocului) se trimit și statisticile jucătorilor (folosite doar la grafice și la final). */
 export const STATS_EVERY = 1;
 export const NAME_MAX = 20;
@@ -225,7 +222,7 @@ export function applyPlayers(sim: Simulation, snap: Snapshot): void {
 // ------------------------------------------------------------------ starea meciului, în binar
 
 /*
- * Stările meciului (de 10 ori pe secundă, la fiecare jucător) sunt aproape tot traficul serverului, iar Render
+ * Stările meciului (de 15 ori pe secundă, la fiecare jucător) sunt aproape tot traficul serverului, iar Render
  * are o limită de trafic pe planul gratuit. Așa că le trimitem în binar, nu ca text JSON:
  *   u32 lungimea antetului, antetul (JSON: tot în afară de unități și proiectile),
  *   u16 câte unități, apoi câte 17 octeți: u32 id, u8 (owner<<4 | tip<<1 | atacă), i16 x, i16 y, f32 viață, i16 ținta x, i16 ținta y

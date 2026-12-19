@@ -1,6 +1,6 @@
 // Camerele de multiplayer: fiecare cameră are un UUID, până la 4 oameni, iar locurile goale le joacă AI-ul.
 // Serverul rulează simularea (e „autoritar”): browserele trimit doar comenzi (cumpără un upgrade),
-// iar serverul le trimite înapoi starea meciului de ~10 ori pe secundă. Așa nimeni nu poate trișa
+// iar serverul le trimite înapoi starea meciului de ~15 ori pe secundă. Așa nimeni nu poate trișa
 // modificând jocul din browser, iar dacă cineva iese, meciul continuă (AI-ul îi preia imperiul).
 //
 // Securitate (vezi și README): orice mesaj de la un browser e tratat ca nesigur. Serverul îl verifică,

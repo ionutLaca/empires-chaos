@@ -45,10 +45,10 @@ imperiul înapoi. O cameră dispare după 2 minute fără niciun om conectat.
 ### Cum funcționează
 
 - **Serverul rulează meciul** (`server/rooms.ts`, cu aceeași simulare din `src/game/`). Browserele trimit doar comenzi
-  („cumpără Trade Routes”), iar serverul le trimite starea meciului de 10 ori pe secundă, prin WebSocket (în binar, ca să consume puțin trafic).
+  („cumpără Trade Routes”), iar serverul le trimite starea meciului de 15 ori pe secundă, prin WebSocket (în binar, ca să consume puțin trafic).
   Așa toți văd același meci, nimeni nu poate trișa din browser, iar meciul merge mai departe dacă cineva iese.
 - **Browserul** (`src/net/netMatch.ts`) păstrează o copie a simulării pe care o umple cu stările primite și
-  desenează unitățile între ultimele două stări (cu ~0,2 s întârziere), ca mișcarea să fie lină.
+  desenează unitățile între ultimele două stări (cu ~0,1 s întârziere), ca mișcarea să fie lină.
 - Am ales un server WebSocket mic în loc de WebRTC (conexiuni directe între browsere) pentru că WebRTC tot are nevoie
   de un server care să pună jucătorii în legătură, nu merge în unele rețele fără încă un server (TURN), iar un
   jucător ar trebui să fie „gazda” care rulează meciul (dacă iese el, se termină meciul pentru toți).

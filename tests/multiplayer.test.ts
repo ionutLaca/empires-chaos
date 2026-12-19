@@ -86,7 +86,7 @@ describe('multiplayer rooms', { timeout: 15_000 }, () => {
     expect(startA.humans).toEqual([0, 1]);
     expect(startB.you).toBe(1);
 
-    // Locurile 2 și 3 sunt ale calculatorului: cumpără singure upgrade-uri, starea vine de ~10 ori pe secundă.
+    // Locurile 2 și 3 sunt ale calculatorului: cumpără singure upgrade-uri, starea vine de ~15 ori pe secundă.
     const snap = await a.next('snap', (m) => m.wave > 0);
     expect(snap.players.map((p) => p.human)).toEqual([true, true, false, false]);
     expect(snap.units.length).toBeGreaterThan(0);
