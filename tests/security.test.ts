@@ -1,6 +1,6 @@
 // Teste de securitate pentru server: trimit exact ce ar trimite cineva rău-intenționat
 // (linkuri stricate, mesaje falsificate, prea multe conexiuni) și verifică că serverul rămâne în picioare.
-import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { createGameServer, type GameServer } from '../server/app';
-import { precompress } from '../server/compress';
+import { compressedCacheSize, pickEncoding, precompress } from '../server/compress';
 import { LoadMeter, gamesFor } from '../server/load';
 import { RoomServer, type RoomLimits } from '../server/rooms';
 import { CLOSE_BUSY, CLOSE_FLOOD, CLOSE_ROOM_ERROR, MP_PATH, readServerMsg, type ServerMsg } from '../src/net/protocol';
@@ -336,6 +336,74 @@ describe('server load', { timeout: 20_000 }, () => {
     server!.rooms.rooms.get(roomA)!.sim!.winner = 0;
     b.send({ t: 'start' });
     await b.next('start');
+  });
+
+  it('a refused Create or Join leaves the player in the room they were in', async () => {
+    const port = await start({ maxGames: 1 });
+    const a = await client(port);
+    a.send({ t: 'create', name: 'Ana', token: 'token-ana-123' });
+    const roomA = ((await a.next('lobby')) as Extract<ServerMsg, { t: 'lobby' }>).room;
+    const b = await client(port);
+    b.send({ t: 'create', name: 'Bogdan', token: 'token-bogdan-1' });
+    const roomB = ((await b.next('lobby')) as Extract<ServerMsg, { t: 'lobby' }>).room;
+    b.send({ t: 'start' });
+    await b.next('start');
+
+    // Serverul e plin: Ana cere o cameră nouă și e refuzată, dar camera ei rămâne, cu ea înăuntru.
+    a.send({ t: 'create', name: 'Ana', token: 'token-ana-123' });
+    expect(await errorOf(a)).toMatch(/server is busy/);
+    expect(server!.rooms.rooms.get(roomA)?.connectedCount()).toBe(1);
+    // Nici în meciul început al lui Bogdan nu poate intra; rămâne tot în camera ei.
+    a.send({ t: 'join', room: roomB, name: 'Ana', token: 'token-ana-123' });
+    expect(await errorOf(a)).toMatch(/already started/);
+    expect(server!.rooms.rooms.get(roomA)?.connectedCount()).toBe(1);
+    // Iar camera ei merge mai departe.
+    a.send({ t: 'civ', civ: 'daci' });
+    const lobby = (await a.next('lobby')) as Extract<ServerMsg, { t: 'lobby' }>;
+    expect(lobby.room).toBe(roomA);
+    expect(lobby.slots[lobby.you]?.civ).toBe('daci');
+  });
+
+  it('keeps one compressed copy per file in memory, also when the game is rebuilt while the server runs', async () => {
+    const port = await start();
+    const dist = join(tmp, 'dist');
+    mkdirSync(join(dist, 'assets'));
+    const file = join(dist, 'assets', 'game.js');
+    const build = (n: number) => {
+      writeFileSync(file, `let version = ${n};\n`.repeat(500));
+      utimesSync(file, new Date(2020, 0, n), new Date(2020, 0, n)); // fiecare build are altă dată
+      precompress(dist);
+    };
+    build(1);
+    await get(port, '/assets/game.js', 'GET', { 'accept-encoding': 'br' });
+    const size = compressedCacheSize();
+    for (let n = 2; n <= 5; n++) {
+      build(n);
+      const res = await get(port, '/assets/game.js', 'GET', { 'accept-encoding': 'br' });
+      expect(Number(res.headers['content-length'])).toBe(statSync(file + '.br').size); // versiunea nouă
+    }
+    expect(compressedCacheSize()).toBe(size);
+  });
+
+  it('sends only an encoding the browser accepts (Accept-Encoding with q-values)', async () => {
+    expect(pickEncoding('gzip, deflate, br, zstd')).toBe('br');
+    expect(pickEncoding('br;q=0, gzip')).toBe('gzip');
+    expect(pickEncoding('gzip;q=0, br;q=0')).toBeNull();
+    expect(pickEncoding('gzip;q=1, br;q=0.5')).toBe('gzip');
+    expect(pickEncoding('*')).toBe('br');
+    expect(pickEncoding('*;q=0')).toBeNull();
+    expect(pickEncoding('identity')).toBeNull();
+    expect(pickEncoding('')).toBeNull();
+
+    const port = await start();
+    const dist = join(tmp, 'dist');
+    mkdirSync(join(dist, 'assets'));
+    writeFileSync(join(dist, 'assets', 'game.js'), 'let a = 1;\n'.repeat(500));
+    precompress(dist);
+    const gz = await get(port, '/assets/game.js', 'GET', { 'accept-encoding': 'br;q=0, gzip' });
+    expect(gz.headers['content-encoding']).toBe('gzip');
+    const none = await get(port, '/assets/game.js', 'GET', { 'accept-encoding': 'br;q=0, gzip;q=0' });
+    expect(none.headers['content-encoding']).toBeUndefined();
   });
 
   it('starts no new games while the server is overloaded', async () => {
