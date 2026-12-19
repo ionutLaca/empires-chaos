@@ -4,7 +4,7 @@
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { extname, join, normalize, resolve, sep } from 'node:path';
-import { COMPRESSIBLE, MIN_COMPRESS_SIZE, compressedFile } from './compress';
+import { COMPRESSIBLE, MIN_COMPRESS_SIZE, compressedFile, pickEncoding } from './compress';
 import { RoomServer } from './rooms';
 
 const MIME: Record<string, string> = {
@@ -121,9 +121,8 @@ export function createGameServer(options: { dist?: string; rooms?: RoomServer } 
       return res.end();
     }
     const type = { 'content-type': MIME[ext] ?? 'application/octet-stream', vary: 'accept-encoding', ...cache };
-    const accepts = String(req.headers['accept-encoding'] ?? '');
-    const encoding =
-      !COMPRESSIBLE.has(ext) || stat.size < MIN_COMPRESS_SIZE ? null : /\bbr\b/.test(accepts) ? 'br' : /\bgzip\b/.test(accepts) ? 'gzip' : null;
+    const compressible = COMPRESSIBLE.has(ext) && stat.size >= MIN_COMPRESS_SIZE;
+    const encoding = compressible ? pickEncoding(String(req.headers['accept-encoding'] ?? '')) : null;
     // null: varianta comprimată se pregătește în fundal (build vechi, fără .br/.gz); de data asta pleacă necomprimat.
     const body = encoding ? compressedFile(file, stat.mtimeMs, encoding) : null;
     if (encoding && body) {

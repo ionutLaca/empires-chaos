@@ -163,8 +163,18 @@ class Room {
     return this.slots.findIndex((m) => m?.socket === socket);
   }
 
+  /** De ce nu poate intra cineva cu acest token (sau null dacă poate). Nu schimbă nimic. */
+  joinProblem(token: string): string | null {
+    if (this.slots.some((m) => m?.token === token)) return null;
+    if (this.started) return 'This game has already started.';
+    if (!this.slots.includes(null)) return 'This room is full (4 players).';
+    return null;
+  }
+
   /** Un om intră în cameră. Întoarce poziția lui sau un mesaj de eroare. */
   join(socket: WebSocket, name: string, token: string): number | string {
+    const problem = this.joinProblem(token);
+    if (problem) return problem;
     // Cine a mai fost în cameră (același browser) își recapătă locul, chiar și în timpul meciului.
     const back = this.slots.findIndex((m) => m?.token === token);
     if (back >= 0) {
@@ -175,9 +185,7 @@ class Room {
       this.sim?.setHuman(back, true);
       return back;
     }
-    if (this.started) return 'This game has already started.';
     const free = this.slots.findIndex((m) => m === null);
-    if (free < 0) return 'This room is full (4 players).';
     this.slots[free] = { name, token, civ: null, socket };
     if (!this.slots[this.host]) this.host = free;
     return free;
@@ -283,6 +291,11 @@ class Room {
     const slots = this.slots.map((m): LobbySlot | null => (m ? { name: m.name, civ: m.civ, connected: !!m.socket } : null));
     this.slots.forEach((m, you) => send(m?.socket ?? null, { t: 'lobby', room: this.id, you, host: this.host, slots }));
   }
+}
+
+/** Tokenul trimis de browser, dacă arată normal; altfel unul nou (deci un om nou, fără loc de recuperat). */
+function validToken(token: unknown): string {
+  return typeof token === 'string' && token.length >= 8 && token.length <= 64 ? token : randomUUID();
 }
 
 function send(socket: WebSocket | null, msg: ServerMsg): void {
@@ -470,17 +483,22 @@ export class RoomServer {
     const room = this.roomOf.get(ws);
     switch (msg.t) {
       case 'create': {
-        this.leaveRoom(ws);
-        if (this.rooms.size >= this.limits.maxRooms) return send(ws, { t: 'error', message: 'The server is full, try again later.' });
+        // Întâi verificăm tot și abia apoi îl scoatem din camera în care e: un refuz nu are voie să-l lase pe dinafară.
+        // Dacă iese, camera lui de lobby (unde e singur) dispare, deci nu se mai numără la limite.
+        const vanishing = room && !room.started && room.connectedCount() === 1 ? room : null;
+        if (this.rooms.size - (vanishing ? 1 : 0) >= this.limits.maxRooms) {
+          return send(ws, { t: 'error', message: 'The server is full, try again later.' });
+        }
         // Fără loc pentru încă un meci: spunem de acum, nu abia când apasă Start.
         const busy = this.busyReason();
         if (busy) return send(ws, { t: 'error', message: busy });
         const ip = this.ipOf.get(ws) ?? 'unknown';
         let mine = 0;
-        for (const r of this.rooms.values()) if (r.creatorIp === ip) mine++;
+        for (const r of this.rooms.values()) if (r !== vanishing && r.creatorIp === ip) mine++;
         if (mine >= this.limits.maxRoomsPerIp) {
           return send(ws, { t: 'error', message: 'Your network already has too many open rooms. Join one of them, or try again in a few minutes.' });
         }
+        this.leaveRoom(ws);
         const created = new Room(randomUUID());
         created.creatorIp = ip;
         this.rooms.set(created.id, created);
@@ -490,6 +508,9 @@ export class RoomServer {
       case 'join': {
         const target = isRoomId(msg.room) ? this.rooms.get(msg.room.toLowerCase()) : undefined;
         if (!target) return send(ws, { t: 'error', message: 'No room with this code. Check the code and try again.' });
+        // La fel: dacă nu poate intra în camera cerută, rămâne unde era.
+        const problem = target.joinProblem(validToken(msg.token));
+        if (problem) return send(ws, { t: 'error', message: problem });
         if (room !== target) this.leaveRoom(ws);
         this.enter(ws, target, msg.name, msg.token);
         return;
@@ -516,8 +537,7 @@ export class RoomServer {
   }
 
   private enter(ws: WebSocket, room: Room, name: unknown, token: unknown): void {
-    const tok = typeof token === 'string' && token.length >= 8 && token.length <= 64 ? token : randomUUID();
-    const slot = room.join(ws, cleanName(name), tok);
+    const slot = room.join(ws, cleanName(name), validToken(token));
     if (typeof slot === 'string') return send(ws, { t: 'error', message: slot });
     this.roomOf.set(ws, room);
     if (room.started) room.sendStart(slot);
