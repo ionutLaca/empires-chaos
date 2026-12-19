@@ -1,6 +1,6 @@
 // Teste de securitate pentru server: trimit exact ce ar trimite cineva rău-intenționat
 // (linkuri stricate, mesaje falsificate, prea multe conexiuni) și verifică că serverul rămâne în picioare.
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -8,8 +8,10 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { createGameServer, type GameServer } from '../server/app';
+import { precompress } from '../server/compress';
+import { LoadMeter, gamesFor } from '../server/load';
 import { RoomServer, type RoomLimits } from '../server/rooms';
-import { CLOSE_BUSY, CLOSE_FLOOD, CLOSE_ROOM_ERROR, MP_PATH, type ServerMsg } from '../src/net/protocol';
+import { CLOSE_BUSY, CLOSE_FLOOD, CLOSE_ROOM_ERROR, MP_PATH, readServerMsg, type ServerMsg } from '../src/net/protocol';
 
 let server: GameServer | null = null;
 let tmp = '';
@@ -41,9 +43,14 @@ async function start(limits: Partial<RoomLimits> = {}): Promise<number> {
 }
 
 /** O cerere HTTP „de mână”: calea pleacă exact cum o scriem (fără curățarea făcută de fetch). */
-function get(port: number, path: string, method = 'GET'): Promise<{ status: number; headers: Record<string, unknown>; body: string }> {
+function get(
+  port: number,
+  path: string,
+  method = 'GET',
+  headers: Record<string, string> = {},
+): Promise<{ status: number; headers: Record<string, unknown>; body: string }> {
   return new Promise((resolve, reject) => {
-    const req = request({ host: '127.0.0.1', port, path, method }, (res) => {
+    const req = request({ host: '127.0.0.1', port, path, method, headers }, (res) => {
       let body = '';
       res.on('data', (d) => (body += d));
       res.on('end', () => resolve({ status: res.statusCode!, headers: res.headers, body }));
@@ -69,7 +76,7 @@ async function client(port: number, headers: Record<string, string> = {}): Promi
   sockets.push(ws);
   const inbox: ServerMsg[] = [];
   const closed = new Promise<{ code: number; reason: string }>((r) => ws.on('close', (code, reason) => r({ code, reason: reason.toString() })));
-  ws.on('message', (d) => inbox.push(JSON.parse(d.toString())));
+  ws.on('message', (d, binary) => inbox.push(readServerMsg(binary ? (d as Buffer) : d.toString())));
   await new Promise<void>((resolve, reject) => {
     ws.once('open', () => resolve());
     ws.once('error', reject);
@@ -260,5 +267,112 @@ describe('server security', { timeout: 20_000 }, () => {
     const closed = await a.closed;
     expect(closed.code).toBe(CLOSE_FLOOD);
     expect(await alive(port)).toBe(true);
+  });
+});
+
+describe('server load', { timeout: 20_000 }, () => {
+  const errorOf = async (c: TestClient) => ((await c.next('error')) as Extract<ServerMsg, { t: 'error' }>).message;
+
+  it('serves the files compressed at build time and never makes the running games wait for compression', async () => {
+    const port = await start();
+    const dist = join(tmp, 'dist');
+    mkdirSync(join(dist, 'assets'));
+    const code = 'function game(){return 42}\n'.repeat(400);
+    writeFileSync(join(dist, 'assets', 'game-abc123.js'), code);
+    expect(precompress(dist)).toBe(1); // index.html e prea mic ca să merite
+    const br = await get(port, '/assets/game-abc123.js', 'GET', { 'accept-encoding': 'gzip, deflate, br' });
+    expect(br.headers['content-encoding']).toBe('br');
+    expect(Number(br.headers['content-length'])).toBe(statSync(join(dist, 'assets', 'game-abc123.js.br')).size);
+    expect(br.headers['cache-control']).toMatch(/immutable/);
+    const gz = await get(port, '/assets/game-abc123.js', 'GET', { 'accept-encoding': 'gzip' });
+    expect(gz.headers['content-encoding']).toBe('gzip');
+
+    // Un fișier fără variantă comprimată la build: prima dată pleacă așa cum e, între timp se comprimă în fundal.
+    writeFileSync(join(dist, 'assets', 'late-def456.js'), code);
+    const first = await get(port, '/assets/late-def456.js', 'GET', { 'accept-encoding': 'br' });
+    expect(first.headers['content-encoding']).toBeUndefined();
+    expect(first.body).toBe(code);
+    await sleep(300);
+    const later = await get(port, '/assets/late-def456.js', 'GET', { 'accept-encoding': 'br' });
+    expect(later.headers['content-encoding']).toBe('br');
+
+    // Pagina principală se verifică la fiecare vizită, dar se descarcă din nou doar dacă s-a schimbat.
+    const page = await get(port, '/');
+    expect(page.headers['content-encoding']).toBeUndefined();
+    const again = await get(port, '/', 'GET', { 'if-none-match': String(page.headers.etag) });
+    expect(again.status).toBe(304);
+  });
+
+  it('runs at most maxGames games; the others wait, players can always return to a running game', async () => {
+    const port = await start({ maxGames: 1 });
+    const a = await client(port);
+    a.send({ t: 'create', name: 'Ana', token: 'token-ana-123' });
+    const roomA = ((await a.next('lobby')) as Extract<ServerMsg, { t: 'lobby' }>).room;
+    const b = await client(port);
+    b.send({ t: 'create', name: 'Bogdan', token: 'token-bogdan-1' });
+    await b.next('lobby');
+
+    a.send({ t: 'start' });
+    await a.next('start');
+    expect(await alive(port)).toBe(true);
+    expect((await get(port, '/health')).body).toMatch(/1\/1 games/);
+
+    // A doua cameră nu mai poate porni (rămâne în lobby), iar camere noi nu se mai deschid.
+    b.send({ t: 'start' });
+    expect(await errorOf(b)).toMatch(/server is busy/);
+    expect(b.inbox.some((m) => m.t === 'start')).toBe(false);
+    const c = await client(port);
+    c.send({ t: 'create', name: 'Cris', token: 'token-cris-12' });
+    expect(await errorOf(c)).toMatch(/server is busy/);
+
+    // Ana își pierde conexiunea și revine: intră înapoi în meciul ei, chiar dacă serverul e plin.
+    a.ws.terminate();
+    await sleep(100);
+    const back = await client(port);
+    back.send({ t: 'join', room: roomA, name: 'Ana', token: 'token-ana-123' });
+    await back.next('start');
+
+    // Când meciul se termină, locul se eliberează și a doua cameră poate porni.
+    server!.rooms.rooms.get(roomA)!.sim!.winner = 0;
+    b.send({ t: 'start' });
+    await b.next('start');
+  });
+
+  it('starts no new games while the server is overloaded', async () => {
+    const port = await start();
+    server!.rooms.load.overloaded = () => true;
+    const a = await client(port);
+    a.send({ t: 'create', name: 'Ana', token: 'token-ana-123' });
+    expect(await errorOf(a)).toMatch(/would slow down the ones already running/);
+    server!.rooms.load.overloaded = () => false;
+    a.send({ t: 'create', name: 'Ana', token: 'token-ana-123' });
+    await a.next('lobby');
+  });
+
+  it('fits two games on the free Render plan and notices when the server falls behind', async () => {
+    expect(gamesFor(0.15)).toBe(2); // planul gratuit
+    expect(gamesFor(0.5)).toBe(7);
+    expect(gamesFor(0.02)).toBe(1);
+
+    // Bucla meciurilor pornește de fiecare dată cu 70 ms mai târziu decât trebuie: serverul nu mai ține pasul.
+    const late = new LoadMeter(64, 0.75, 0.1, 100);
+    const onTime = new LoadMeter(64, 0.75, 0.1, 100);
+    const until = performance.now() + 1100;
+    while (performance.now() < until) {
+      late.tick(103, 33);
+      onTime.tick(34, 33);
+      await sleep(50);
+    }
+    expect(late.overloaded()).toBe(true);
+    expect(onTime.overloaded()).toBe(false);
+    // Cu foarte puțin procesor primit, orice calcul îl umple.
+    const tiny = new LoadMeter(0.000001, 0.75, 0.1, 100);
+    const t0 = performance.now();
+    while (performance.now() - t0 < 1050) {
+      for (let i = 0, x = 0; i < 1e5; i++) x += i;
+      tiny.tick(33, 33);
+      await sleep(20);
+    }
+    expect(tiny.overloaded()).toBe(true);
   });
 });

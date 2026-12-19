@@ -20,7 +20,7 @@ Alte comenzi:
 
 | Comandă | Ce face |
 |---|---|
-| `npm run build` | Verifică tipurile și creează versiunea finală în `dist/` |
+| `npm run build` | Verifică tipurile, creează versiunea finală în `dist/` și o comprimă dinainte (`.br`, `.gz`), ca serverul să nu mai comprime nimic cât rulează meciuri |
 | `npm start` | Pornește serverul de producție: jocul din `dist/` + camerele de multiplayer, pe portul 8787 (sau `PORT`); așa rulează și pe Render |
 | `npm test` | Rulează testele simulării și ale serverului de multiplayer |
 | `npx tsx tests/balance.ts 40` | Simulează 40 de meciuri între 4 calculatoare și arată câte victorii are fiecare civilizație |
@@ -45,7 +45,7 @@ imperiul înapoi. O cameră dispare după 2 minute fără niciun om conectat.
 ### Cum funcționează
 
 - **Serverul rulează meciul** (`server/rooms.ts`, cu aceeași simulare din `src/game/`). Browserele trimit doar comenzi
-  („cumpără Trade Routes”), iar serverul le trimite starea meciului de 15 ori pe secundă, prin WebSocket.
+  („cumpără Trade Routes”), iar serverul le trimite starea meciului de 15 ori pe secundă, prin WebSocket (în binar, ca să consume puțin trafic).
   Așa toți văd același meci, nimeni nu poate trișa din browser, iar meciul merge mai departe dacă cineva iese.
 - **Browserul** (`src/net/netMatch.ts`) păstrează o copie a simulării pe care o umple cu stările primite și
   desenează unitățile între ultimele două stări (cu ~0,1 s întârziere), ca mișcarea să fie lină.
@@ -90,7 +90,8 @@ exact ce ar trimite cineva rău-intenționat și verifică că serverul rămâne
 
   | Limită | Implicit | Variabila |
   |---|---|---|
-  | Camere în total | 20 | `MAX_ROOMS` |
+  | Meciuri care rulează deodată | câte încap pe procesor: 2 pe planul gratuit Render | `MAX_GAMES` |
+  | Camere în total (și cele din lobby) | 20 | `MAX_ROOMS` |
   | Conexiuni în total | 100 | `MAX_CONNECTIONS` |
   | Conexiuni de la aceeași adresă IP | 8 | `MAX_CONNECTIONS_PER_IP` |
   | Camere deschise de aceeași adresă IP | 3 | `MAX_ROOMS_PER_IP` |
@@ -98,6 +99,17 @@ exact ce ar trimite cineva rău-intenționat și verifică că serverul rămâne
 
   Adresa IP vine din antetul `X-Forwarded-For` pus de Render. Cine scrie singur cereri îl poate falsifica și
   ocoli limitele pe IP, dar nu și pe cele totale, care țin serverul în picioare oricum.
+- **Meciurile care rulează au prioritate** (`server/load.ts`): fiecare meci rulează pe server o simulare întreagă.
+  Planul gratuit Render dă serverului 0,15 dintr-un procesor, iar un meci de 4 folosește până la ~0,06 spre final,
+  deci încap două. Serverul nu mai deschide camere noi și nu mai pornește meciuri când:
+  - rulează deja atâtea meciuri câte încap pe procesorul lui (`MAX_GAMES`; implicit îl calculează singur din
+    procesorul primit, deci pe un plan mai mare crește singur), sau
+  - măsoară că e încărcat: în ultimele ~10 secunde a folosit peste 75% din procesorul primit, ori bucla meciurilor
+    a început să întârzie.
+
+  Cine e refuzat vede „The server is busy…” și poate juca singleplayer între timp; o cameră deja deschisă rămâne
+  deschisă și poate porni mai târziu. Cine revine într-un meci început intră mereu. `/health` arată încărcarea:
+  `ok, 3 rooms, 1/2 games, cpu 40%`.
 - **Doar de pe site-urile noastre**: serverul acceptă conexiuni din browser doar de pe pagina servită de el,
   de pe localhost și de pe `https://ionutlaca.github.io` (variabila `ALLOWED_ORIGINS`, separate prin virgulă).
 - **Antete de securitate** (`server/app.ts`): Content-Security-Policy (pagina rulează doar scripturile ei, deci un
@@ -379,6 +391,8 @@ server/        serverul de multiplayer (Node.js)
   rooms.ts     camerele: creare cu UUID, intrare, alegerea civilizației, rularea meciului, AI în locul celor plecați,
                plus limitele și verificarea site-ului de pe care vine conexiunea
   app.ts       serverul HTTP: jocul din dist/, /health, antetele de securitate
+  compress.ts  fișierele jocului comprimate (brotli, gzip): pregătite la build, doar citite de server
+  load.ts      cât poate duce serverul: câte meciuri încap pe procesor și cât de încărcat e acum
   index.ts     serverul de producție (`npm start`, și pe Render): pornește app.ts pe portul PORT
 tests/         teste (Vitest) și scriptul de echilibrare
 ```

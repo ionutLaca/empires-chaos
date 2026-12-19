@@ -1,4 +1,4 @@
-import { CLOSE_ROOM_ERROR, MP_PATH, type ClientMsg, type ServerMsg } from './protocol';
+import { CLOSE_ROOM_ERROR, MP_PATH, readServerMsg, type ClientMsg, type ServerMsg } from './protocol';
 
 /**
  * Adresa serverului de multiplayer. Implicit e același server de pe care s-a încărcat pagina
@@ -93,6 +93,7 @@ export class MpClient {
     let opened = false;
     const ws = new WebSocket(serverUrl());
     this.ws = ws;
+    ws.binaryType = 'arraybuffer'; // stările meciului vin în binar (vezi packSnapshot)
     ws.onopen = () => {
       opened = true;
       for (const m of this.queue) ws.send(JSON.stringify(m));
@@ -100,7 +101,7 @@ export class MpClient {
     };
     ws.onmessage = (e) => {
       try {
-        this.onMessage(JSON.parse(e.data as string) as ServerMsg);
+        this.onMessage(readServerMsg(e.data as string | ArrayBuffer));
       } catch (err) {
         console.error('Bad multiplayer message', err);
       }

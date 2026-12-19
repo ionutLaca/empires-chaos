@@ -4,6 +4,7 @@
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { extname, join, normalize, resolve, sep } from 'node:path';
+import { COMPRESSIBLE, MIN_COMPRESS_SIZE, compressedFile } from './compress';
 import { RoomServer } from './rooms';
 
 const MIME: Record<string, string> = {
@@ -94,7 +95,7 @@ export function createGameServer(options: { dist?: string; rooms?: RoomServer } 
 
     if (path === '/health') {
       // Răspunsul poate fi citit și de pe alt domeniu (jocul de pe GitHub Pages îl folosește ca să trezească serverul).
-      return reply(200, `ok, ${rooms.rooms.size} rooms`, { 'access-control-allow-origin': '*', 'cache-control': 'no-store' });
+      return reply(200, `ok, ${rooms.status()}`, { 'access-control-allow-origin': '*', 'cache-control': 'no-store' });
     }
 
     // Doar fișiere din dist/. Prefixul se verifică împreună cu separatorul: altfel și un dosar vecin
@@ -105,7 +106,31 @@ export function createGameServer(options: { dist?: string; rooms?: RoomServer } 
     if (!existsSync(file)) {
       return reply(404, 'Game not built yet: run "npm run build" first. Multiplayer rooms are available on ws://<host>/mp.');
     }
-    res.writeHead(200, { ...headers, 'content-type': MIME[extname(file)] ?? 'application/octet-stream' });
+    const stat = statSync(file);
+    const ext = extname(file);
+    // Fișierele din assets/ au în nume o amprentă a conținutului (index-D2Cva5il.js): un build nou le dă alt nume,
+    // deci browserul le poate păstra un an fără să mai întrebe. index.html se verifică la fiecare vizită (ETag),
+    // dar se descarcă din nou doar dacă s-a schimbat.
+    const hashed = file.startsWith(join(dist, 'assets') + sep);
+    const etag = `"${stat.size.toString(36)}-${Math.floor(stat.mtimeMs).toString(36)}"`;
+    const cache: Record<string, string> = hashed
+      ? { 'cache-control': 'public, max-age=31536000, immutable' }
+      : { 'cache-control': 'no-cache', etag };
+    if (!hashed && req.headers['if-none-match'] === etag) {
+      res.writeHead(304, { ...headers, ...cache });
+      return res.end();
+    }
+    const type = { 'content-type': MIME[ext] ?? 'application/octet-stream', vary: 'accept-encoding', ...cache };
+    const accepts = String(req.headers['accept-encoding'] ?? '');
+    const encoding =
+      !COMPRESSIBLE.has(ext) || stat.size < MIN_COMPRESS_SIZE ? null : /\bbr\b/.test(accepts) ? 'br' : /\bgzip\b/.test(accepts) ? 'gzip' : null;
+    // null: varianta comprimată se pregătește în fundal (build vechi, fără .br/.gz); de data asta pleacă necomprimat.
+    const body = encoding ? compressedFile(file, stat.mtimeMs, encoding) : null;
+    if (encoding && body) {
+      res.writeHead(200, { ...headers, ...type, 'content-encoding': encoding, 'content-length': String(body.length) });
+      return res.end(req.method === 'HEAD' ? undefined : body);
+    }
+    res.writeHead(200, { ...headers, ...type, 'content-length': String(stat.size) });
     if (req.method === 'HEAD') return res.end();
     createReadStream(file)
       .on('error', () => res.destroy())

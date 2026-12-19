@@ -12,6 +12,8 @@ export const ROOM_SIZE = 4;
 export const MP_PATH = '/mp';
 /** La câți pași de simulare (1/30 s) trimite serverul o stare nouă: 2 = de 15 ori pe secundă. */
 export const SNAPSHOT_EVERY = 2;
+/** La câte secunde (din timpul jocului) se trimit și statisticile jucătorilor (folosite doar la grafice și la final). */
+export const STATS_EVERY = 1;
 export const NAME_MAX = 20;
 
 /**
@@ -84,7 +86,8 @@ export interface PlayerSnap {
   monument: number;
   /** Formația aleasă la evenimentul formațiilor (null = fără). */
   formation: FormationId | null;
-  stats: PlayerStats;
+  /** Lipsesc din majoritatea stărilor (vezi STATS_EVERY): browserul le păstrează pe ultimele primite. */
+  stats?: PlayerStats;
   human: boolean;
   /** Omul de pe această poziție e conectat acum (false: a ieșit și joacă AI-ul în locul lui). */
   online: boolean;
@@ -120,8 +123,11 @@ export const PROJ_FIELDS = 10;
 
 /** Zecimale reduse: mesajele sunt mult mai mici, iar diferența nu se vede. */
 const r1 = (n: number) => Math.round(n * 10) / 10;
+/** Timpii (cooldown-uri) cu două zecimale, nu „243.39999999999216”. */
+const r2 = (n: number) => Math.round(n * 100) / 100;
 
-export function encodeSnapshot(sim: Simulation, online: boolean[], events: SimEvent[], history: StatsSample[]): Snapshot {
+/** `withStats`: false lasă statisticile afară (sunt cea mai mare parte din datele jucătorilor și se schimbă rar). */
+export function encodeSnapshot(sim: Simulation, online: boolean[], events: SimEvent[], history: StatsSample[], withStats = true): Snapshot {
   const units: number[] = [];
   for (const u of sim.units) {
     if (!u.alive) continue;
@@ -139,7 +145,7 @@ export function encodeSnapshot(sim: Simulation, online: boolean[], events: SimEv
   }
   return {
     t: 'snap',
-    time: sim.time,
+    time: r2(sim.time),
     wave: sim.wave,
     next: sim.nextWaveAt,
     winner: sim.winner,
@@ -150,15 +156,15 @@ export function encodeSnapshot(sim: Simulation, online: boolean[], events: SimEv
       kills: p.kills,
       lost: p.unitsLost,
       reinf: p.reinforcements,
-      reinfReady: p.reinforceReadyAt,
-      wrath: p.wrathReadyAt,
-      hero: p.heroReadyAt,
+      reinfReady: r2(p.reinforceReadyAt),
+      wrath: r2(p.wrathReadyAt),
+      hero: r2(p.heroReadyAt),
       heroes: p.heroesBought,
       heroLevel: p.heroLevel,
       heroXp: r1(p.heroXp),
       monument: p.monument,
       formation: p.formation,
-      stats: { ...p.stats, unitsTrained: { ...p.stats.unitsTrained } },
+      ...(withStats ? { stats: { ...p.stats, unitsTrained: { ...p.stats.unitsTrained } } } : {}),
       human: p.isHuman,
       online: online[p.slot] ?? false,
       place: p.place,
@@ -197,7 +203,7 @@ export function applyPlayers(sim: Simulation, snap: Snapshot): void {
     p.heroXp = ps.heroXp;
     p.monument = ps.monument;
     p.formation = ps.formation;
-    p.stats = ps.stats;
+    if (ps.stats) p.stats = ps.stats;
     p.isHuman = ps.human;
     p.place = ps.place;
     p.eliminatedAt = ps.elim;
@@ -211,6 +217,93 @@ export function applyPlayers(sim: Simulation, snap: Snapshot): void {
     });
   });
   sim.history.push(...snap.history);
+}
+
+// ------------------------------------------------------------------ starea meciului, în binar
+
+/*
+ * Stările meciului (de 15 ori pe secundă, la fiecare jucător) sunt aproape tot traficul serverului, iar Render
+ * are o limită de trafic pe planul gratuit. Așa că le trimitem în binar, nu ca text JSON:
+ *   u32 lungimea antetului, antetul (JSON: tot în afară de unități și proiectile),
+ *   u16 câte unități, apoi câte 17 octeți: u32 id, u8 (owner<<4 | tip<<1 | atacă), i16 x, i16 y, f32 viață, i16 ținta x, i16 ținta y
+ *   u16 câte proiectile, apoi câte 17 octeți: u32 id, i16 x, y, originea x, y, ținta x, y, u8 (ținta<<3 | piatră<<2 | sursa)
+ * Pozițiile sunt în zecimi (i16 × 0,1 = ±3276), exact cât rotunjea r1() și înainte. Ținta lipsă = NO_TARGET.
+ * O unitate ia ~17 octeți în loc de ~36 de caractere în JSON. Celelalte mesaje (camera, startul) rămân JSON.
+ */
+const UNIT_BYTES = 17;
+const PROJ_BYTES = 17;
+const NO_TARGET = -32768;
+const q = (n: number) => Math.max(-32767, Math.min(32767, Math.round(n * 10)));
+
+export function packSnapshot(snap: Snapshot): Uint8Array {
+  const { units, proj, ...rest } = snap;
+  const head = new TextEncoder().encode(JSON.stringify(rest));
+  const nUnits = units.length / UNIT_FIELDS;
+  const nProj = proj.length / PROJ_FIELDS;
+  const buf = new Uint8Array(4 + head.length + 2 + nUnits * UNIT_BYTES + 2 + nProj * PROJ_BYTES);
+  const v = new DataView(buf.buffer);
+  v.setUint32(0, head.length);
+  buf.set(head, 4);
+  let o = 4 + head.length;
+  v.setUint16(o, nUnits);
+  o += 2;
+  for (let i = 0; i < units.length; i += UNIT_FIELDS) {
+    const [id, owner, kind, x, y, hp, flash, tx, ty] = units.slice(i, i + UNIT_FIELDS);
+    v.setUint32(o, id);
+    v.setUint8(o + 4, (owner << 4) | (kind << 1) | (flash ? 1 : 0));
+    v.setInt16(o + 5, q(x));
+    v.setInt16(o + 7, q(y));
+    v.setFloat32(o + 9, hp);
+    v.setInt16(o + 13, tx === -1 ? NO_TARGET : q(tx));
+    v.setInt16(o + 15, ty === -1 ? NO_TARGET : q(ty));
+    o += UNIT_BYTES;
+  }
+  v.setUint16(o, nProj);
+  o += 2;
+  for (let i = 0; i < proj.length; i += PROJ_FIELDS) {
+    const [id, x, y, ox, oy, tx, ty, targetType, stone, source] = proj.slice(i, i + PROJ_FIELDS);
+    v.setUint32(o, id);
+    [x, y, ox, oy, tx, ty].forEach((n, k) => v.setInt16(o + 4 + k * 2, q(n)));
+    v.setUint8(o + 16, (targetType << 3) | (stone << 2) | source);
+    o += PROJ_BYTES;
+  }
+  return buf;
+}
+
+export function unpackSnapshot(data: ArrayBuffer | Uint8Array): Snapshot {
+  const buf = data instanceof Uint8Array ? data : new Uint8Array(data);
+  const v = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  const headLen = v.getUint32(0);
+  const rest = JSON.parse(new TextDecoder().decode(buf.subarray(4, 4 + headLen))) as Omit<Snapshot, 'units' | 'proj'>;
+  let o = 4 + headLen;
+  const dq = (n: number) => n / 10;
+  const units: number[] = [];
+  const nUnits = v.getUint16(o);
+  o += 2;
+  for (let i = 0; i < nUnits; i++, o += UNIT_BYTES) {
+    const bits = v.getUint8(o + 4);
+    const tx = v.getInt16(o + 13);
+    const ty = v.getInt16(o + 15);
+    units.push(
+      v.getUint32(o), bits >> 4, (bits >> 1) & 7, dq(v.getInt16(o + 5)), dq(v.getInt16(o + 7)), r1(v.getFloat32(o + 9)), bits & 1,
+      tx === NO_TARGET ? -1 : dq(tx), ty === NO_TARGET ? -1 : dq(ty),
+    );
+  }
+  const proj: number[] = [];
+  const nProj = v.getUint16(o);
+  o += 2;
+  for (let i = 0; i < nProj; i++, o += PROJ_BYTES) {
+    const bits = v.getUint8(o + 16);
+    proj.push(v.getUint32(o));
+    for (let k = 0; k < 6; k++) proj.push(dq(v.getInt16(o + 4 + k * 2)));
+    proj.push(bits >> 3, (bits >> 2) & 1, bits & 3);
+  }
+  return { ...rest, units, proj };
+}
+
+/** Citește un mesaj de la server: stările meciului vin în binar, restul ca text JSON. */
+export function readServerMsg(data: string | ArrayBuffer | Uint8Array): ServerMsg {
+  return typeof data === 'string' ? (JSON.parse(data) as ServerMsg) : unpackSnapshot(data);
 }
 
 // ------------------------------------------------------------------ verificarea mesajelor de la clienți

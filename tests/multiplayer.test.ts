@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { RoomServer } from '../server/rooms';
-import { MP_PATH, type ClientMsg, type ServerMsg } from '../src/net/protocol';
+import { MP_PATH, readServerMsg, type ClientMsg, type ServerMsg } from '../src/net/protocol';
 
 let http: Server;
 let rooms: RoomServer;
@@ -31,8 +31,8 @@ async function client(url: string) {
   sockets.push(ws);
   const inbox: ServerMsg[] = [];
   const waiters: { pred: (m: ServerMsg) => boolean; resolve: (m: ServerMsg) => void }[] = [];
-  ws.on('message', (d) => {
-    const m = JSON.parse(d.toString()) as ServerMsg;
+  ws.on('message', (d, binary) => {
+    const m = readServerMsg(binary ? (d as Buffer) : d.toString());
     inbox.push(m);
     for (const w of [...waiters]) if (w.pred(m)) {
       waiters.splice(waiters.indexOf(w), 1);
