@@ -1,10 +1,10 @@
 // Serverul HTTP al jocului: servește jocul construit (dist/), răspunde la /health și primește camerele de multiplayer.
 // E separat de server/index.ts (care doar îl pornește) ca testele să-l poată porni pe un port oarecare.
 
-import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { extname, join, normalize, resolve, sep } from 'node:path';
-import { brotliCompressSync, constants as zlib, gzipSync } from 'node:zlib';
+import { COMPRESSIBLE, MIN_COMPRESS_SIZE, compressedFile } from './compress';
 import { RoomServer } from './rooms';
 
 const MIME: Record<string, string> = {
@@ -17,29 +17,6 @@ const MIME: Record<string, string> = {
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
 };
-
-/** Tipurile de fișiere care merită comprimate (imaginile și fonturile sunt deja comprimate). */
-const COMPRESSIBLE = new Set(['.html', '.js', '.css', '.json', '.svg']);
-
-/**
- * Fișierele comprimate, ținute în memorie (dist/ nu se schimbă cât rulează serverul; cheia include și data
- * modificării, pentru `npm run build` cu serverul pornit). Render numără traficul pe planul gratuit:
- * jocul (~690 KB de JavaScript) ajunge la ~150 KB comprimat.
- */
-const compressed = new Map<string, Buffer>();
-function compressedFile(file: string, mtimeMs: number, encoding: 'br' | 'gzip'): Buffer {
-  const key = `${encoding}:${mtimeMs}:${file}`;
-  let body = compressed.get(key);
-  if (!body) {
-    const raw = readFileSync(file);
-    body =
-      encoding === 'br'
-        ? brotliCompressSync(raw, { params: { [zlib.BROTLI_PARAM_QUALITY]: 11, [zlib.BROTLI_PARAM_SIZE_HINT]: raw.length } })
-        : gzipSync(raw, { level: 9 });
-    compressed.set(key, body);
-  }
-  return body;
-}
 
 /** Un nume de server normal (litere, cifre, puncte, cratime, port); altceva nu punem într-un antet. */
 const HOST_RE = /^[a-z0-9.-]+(:\d{1,5})?$/i;
@@ -118,7 +95,7 @@ export function createGameServer(options: { dist?: string; rooms?: RoomServer } 
 
     if (path === '/health') {
       // Răspunsul poate fi citit și de pe alt domeniu (jocul de pe GitHub Pages îl folosește ca să trezească serverul).
-      return reply(200, `ok, ${rooms.rooms.size} rooms`, { 'access-control-allow-origin': '*', 'cache-control': 'no-store' });
+      return reply(200, `ok, ${rooms.status()}`, { 'access-control-allow-origin': '*', 'cache-control': 'no-store' });
     }
 
     // Doar fișiere din dist/. Prefixul se verifică împreună cu separatorul: altfel și un dosar vecin
@@ -145,9 +122,11 @@ export function createGameServer(options: { dist?: string; rooms?: RoomServer } 
     }
     const type = { 'content-type': MIME[ext] ?? 'application/octet-stream', vary: 'accept-encoding', ...cache };
     const accepts = String(req.headers['accept-encoding'] ?? '');
-    const encoding = !COMPRESSIBLE.has(ext) ? null : /\bbr\b/.test(accepts) ? 'br' : /\bgzip\b/.test(accepts) ? 'gzip' : null;
-    if (encoding) {
-      const body = compressedFile(file, stat.mtimeMs, encoding);
+    const encoding =
+      !COMPRESSIBLE.has(ext) || stat.size < MIN_COMPRESS_SIZE ? null : /\bbr\b/.test(accepts) ? 'br' : /\bgzip\b/.test(accepts) ? 'gzip' : null;
+    // null: varianta comprimată se pregătește în fundal (build vechi, fără .br/.gz); de data asta pleacă necomprimat.
+    const body = encoding ? compressedFile(file, stat.mtimeMs, encoding) : null;
+    if (encoding && body) {
       res.writeHead(200, { ...headers, ...type, 'content-encoding': encoding, 'content-length': String(body.length) });
       return res.end(req.method === 'HEAD' ? undefined : body);
     }

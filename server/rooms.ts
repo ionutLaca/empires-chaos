@@ -35,6 +35,7 @@ import {
   type LobbySlot,
   type ServerMsg,
 } from '../src/net/protocol';
+import { LoadMeter, cpuLimit, gamesFor } from './load';
 
 /** După cât timp fără niciun om conectat se închide o cameră (meci început sau terminat). */
 const EMPTY_ROOM_TTL_MS = 2 * 60_000;
@@ -46,8 +47,13 @@ const TICK_MS = SIM_DT * 1000;
  * pe un server mai mare se pot ridica din variabilele de mediu MAX_ROOMS, MAX_CONNECTIONS etc.
  */
 export interface RoomLimits {
-  /** Câte camere pot exista deodată (fiecare meci pornit rulează o simulare întreagă, de 30 de ori pe secundă). */
+  /** Câte camere pot exista deodată (cele din lobby consumă foarte puțin; limita pentru meciuri e maxGames). */
   maxRooms: number;
+  /**
+   * Câte meciuri pot rula deodată (fiecare rulează o simulare întreagă, de 30 de ori pe secundă). Implicit, câte
+   * încap pe procesorul serverului (vezi server/load.ts): 2 pe planul gratuit Render.
+   */
+  maxGames: number;
   /** Câte conexiuni WebSocket deschise, în total. */
   maxConnections: number;
   /** Câte conexiuni de la aceeași adresă IP (prieteni din aceeași casă au aceeași adresă). */
@@ -73,6 +79,7 @@ const envNumber = (name: string, fallback: number): number => {
 export function defaultLimits(): RoomLimits {
   return {
     maxRooms: envNumber('MAX_ROOMS', 20),
+    maxGames: envNumber('MAX_GAMES', gamesFor(cpuLimit())),
     maxConnections: envNumber('MAX_CONNECTIONS', 100),
     maxConnectionsPerIp: envNumber('MAX_CONNECTIONS_PER_IP', 8),
     maxRoomsPerIp: envNumber('MAX_ROOMS_PER_IP', 3),
@@ -289,11 +296,14 @@ export class RoomServer {
   private readonly roomOf = new Map<WebSocket, Room>();
   private readonly ipOf = new Map<WebSocket, string>();
   private readonly connectionsPerIp = new Map<string, number>();
-  // Compresia (permessage-deflate) micșorează de câteva ori stările trimise: sunt mult text cu numere.
+  // Compresia (permessage-deflate) micșorează stările trimise de ~4 ori: chiar și în binar, două stări la rând seamănă mult.
   // maxPayload: niciun mesaj de la browser nu are nevoie de mai mult de câteva sute de octeți.
   private readonly wss = new WebSocketServer({ noServer: true, maxPayload: 4096, perMessageDeflate: { threshold: 1024 } });
   private timer: NodeJS.Timeout;
   private last = performance.now();
+  /** Cât de încărcat e serverul (procesor folosit, întârzieri ale buclei). */
+  readonly load = new LoadMeter(cpuLimit());
+  private loggedBusyAt = -Infinity;
 
   constructor(limits: Partial<RoomLimits> = {}) {
     this.limits = { ...defaultLimits(), ...limits };
@@ -326,6 +336,7 @@ export class RoomServer {
     const now = performance.now();
     const elapsed = now - this.last;
     this.last = now;
+    this.load.tick(elapsed, TICK_MS);
     for (const room of this.rooms.values()) {
       try {
         room.tick(elapsed);
@@ -341,6 +352,38 @@ export class RoomServer {
       else if (room.emptySince === null) room.emptySince = Date.now();
       else if (Date.now() - room.emptySince > EMPTY_ROOM_TTL_MS) this.rooms.delete(room.id);
     }
+  }
+
+  /** Câte meciuri rulează acum (cele terminate nu mai calculează nimic). */
+  gamesRunning(): number {
+    let n = 0;
+    for (const room of this.rooms.values()) if (room.sim && !room.sim.isOver) n++;
+    return n;
+  }
+
+  /** Pe scurt, pentru /health: camere, meciuri din câte încap și procesorul folosit. */
+  status(): string {
+    return `${this.rooms.size} rooms, ${this.gamesRunning()}/${this.limits.maxGames} games, cpu ${Math.round(this.load.cpu * 100)}%`;
+  }
+
+  /**
+   * De ce nu poate porni acum încă un meci (sau null dacă poate). Meciurile care rulează au prioritate:
+   * nu pornim altul dacă le-ar încetini.
+   */
+  private busyReason(): string | null {
+    const games = this.gamesRunning();
+    let reason: string | null = null;
+    if (games >= this.limits.maxGames) reason = `games ${games}/${this.limits.maxGames}`;
+    else if (this.load.overloaded()) reason = `load cpu ${Math.round(this.load.cpu * 100)}% lag ${Math.round(this.load.lag * 100)}%`;
+    if (!reason) return null;
+    // În jurnalul de pe Render, cel mult o dată pe minut (cineva poate apăsa Start de multe ori).
+    if (Date.now() - this.loggedBusyAt > 60_000) {
+      this.loggedBusyAt = Date.now();
+      console.log(`Server busy, refusing new games (${reason})`);
+    }
+    return games >= this.limits.maxGames
+      ? `The server is busy: ${games === 1 ? 'a game is' : `${games} games are`} already running and there is no room for another one. Try again in a few minutes, or play singleplayer meanwhile.`
+      : 'The server is busy right now and another game would slow down the ones already running. Try again in a few minutes, or play singleplayer meanwhile.';
   }
 
   /** Închide o cameră și conexiunile oamenilor din ea (cu un motiv pe care îl vede jucătorul). */
@@ -429,6 +472,9 @@ export class RoomServer {
       case 'create': {
         this.leaveRoom(ws);
         if (this.rooms.size >= this.limits.maxRooms) return send(ws, { t: 'error', message: 'The server is full, try again later.' });
+        // Fără loc pentru încă un meci: spunem de acum, nu abia când apasă Start.
+        const busy = this.busyReason();
+        if (busy) return send(ws, { t: 'error', message: busy });
         const ip = this.ipOf.get(ws) ?? 'unknown';
         let mine = 0;
         for (const r of this.rooms.values()) if (r.creatorIp === ip) mine++;
@@ -453,8 +499,13 @@ export class RoomServer {
       case 'civ':
         if (msg.civ === null || isCivId(msg.civ)) room?.setCiv(ws, msg.civ);
         return;
-      case 'start':
-        return room?.start(ws);
+      case 'start': {
+        if (!room || room.started || room.slotOf(ws) !== room.host) return;
+        // Între timp s-ar fi putut ocupa locurile (de ex. altă cameră a pornit înaintea noastră): camera rămâne deschisă.
+        const busy = this.busyReason();
+        if (busy) return send(ws, { t: 'error', message: busy });
+        return room.start(ws);
+      }
       case 'buy':
       case 'reinforce':
       case 'wrath':
