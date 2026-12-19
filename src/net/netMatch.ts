@@ -7,9 +7,9 @@ import { PROJ_FIELDS, UNIT_FIELDS, applyPlayers, type ServerMsg, type Snapshot }
 
 /**
  * Cu cât rămânem în urma serverului: desenăm mereu între două stări deja primite,
- * ca mișcarea să fie lină chiar dacă stările (15 pe secundă) sosesc neregulat.
+ * ca mișcarea să fie lină chiar dacă stările (10 pe secundă) sosesc neregulat.
  */
-const RENDER_DELAY = 0.12;
+const RENDER_DELAY = 0.18;
 
 /**
  * Meciul în multiplayer, văzut din browser. Simularea adevărată rulează pe server; aici ținem o copie

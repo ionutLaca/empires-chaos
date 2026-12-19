@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { RoomServer } from '../server/rooms';
-import { MP_PATH, type ClientMsg, type ServerMsg } from '../src/net/protocol';
+import { MP_PATH, readServerMsg, type ClientMsg, type ServerMsg } from '../src/net/protocol';
 
 let http: Server;
 let rooms: RoomServer;
@@ -31,8 +31,8 @@ async function client(url: string) {
   sockets.push(ws);
   const inbox: ServerMsg[] = [];
   const waiters: { pred: (m: ServerMsg) => boolean; resolve: (m: ServerMsg) => void }[] = [];
-  ws.on('message', (d) => {
-    const m = JSON.parse(d.toString()) as ServerMsg;
+  ws.on('message', (d, binary) => {
+    const m = readServerMsg(binary ? (d as Buffer) : d.toString());
     inbox.push(m);
     for (const w of [...waiters]) if (w.pred(m)) {
       waiters.splice(waiters.indexOf(w), 1);
@@ -86,7 +86,7 @@ describe('multiplayer rooms', { timeout: 15_000 }, () => {
     expect(startA.humans).toEqual([0, 1]);
     expect(startB.you).toBe(1);
 
-    // Locurile 2 și 3 sunt ale calculatorului: cumpără singure upgrade-uri, starea vine de ~15 ori pe secundă.
+    // Locurile 2 și 3 sunt ale calculatorului: cumpără singure upgrade-uri, starea vine de ~10 ori pe secundă.
     const snap = await a.next('snap', (m) => m.wave > 0);
     expect(snap.players.map((p) => p.human)).toEqual([true, true, false, false]);
     expect(snap.units.length).toBeGreaterThan(0);

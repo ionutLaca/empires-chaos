@@ -1,9 +1,10 @@
 // Serverul HTTP al jocului: servește jocul construit (dist/), răspunde la /health și primește camerele de multiplayer.
 // E separat de server/index.ts (care doar îl pornește) ca testele să-l poată porni pe un port oarecare.
 
-import { createReadStream, existsSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { extname, join, normalize, resolve, sep } from 'node:path';
+import { brotliCompressSync, constants as zlib, gzipSync } from 'node:zlib';
 import { RoomServer } from './rooms';
 
 const MIME: Record<string, string> = {
@@ -16,6 +17,29 @@ const MIME: Record<string, string> = {
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
 };
+
+/** Tipurile de fișiere care merită comprimate (imaginile și fonturile sunt deja comprimate). */
+const COMPRESSIBLE = new Set(['.html', '.js', '.css', '.json', '.svg']);
+
+/**
+ * Fișierele comprimate, ținute în memorie (dist/ nu se schimbă cât rulează serverul; cheia include și data
+ * modificării, pentru `npm run build` cu serverul pornit). Render numără traficul pe planul gratuit:
+ * jocul (~690 KB de JavaScript) ajunge la ~150 KB comprimat.
+ */
+const compressed = new Map<string, Buffer>();
+function compressedFile(file: string, mtimeMs: number, encoding: 'br' | 'gzip'): Buffer {
+  const key = `${encoding}:${mtimeMs}:${file}`;
+  let body = compressed.get(key);
+  if (!body) {
+    const raw = readFileSync(file);
+    body =
+      encoding === 'br'
+        ? brotliCompressSync(raw, { params: { [zlib.BROTLI_PARAM_QUALITY]: 11, [zlib.BROTLI_PARAM_SIZE_HINT]: raw.length } })
+        : gzipSync(raw, { level: 9 });
+    compressed.set(key, body);
+  }
+  return body;
+}
 
 /** Un nume de server normal (litere, cifre, puncte, cratime, port); altceva nu punem într-un antet. */
 const HOST_RE = /^[a-z0-9.-]+(:\d{1,5})?$/i;
@@ -105,7 +129,29 @@ export function createGameServer(options: { dist?: string; rooms?: RoomServer } 
     if (!existsSync(file)) {
       return reply(404, 'Game not built yet: run "npm run build" first. Multiplayer rooms are available on ws://<host>/mp.');
     }
-    res.writeHead(200, { ...headers, 'content-type': MIME[extname(file)] ?? 'application/octet-stream' });
+    const stat = statSync(file);
+    const ext = extname(file);
+    // Fișierele din assets/ au în nume o amprentă a conținutului (index-D2Cva5il.js): un build nou le dă alt nume,
+    // deci browserul le poate păstra un an fără să mai întrebe. index.html se verifică la fiecare vizită (ETag),
+    // dar se descarcă din nou doar dacă s-a schimbat.
+    const hashed = file.startsWith(join(dist, 'assets') + sep);
+    const etag = `"${stat.size.toString(36)}-${Math.floor(stat.mtimeMs).toString(36)}"`;
+    const cache: Record<string, string> = hashed
+      ? { 'cache-control': 'public, max-age=31536000, immutable' }
+      : { 'cache-control': 'no-cache', etag };
+    if (!hashed && req.headers['if-none-match'] === etag) {
+      res.writeHead(304, { ...headers, ...cache });
+      return res.end();
+    }
+    const type = { 'content-type': MIME[ext] ?? 'application/octet-stream', vary: 'accept-encoding', ...cache };
+    const accepts = String(req.headers['accept-encoding'] ?? '');
+    const encoding = !COMPRESSIBLE.has(ext) ? null : /\bbr\b/.test(accepts) ? 'br' : /\bgzip\b/.test(accepts) ? 'gzip' : null;
+    if (encoding) {
+      const body = compressedFile(file, stat.mtimeMs, encoding);
+      res.writeHead(200, { ...headers, ...type, 'content-encoding': encoding, 'content-length': String(body.length) });
+      return res.end(req.method === 'HEAD' ? undefined : body);
+    }
+    res.writeHead(200, { ...headers, ...type, 'content-length': String(stat.size) });
     if (req.method === 'HEAD') return res.end();
     createReadStream(file)
       .on('error', () => res.destroy())

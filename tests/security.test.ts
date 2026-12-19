@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { createGameServer, type GameServer } from '../server/app';
 import { RoomServer, type RoomLimits } from '../server/rooms';
-import { CLOSE_BUSY, CLOSE_FLOOD, CLOSE_ROOM_ERROR, MP_PATH, type ServerMsg } from '../src/net/protocol';
+import { CLOSE_BUSY, CLOSE_FLOOD, CLOSE_ROOM_ERROR, MP_PATH, readServerMsg, type ServerMsg } from '../src/net/protocol';
 
 let server: GameServer | null = null;
 let tmp = '';
@@ -69,7 +69,7 @@ async function client(port: number, headers: Record<string, string> = {}): Promi
   sockets.push(ws);
   const inbox: ServerMsg[] = [];
   const closed = new Promise<{ code: number; reason: string }>((r) => ws.on('close', (code, reason) => r({ code, reason: reason.toString() })));
-  ws.on('message', (d) => inbox.push(JSON.parse(d.toString())));
+  ws.on('message', (d, binary) => inbox.push(readServerMsg(binary ? (d as Buffer) : d.toString())));
   await new Promise<void>((resolve, reject) => {
     ws.once('open', () => resolve());
     ws.once('error', reject);

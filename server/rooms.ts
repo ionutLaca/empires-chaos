@@ -1,6 +1,6 @@
 // Camerele de multiplayer: fiecare cameră are un UUID, până la 4 oameni, iar locurile goale le joacă AI-ul.
 // Serverul rulează simularea (e „autoritar”): browserele trimit doar comenzi (cumpără un upgrade),
-// iar serverul le trimite înapoi starea meciului de ~15 ori pe secundă. Așa nimeni nu poate trișa
+// iar serverul le trimite înapoi starea meciului de ~10 ori pe secundă. Așa nimeni nu poate trișa
 // modificând jocul din browser, iar dacă cineva iese, meciul continuă (AI-ul îi preia imperiul).
 //
 // Securitate (vezi și README): orice mesaj de la un browser e tratat ca nesigur. Serverul îl verifică,
@@ -23,12 +23,14 @@ import {
   MP_PATH,
   ROOM_SIZE,
   SNAPSHOT_EVERY,
+  STATS_EVERY,
   cleanName,
   encodeSnapshot,
   isCivId,
   isFormationPick,
   isRoomId,
   isUpgradeId,
+  packSnapshot,
   type ClientMsg,
   type LobbySlot,
   type ServerMsg,
@@ -131,6 +133,8 @@ class Room {
   private acc = 0;
   private ticks = 0;
   private sentHistory = 0;
+  /** Timpul jocului la care s-au trimis ultima dată statisticile jucătorilor. */
+  private statsSentAt = -Infinity;
   private pendingEvents: SimEvent[] = [];
   emptySince: number | null = null;
 
@@ -257,10 +261,13 @@ class Room {
 
   private broadcastSnapshot(): void {
     const sim = this.sim!;
-    const snap = encodeSnapshot(sim, this.online(), this.pendingEvents, sim.history.slice(this.sentHistory));
+    // Statisticile (pentru grafice și ecranul de final) doar o dată pe secundă și la final.
+    const withStats = sim.time - this.statsSentAt >= STATS_EVERY || sim.isOver;
+    if (withStats) this.statsSentAt = sim.time;
+    const snap = encodeSnapshot(sim, this.online(), this.pendingEvents, sim.history.slice(this.sentHistory), withStats);
     this.pendingEvents = [];
     this.sentHistory = sim.history.length;
-    const data = JSON.stringify(snap);
+    const data = packSnapshot(snap);
     for (const m of this.slots) if (m?.socket?.readyState === WebSocket.OPEN) m.socket.send(data);
   }
 
