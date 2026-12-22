@@ -1,0 +1,85 @@
+# Empires Chaos: ghid pentru Claude
+
+Joc de strategie 3D în browser (TypeScript, Three.js, Vite), cu singleplayer și multiplayer pe un server Node.js.
+Regulile complete ale jocului sunt în `README.md`; citește de acolo doar secțiunea de care ai nevoie.
+
+## Comenzi
+
+| Comandă | Ce face |
+|---|---|
+| `npm ci` | Instalează dependențele |
+| `npm run dev` | Pornește jocul local, cu tot cu camerele de multiplayer |
+| `npm run typecheck` | Verifică tipurile |
+| `npm test` | Toate testele (durează câteva minute) |
+| `npx vitest run tests/sim.test.ts -t "text"` | Doar testele cu textul acela în nume |
+| `npm run build` | Tipuri + versiunea finală în `dist/` |
+| `npx tsx tests/balance.ts 40` | 40 de meciuri între calculatoare: câte câștigă fiecare civilizație |
+
+## Găsește codul cu Graphify
+
+Repo-ul e indexat în Graphify ca `ionutLaca/empires-chaos`. Dacă ai uneltele Graphify, folosește-le înainte de grep
+sau de a citi fișiere întregi (mai ales `src/game/sim.ts` și `src/main.ts`, care sunt mari):
+
+| Întrebare | Unealta |
+|---|---|
+| Unde e definit ceva? | `graphify_find`, apoi `graphify_node` ca să citești doar funcția aceea |
+| Cum funcționează ceva? | `query_graph` |
+| Cine apelează funcția? | `graphify_callers` |
+| Ce poate strica o schimbare? | `graphify_impact` |
+| Ce teste o acoperă? | `graphify_tests_for` |
+
+Indexul se reface după push și arată commitul din `commitSha`. Pentru fișierele schimbate de atunci, citește fișierul
+din repo. Pentru texte și cifre exacte, caută cu grep. Dacă Graphify nu e disponibil, folosește tabelul de mai jos.
+
+## Unde e fiecare lucru
+
+| Vreau să schimb... | Fișierul |
+|---|---|
+| Valuri, castel, turnuri, Castle Wrath, Reinforcements, Victory Monument (cifre) | `src/game/config.ts` |
+| Civilizații și statisticile unităților | `src/game/civs.ts` |
+| Aur, prețuri, upgrade-uri, ordinea Conscription | `src/game/economy.ts` |
+| Eroi: aure, abilități, nivele | `src/game/heroes.ts` |
+| Battle Formations | `src/game/formations.ts` |
+| Cine bate pe cine | `src/game/counters.ts` |
+| Deciziile calculatorului | `src/game/ai.ts` |
+| Culoare, porți, pe unde se poate merge | `src/game/map.ts` |
+| Mișcare, luptă, ținte, eliminare (logica meciului) | `src/game/sim.ts` |
+| Căutarea unităților apropiate / numere aleatoare cu seed | `src/game/spatial.ts`, `src/game/rng.ts` |
+| Meniul, panoul lateral, magazinul, tastele | `src/main.ts`, `index.html`, `src/style.css` |
+| Pauza și viteza | `src/match.ts` |
+| Ecranul de statistici / iconițele „i” | `src/stats.ts`, `src/infoTip.ts` |
+| Scena 3D și camera | `src/render3d/Renderer3D.ts`, `src/render3d/camera.ts` |
+| Cum arată terenul, cetățile, unitățile, monumentul | `src/render3d/terrain.ts`, `castles.ts`, `units.ts`, `monument.ts` |
+| Efectele abilităților / textul de pe iarbă (oprit) | `src/render3d/heroFx.ts`, `wrath.ts`, `prank.ts` |
+| Ajutoare 3D: culori, geometrii, coordonate | `src/render3d/materials.ts`, `coords.ts` |
+| Mesajele dintre browser și server | `src/net/protocol.ts` |
+| Multiplayer în browser | `src/net/client.ts`, `src/net/netMatch.ts` |
+| Camere, limite, pornirea meciului pe server | `server/rooms.ts` |
+| HTTP, antete de securitate / pornirea serverului | `server/app.ts`, `server/index.ts` |
+| Încărcarea serverului / comprimarea fișierelor | `server/load.ts`, `server/compress.ts`, `scripts/compress-dist.ts` |
+| Publicarea: GitHub Pages / Render | `.github/workflows/deploy.yml`, `render.yaml` |
+| Teste: simulare / multiplayer / securitate / echilibru | `tests/sim.test.ts`, `multiplayer.test.ts`, `security.test.ts`, `balance.ts` |
+
+## Reguli care nu se văd ușor din cod
+
+- **`src/game/` nu conține grafică și nu folosește DOM-ul.** Aceeași simulare rulează în browser, pe server și în teste.
+- **În simulare, numerele aleatoare vin din `Rng`**, nu din `Math.random()`, ca meciurile să se poată repeta.
+- **Serverul are autoritatea în multiplayer.** Browserul trimite doar comenzi; tot ce vine de la el se verifică pe server.
+- **Stare nouă în simulare?** Dacă o vede jucătorul, trebuie trimisă și în `src/net/protocol.ts`, altfel merge doar în
+  singleplayer.
+- **Calculatorul nu trișează:** același aur, aceleași prețuri, aceleași unități ca jucătorul.
+- **Castle Wrath și Reinforcements sunt gratuite**, cu reîncărcare de 120 s și 60 s.
+- **Mai mulți jucători pot alege aceeași civilizație** în multiplayer.
+- **Atlanteans e doar pentru teste** (`?test` în adresă); nu apare în meniu.
+
+## Limbă și stil
+
+- Textele din joc: **engleză**. Comentariile și `README.md`: **română**, cu diacritice.
+- Cifrele de joc stau în constante cu nume (`config.ts`, `economy.ts`, `heroes.ts`), nu împrăștiate prin cod.
+
+## Înainte să termini o schimbare
+
+1. `npm run typecheck` și `npm test` trec. Pentru o regulă nouă, adaugă un test în `tests/`.
+2. Dacă s-a schimbat o regulă, un preț sau o tastă, actualizează `README.md` în același PR.
+3. Dacă ai adăugat, mutat sau șters un fișier, actualizează tabelul de mai sus și „Structura codului” din `README.md`.
+4. Lucrează pe un branch și deschide un PR: fiecare push pe `main` publică jocul.

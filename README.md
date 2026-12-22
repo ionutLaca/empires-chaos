@@ -35,8 +35,8 @@ la fiecare push pe `main`, la adresa https://ionutlaca.github.io/empires-chaos/
 Din meniu, **Multiplayer**: unul dintre jucători apasă **Create room** și primește un cod de cameră (un UUID, de
 forma `45c290f8-a055-4191-8a0b-c0f22148bca4`). Ceilalți îl lipesc la **Join room**, sau deschid direct linkul de la
 **Copy link** (`...?room=<cod>`). În cameră sunt 4 locuri (North, East, South, West); fiecare își alege civilizația
-(două imperii nu pot avea aceeași), iar cine a creat camera (★) pornește meciul. Locurile rămase goale le joacă
-calculatorul, cu civilizațiile rămase.
+(mai mulți jucători pot alege aceeași civilizație: primesc culori diferite și un număr, de ex. „Romans II”), iar cine a creat camera (★) pornește meciul. Locurile rămase goale le joacă
+calculatorul, cu civilizațiile pe care nu le-a ales nimeni.
 
 În timpul meciului nu există pauză și viteză (meciul e comun). Dacă cineva închide pagina sau pierde conexiunea,
 calculatorul îi preia imperiul până revine: intră din nou în aceeași cameră (același browser) și își primește
@@ -175,7 +175,7 @@ Fiecare unitate are o clasă: infanterie, arcaș, cavalerie sau asediu. Daunele 
 | **Siege** | 1,25 | 1,25 | 0,5 | 1 |
 
 Pe scurt: infanteria bate cavaleria, cavaleria bate arcașii, arcașii bat infanteria.
-Mașinile de asediu distrug castele (daune x4 clădirilor), dar cavaleria le prinde ușor, iar săgețile le fac puțin rău.
+Mașinile de asediu distrug castele (daune x5 clădirilor), dar cavaleria le prinde ușor, iar săgețile le fac puțin rău.
 Deocamdată e o versiune de bază; mai târziu vom adăuga tipuri de armură (light / heavy) și sulițași / spadasini.
 
 ### Economia
@@ -193,9 +193,8 @@ Deocamdată e o versiune de bază; mai târziu vom adăuga tipuri de armură (li
 | Conscription | +1 unitate pe fiecare culoar la fiecare val, într-o ordine fixă (vezi mai jos) | prețul unității + 100 × nivel | 13 |
 | Fortify Castle | +25% viață pentru castel și turnuri (se și repară cu atât) și +20% daune pentru castel și turnuri | 200 + 120 × nivel | 5 |
 | Trade Routes | +1,5 aur pe secundă | 120 + 90 × nivel | 5 |
-| Reinforcements | Un val în plus, trimis imediat, cu aceleași unități ca un val normal | 250 + 25 × numărul valului | fără limită |
 
-- Mașinile de asediu sunt lente, dar au rază mare, trag întâi în castele și fac daune de 4 ori mai mari clădirilor.
+- Mașinile de asediu sunt lente, dar au rază mare, trag întâi în castele și fac daune de 5 ori mai mari clădirilor.
 
 **Conscription** nu te mai lasă să alegi: fiecare nivel aduce următoarea unitate din listă. După fiecare bloc
 se blochează până cumperi Barracks la tier-ul următor; atunci începe cu unitatea nou deblocată.
@@ -210,6 +209,15 @@ deci unitățile grele costă mai mult, iar același tip de unitate se scumpeșt
 
 „Cavalerie” e unitatea grea a civilizației (la vikingi, Huscarl-ul, care e infanterie grea). Ordinea și prețurile
 sunt în `src/game/economy.ts` (`LEVY_BLOCKS`, `LEVY_UNIT_PRICE`, `LEVY_PRICE_STEP`).
+
+### Abilitățile (gratuite)
+
+Nu costă aur, doar se reîncarcă. Cifrele sunt în `src/game/config.ts` (`CASTLE_WRATH`, `REINFORCEMENTS`).
+
+| Abilitate | Tasta | Ce face | Prima folosire | Reîncărcare |
+|---|---|---|---|---|
+| Castle Wrath | **F** | Ucide unitățile inamice din jurul cetății tale și de pe începutul culoarelor ei; eroii inamici pierd 40% din viața maximă | la 1:00 | 120 s |
+| Reinforcements | **R** | Un val în plus, trimis imediat, cu aceleași unități ca un val normal | la 0:30 | 60 s |
 
 ### Eroii
 
@@ -285,7 +293,7 @@ controlat de el are o personalitate (agresiv, defensiv, economic sau echilibrat)
 - **Deschiderea:** o ordine fixă a cumpărăturilor la începutul meciului, cu mici variații de la un meci la altul.
   De exemplu, cel economic începe cu Trade Routes, cel agresiv cu Forged Weapons și Conscription.
 - **Jocul târziu:** după deschidere, cumpără pe rând dintr-o listă, la nesfârșit. Când upgrade-urile ajung la
-  maxim, își cheltuie aurul pe valuri în plus.
+  maxim, îi rămâne de cumpărat doar eroul.
 - **Apărare:** când baza e atacată (cel puțin 8 inamici lângă castel sau cetatea, adică castelul plus turnurile,
   pierde peste 5% din viață în 10 secunde), cumpără întâi Fortify Castle sau Tempered Armor. La un atac mare (12+ inamici), trimite un val
   în plus, care iese chiar din castel. După o cumpărătură pentru apărare, revine la plan cel puțin 15 secunde.
@@ -303,7 +311,7 @@ deschide oricând în timpul meciului cu butonul **Statistics** sau tasta **T**;
 
 - **Summary:** un tabel cu locul și cât a rezistat fiecare; armata (unități trimise, pierdute, ucideri, raportul
   ucideri / pierderi, cea mai mare armată); lupta (daune făcute unităților și clădirilor, turnuri și castele
-  distruse); economia (aur câștigat, cheltuit pe upgrade-uri și pe valuri în plus, aur rămas, upgrade-uri). Cel mai
+  distruse); economia (aur câștigat, cheltuit pe upgrade-uri și pe eroi, aur rămas, upgrade-uri). Cel mai
   bun la fiecare rând e marcat cu ★. Ținând mouse-ul pe „Units trained” vezi câte unități de fiecare tip.
 - **Over time:** grafic cu evoluția în timp (o „fotografie” la fiecare 5 secunde): mărimea armatei, ucideri,
   aur câștigat și cât a mai rămas din castel și turnuri. Cu mouse-ul pe grafic vezi valorile exacte.
@@ -332,6 +340,7 @@ deci o unitate ≈ 12 cm.
 | Rotirea camerei | **Q / E** sau tragi cu click dreapta; pe telefon rotești două degete sau ții apăsat butoanele ⟲ / ⟳ de pe hartă |
 | Vederea inițială | **H** |
 | Pauză / viteză | **Space** = pauză, **1 / 2 / 3** = viteză 1x / 2x / 4x |
+| Abilități | **F** = Castle Wrath, **R** = Reinforcements |
 | Statistici | **T** sau butonul **Statistics** (T / Escape le închid) |
 
 ## Civilizații
@@ -355,7 +364,7 @@ deci o unitate ≈ 12 cm.
 | Pedestraș fără armură, aruncător de sulițe | 60 | Falx Warrior, Berserker, Spear Thrower |
 | Cavalerie / car de luptă / cavalerie ușoară | 85 / 90 / 95 | Equites / War Chariot / Dacian Rider |
 
-Unitățile merg fiecare cu viteza ei (formațiile și marșul în grup vor veni mai târziu, ca upgrade).
+Unitățile merg fiecare cu viteza ei (în afară de cele aflate într-o formație, vezi „Battle Formations”).
 
 **Atlanteans** e o civilizație de test: câștigă un meci în aproximativ un minut (≈12 secunde la viteza 4x),
 ca să poți verifica rapid finalul meciului. Nu apare în meniu: se vede doar dacă adaugi `?test` la adresa jocului
@@ -369,9 +378,13 @@ src/
     config.ts  constante: dimensiunea hărții, valuri, castel, cetate (zid, porți) și turnuri
     civs.ts    civilizațiile și statisticile unităților
     economy.ts aurul și upgrade-urile (costuri, efecte, texte din magazin)
+    heroes.ts  eroii: statistici, aure, abilități, nivele
+    formations.ts evenimentul „Battle Formations”: formele și bonusurile lor
     counters.ts clasele unităților și tabelul de counter-e
     ai.ts      calculatorul: planul de joc al fiecărei personalități, apărarea, alegerea după counter-e
     map.ts     pozițiile castelelor, graful de culoare, porțile cetăților și unde se poate merge
+    spatial.ts grila care găsește rapid unitățile din apropiere
+    rng.ts     numere aleatoare cu seed, ca meciurile să se poată repeta în teste
     sim.ts     simularea: valuri, alegerea țintei și a culoarului, zid și turnuri, luptă, aur, upgrade-uri, eliminare,
                statisticile meciului
   render3d/    desenarea 3D cu Three.js (nu conține logică de joc)
@@ -380,6 +393,12 @@ src/
     terrain.ts     terenul, dealurile, culoarele, terenul cetăților, copacii și pietrele
     castles.ts     cetățile: castelul, zidul cu porți, turnurile (cu ruine când cad), barele de viață și numele
     units.ts       unitățile, animațiile lor, barele de viață și proiectilele
+    heroFx.ts      efectele abilităților eroilor
+    wrath.ts       efectul pentru Castle Wrath
+    monument.ts    monumentul din spatele castelului (Victory Monument)
+    prank.ts       textul de pe iarbă (oprit)
+    materials.ts   ajutoare pentru geometrii și culori
+    coords.ts      trecerea de la coordonatele simulării la cele 3D
   net/         multiplayer, partea din browser
     protocol.ts    mesajele dintre browser și server și starea meciului trimisă de server (folosit de amândouă)
     client.ts      conexiunea WebSocket și adresa serverului
@@ -387,6 +406,8 @@ src/
   match.ts     pauză, viteză și pașii ficși ai simulării (și ce au în comun meciul local și cel de multiplayer)
   main.ts      meniul, panoul lateral și magazinul (HTML)
   stats.ts     ecranul de statistici: tabelul și graficul în timp (SVG)
+  infoTip.ts   iconițele „i” cu explicații
+  style.css    stilurile paginii
 server/        serverul de multiplayer (Node.js)
   rooms.ts     camerele: creare cu UUID, intrare, alegerea civilizației, rularea meciului, AI în locul celor plecați,
                plus limitele și verificarea site-ului de pe care vine conexiunea
@@ -394,7 +415,13 @@ server/        serverul de multiplayer (Node.js)
   compress.ts  fișierele jocului comprimate (brotli, gzip): pregătite la build, doar citite de server
   load.ts      cât poate duce serverul: câte meciuri încap pe procesor și cât de încărcat e acum
   index.ts     serverul de producție (`npm start`, și pe Render): pornește app.ts pe portul PORT
-tests/         teste (Vitest) și scriptul de echilibrare
+scripts/
+  compress-dist.ts  comprimă dist/ la finalul build-ului
+tests/
+  sim.test.ts          simularea: luptă, economie, eroi, formații, AI
+  multiplayer.test.ts  camerele, cu clienți WebSocket adevărați
+  security.test.ts     mesaje falsificate, limite, antete
+  balance.ts           scriptul de echilibrare (nu rulează la npm test)
 ```
 
 ## Plan
