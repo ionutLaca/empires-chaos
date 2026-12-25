@@ -1,11 +1,45 @@
 import * as THREE from 'three';
-import { HALF } from './coords';
+import { CASTLE_POS } from '../game/map';
+import { HALF, wx, wz } from './coords';
 
 const PITCH = THREE.MathUtils.degToRad(56);
 const MIN_DIST = 110;
 const MAX_DIST = 2600;
-const DEFAULT = { x: 0, z: 100, distance: 2200, yaw: 0 };
 const ROTATE_SPEED = 1.6;
+/**
+ * Vederea castelului propriu: depărtarea camerei, aleasă ca să încapă toată cetatea, monumentul din spatele ei
+ * și piața din centru, unde se întâlnesc primele valuri.
+ */
+const CASTLE_VIEW_DIST = 1150;
+/** Cât de mult în fața castelului, spre centru, e mijlocul ecranului (așa castelul stă jos, nu pe mijloc). */
+const CASTLE_VIEW_AHEAD = 205;
+
+/** O vedere a camerei: punctul de pe sol din mijlocul ecranului, depărtarea față de el și rotirea hărții. */
+export interface CameraView {
+  x: number;
+  z: number;
+  distance: number;
+  yaw: number;
+}
+
+/** Toată harta, cu sudul jos: acolo e castelul tău în singleplayer. */
+export const MAP_VIEW: CameraView = { x: 0, z: 100, distance: 2200, yaw: 0 };
+
+/**
+ * Castelul de pe poziția `slot` în prim plan: camera stă în spatele lui, cu fața spre centrul hărții, deci pe ecran
+ * castelul e jos, iar culoarul din mijloc urcă spre piață. Așa pornește fiecare jucător în multiplayer.
+ */
+export function castleView(slot: number): CameraView {
+  const x = wx(CASTLE_POS[slot].x);
+  const z = wz(CASTLE_POS[slot].y);
+  const yaw = Math.atan2(x, z);
+  return {
+    x: x - Math.sin(yaw) * CASTLE_VIEW_AHEAD,
+    z: z - Math.cos(yaw) * CASTLE_VIEW_AHEAD,
+    distance: CASTLE_VIEW_DIST,
+    yaw,
+  };
+}
 
 /**
  * Cameră de strategie în timp real (ca în Warcraft 3): privește solul înclinat, de sus.
@@ -13,14 +47,14 @@ const ROTATE_SPEED = 1.6;
  * - zoom: rotița mouse-ului (pe telefon: ciupit cu două degete)
  * - rotire: Q / E, tragi cu click dreapta, iar pe telefon rotești două degete
  *   sau ții apăsat butoanele ⟲ / ⟳ de pe hartă
- * - H: revine la vederea inițială
+ * - H: revine la vederea de la începutul meciului
  */
 export class RtsCamera {
   readonly camera = new THREE.PerspectiveCamera(40, 1, 5, 8000);
-  private tx = DEFAULT.x;
-  private tz = DEFAULT.z;
-  private distance = DEFAULT.distance;
-  private yaw = DEFAULT.yaw;
+  private tx = 0;
+  private tz = 0;
+  private distance = 0;
+  private yaw = 0;
   private readonly keys = new Set<string>();
   private readonly pointers = new Map<number, { x: number; y: number; button: number }>();
   private pinchDist = 0;
@@ -29,7 +63,11 @@ export class RtsCamera {
   private buttonSpin = 0;
   private readonly abort = new AbortController();
 
-  constructor(private readonly dom: HTMLElement) {
+  /** `home`: vederea de la începutul meciului, la care revine tasta H. */
+  constructor(
+    private readonly dom: HTMLElement,
+    private readonly home: CameraView = MAP_VIEW,
+  ) {
     const opts = { signal: this.abort.signal };
     dom.addEventListener('wheel', this.onWheel, { ...opts, passive: false });
     dom.addEventListener('pointerdown', this.onPointerDown, opts);
@@ -41,6 +79,7 @@ export class RtsCamera {
     window.addEventListener('keyup', (e) => this.keys.delete(e.code), opts);
     window.addEventListener('blur', () => this.keys.clear(), opts);
     this.addRotateButtons(opts);
+    this.reset();
     this.apply();
   }
 
@@ -50,10 +89,10 @@ export class RtsCamera {
   }
 
   reset(): void {
-    this.tx = DEFAULT.x;
-    this.tz = DEFAULT.z;
-    this.distance = DEFAULT.distance;
-    this.yaw = DEFAULT.yaw;
+    this.tx = this.home.x;
+    this.tz = this.home.z;
+    this.distance = this.home.distance;
+    this.yaw = this.home.yaw;
   }
 
   /** dt în secunde reale (camera nu depinde de pauză sau de viteza jocului). */

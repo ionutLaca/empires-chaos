@@ -12,9 +12,10 @@ import { Simulation, type SimEvent } from './game/sim';
 import { MatchController, type MatchLike } from './match';
 import { MpClient, playerToken } from './net/client';
 import { NetMatch } from './net/netMatch';
-import { laneTargets } from './game/map';
+import { LANE_NAMES, laneTargets, lanesLeftToRight } from './game/map';
 import { NAME_MAX, ROOM_SIZE, SLOT_NAMES, isRoomId, type LobbySlot, type ServerMsg } from './net/protocol';
 import { fmtTime, renderStats } from './stats';
+import { MAP_VIEW, castleView } from './render3d/camera';
 import { Renderer3D } from './render3d/Renderer3D';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -108,7 +109,13 @@ function showMatch(m: MatchLike): void {
   window.scrollTo(0, 0);
 
   // Pe castele: „You” și numele celorlalți oameni (fără „AI”, care s-ar schimba dacă cineva iese).
-  renderer = new Renderer3D($('game-container'), m, (slot) => (slot === m.localSlot ? 'You' : (net?.names[slot] ?? '')));
+  // În multiplayer fiecare are altă poziție pe hartă, deci camera pornește cu castelul lui în prim plan.
+  renderer = new Renderer3D(
+    $('game-container'),
+    m,
+    (slot) => (slot === m.localSlot ? 'You' : (net?.names[slot] ?? '')),
+    net ? castleView(m.localSlot) : MAP_VIEW,
+  );
   buildShop();
   buildHero();
 
@@ -427,7 +434,7 @@ infoBody($('hud-hero-rules')).textContent =
   `He keeps his level when he dies. Heroes hit buildings as hard as cavalry.`;
 
 /** Butoanele culoarelor pe care poate fi trimis eroul (create o dată pe meci). */
-const heroLaneButtons: { lane: number; button: HTMLButtonElement }[] = [];
+const heroLaneButtons: { lane: number; name: string; button: HTMLButtonElement }[] = [];
 
 function buildHero(): void {
   const lanes = $('hud-hero-lanes');
@@ -443,11 +450,16 @@ function buildHero(): void {
     ability(`${hero.aura.name} (aura)`, hero.aura.description) +
     hero.abilities.map((a) => ability(a.name, `${a.description} (every ${a.cooldown} s)`)).join('') +
     '<br><span id="hud-hero-power"></span>';
-  for (const lane of laneTargets(mine.slot)) {
+  // În singleplayer harta are mereu sudul jos, deci busola se potrivește cu ecranul. În multiplayer e rotită după
+  // castelul fiecăruia, deci culoarele se numesc cum se văd din el.
+  const heroLanes = net
+    ? lanesLeftToRight(mine.slot).map((lane, i) => ({ lane, name: LANE_NAMES[i] }))
+    : laneTargets(mine.slot).map((lane) => ({ lane, name: SLOT_NAMES[lane] }));
+  for (const { lane, name } of heroLanes) {
     const b = document.createElement('button');
     b.addEventListener('click', () => sendHero(lane));
     lanes.appendChild(b);
-    heroLaneButtons.push({ lane, button: b });
+    heroLaneButtons.push({ lane, name, button: b });
   }
   updateHero();
 }
@@ -490,11 +502,11 @@ function updateHero(): void {
         : `Level 1. Each kill gives him experience. If he falls: ${heroRespawnTime(level)} s wait.`,
     );
   const canBuy = cost !== null && mine.gold >= cost;
-  for (const { lane, button } of heroLaneButtons) {
+  for (const { lane, name, button } of heroLaneButtons) {
     const target = sim.players[lane];
-    setText(button, `${SLOT_NAMES[lane]}${target.castle.alive ? ` · ${target.name}` : ' (fallen)'}`);
+    setText(button, `${name}${target.castle.alive ? ` · ${target.name}` : ' (fallen)'}`);
     button.style.setProperty('--civ', target.css);
-    button.title = `Send the hero down the lane towards the ${SLOT_NAMES[lane].toLowerCase()} (${target.name})`;
+    button.title = `Send the hero down the lane towards the ${name.toLowerCase()} (${target.name})`;
     button.disabled = !canBuy;
   }
 }

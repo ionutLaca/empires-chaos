@@ -156,7 +156,8 @@ class BuildingView {
     this.group.add(this.hpBg, this.hpFill);
     this.label = name ? makeLabel(name) : null;
     if (this.label) {
-      this.label.position.set(0, height + 22, 0);
+      // Destul de sus ca bara de viață să nu taie literele (se vede bine când camera e aproape).
+      this.label.position.set(0, height + 34, 0);
       this.label.renderOrder = 10;
       this.group.add(this.label);
     }
