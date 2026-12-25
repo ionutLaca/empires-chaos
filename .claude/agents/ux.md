@@ -63,8 +63,10 @@ Primești ideea funcției. Răspunzi cu o propunere scurtă:
 ## Modul 2: review înainte de PR
 
 1. `git diff --name-only origin/main...HEAD` și `git status --short`. Interfața e în `index.html`, `src/main.ts`,
-   `src/style.css`, `src/stats.ts`, `src/infoTip.ts`, `src/match.ts` și `src/render3d/`. Dacă nu s-a schimbat nimic
-   din ce vede jucătorul (nici o regulă nouă care ar trebui să apară pe ecran), spune asta într-un rând și oprește-te.
+   `src/style.css`, `src/stats.ts`, `src/infoTip.ts`, `src/match.ts` și `src/render3d/`; mesajele de multiplayer pe
+   care le vede jucătorul sunt în `src/net/client.ts` și `server/rooms.ts` (de exemplu „The server is busy…”).
+   Dacă nu s-a schimbat nimic din ce vede jucătorul (nicio regulă nouă care ar trebui să apară pe ecran), spune
+   asta într-un rând și oprește-te.
 2. Citește diff-ul acelor fișiere și verifică punctele de mai sus pentru ce s-a schimbat. O regulă nouă în
    `src/game/` fără nimic pe ecran e și ea o problemă: jucătorul n-are de unde să afle de ea.
 3. Dacă poți, uită-te la joc, nu doar la cod:
