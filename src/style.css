@@ -885,7 +885,11 @@ button.active {
 
 /* ---------------- telefon */
 
-@media (max-width: 760px) {
+/*
+ * Telefonul în picioare: harta sus (un pătrat cât lățimea ecranului), panoul dedesubt. Pe lat, pătratul ar fi mai
+ * înalt decât ecranul și castelul tău ar rămâne sub margine, deci harta și panoul stau alături, ca pe laptop.
+ */
+@media (max-width: 760px) and (orientation: portrait) {
   #play {
     flex-direction: column;
     height: auto;
@@ -912,7 +916,8 @@ button.active {
 /* Pe telefonul ținut vertical abilitățile stau una lângă alta: una sub alta, a doua ieșea din ecran la 390x664
    (Safari cu barele vizibile). Numele sus, dedesubt reîncărcarea și „i”. Pe ecrane foarte înguste, unde numele
    n-ar încăpea, revin una sub alta. */
-@media (max-width: 760px) and (pointer: coarse), (max-width: 760px) and (hover: none) {
+@media (max-width: 760px) and (orientation: portrait) and (pointer: coarse),
+  (max-width: 760px) and (orientation: portrait) and (hover: none) {
   .abilities {
     grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
   }

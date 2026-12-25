@@ -6,10 +6,13 @@ const PITCH = THREE.MathUtils.degToRad(56);
 const MIN_DIST = 110;
 const MAX_DIST = 2600;
 const ROTATE_SPEED = 1.6;
-/** Vederea castelului propriu: depărtarea camerei, aleasă ca să încapă toată cetatea și piața din centru. */
-const CASTLE_VIEW_DIST = 1050;
+/**
+ * Vederea castelului propriu: depărtarea camerei, aleasă ca să încapă toată cetatea, monumentul din spatele ei
+ * și piața din centru, unde se întâlnesc primele valuri.
+ */
+const CASTLE_VIEW_DIST = 1150;
 /** Cât de mult în fața castelului, spre centru, e mijlocul ecranului (așa castelul stă jos, nu pe mijloc). */
-const CASTLE_VIEW_AHEAD = 235;
+const CASTLE_VIEW_AHEAD = 205;
 
 /** O vedere a camerei: punctul de pe sol din mijlocul ecranului, depărtarea față de el și rotirea hărții. */
 export interface CameraView {

@@ -7,8 +7,8 @@ import { RtsCamera, castleView, type CameraView } from '../src/render3d/camera';
 import { wx, wz } from '../src/render3d/coords';
 
 const SLOTS = [0, 1, 2, 3];
-/** Lățime / înălțime pentru hartă: laptop (panoul stă în dreapta) și telefon (harta e pătrată). */
-const SCREENS = { laptop: 1076 / 768, telefon: 1 };
+/** Lățime / înălțime pentru hartă: pe laptop și pe tabletă panoul stă în dreapta; pe telefon harta e pătrată. */
+const SCREENS = { laptop: 1076 / 768, telefon: 1, 'tabletă în picioare': 530 / 1180 };
 
 let dom: EventTarget;
 beforeEach(() => {
@@ -44,14 +44,13 @@ describe('camera la începutul meciului', () => {
         expect(distanceTo(rts, CASTLE_POS[slot])).toBeLessThan(distanceTo(rts, CASTLE_POS[other]) / 1.5);
     });
 
-    it.each(SLOTS)('de pe poziția %i încap pe ecran toată cetatea lui și piața din centru', (slot) => {
+    it.each(SLOTS)('de pe poziția %i încap pe ecran zidul, turnurile, terenul din spate (cu monumentul) și piața', (slot) => {
       const rts = startCamera(castleView(slot), aspect);
       const c = CASTLE_POS[slot];
-      const wall = SLOTS.map((k) => (k * Math.PI) / 2).map((a) => ({
-        x: c.x + Math.cos(a) * BASE.wallRadius,
-        y: c.y + Math.sin(a) * BASE.wallRadius,
-      }));
-      for (const p of [...wall, ...baseGates(slot).flatMap((g) => g.towers), CENTER]) {
+      const around = (r: number, a: number): Vec => ({ x: c.x + Math.cos(a) * r, y: c.y + Math.sin(a) * r });
+      const wall = SLOTS.map((k) => around(BASE.wallRadius, (k * Math.PI) / 2));
+      const behind = around(BASE.groundRadius, Math.atan2(c.y - CENTER.y, c.x - CENTER.x));
+      for (const p of [...wall, behind, ...baseGates(slot).flatMap((g) => g.towers), CENTER]) {
         const at = onScreen(rts, p);
         expect(Math.abs(at.x)).toBeLessThan(1);
         expect(Math.abs(at.y)).toBeLessThan(1);

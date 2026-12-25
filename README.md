@@ -352,7 +352,8 @@ deci o unitate ≈ 12 cm.
 | Statistici | **T** sau butonul **Statistics** (T / Escape le închid) |
 
 Pe ecranele tactile (telefon, tabletă), explicațiile „i” arată doar gesturile, fără taste, iar butoanele celor două
-abilități sunt mai înalte; pe telefonul ținut vertical stau una lângă alta, în panoul de sub hartă.
+abilități sunt mai înalte; pe telefonul ținut vertical stau una lângă alta, în panoul de sub hartă. Pe telefonul
+ținut pe lat, panoul stă în dreapta hărții, ca pe calculator.
 
 ## Civilizații
 
