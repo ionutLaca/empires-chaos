@@ -1342,8 +1342,8 @@ export class Simulation {
 
   /**
    * Când formația luptă și soldatul nu poate merge în linie dreaptă la niciun inamic al tovarășilor lui
-   * (de exemplu, lupta e pe culoarul de după colț), întoarce colțul (sau centrul) de pe drumul formației
-   * prin care ajunge acolo; null dacă nu e cazul.
+   * (de exemplu, lupta e pe culoarul de după colț sau la altă poartă a cetății lui), întoarce colțul (sau centrul)
+   * de pe drumul formației ori poarta proprie prin care ajunge acolo; null dacă nu e cazul.
    */
   private fightApproach(u: Unit, f: Formation): Vec | null {
     let foe: Target | null = null;
@@ -1360,9 +1360,14 @@ export class Simulation {
     if (!foe) return null;
     let via: Vec | null = null;
     let viaLen = Infinity;
-    // Doar colțurile și centrul (nu castelele, unde zidurile și castelul însuși stau în drum).
-    for (const n of [f.segmentStart, ...f.path.slice(f.waypoint, f.waypoint + 2)]) {
-      if (NODES.indexOf(n) < 4 || dist(u, n) <= WAYPOINT_REACHED) continue;
+    // Doar colțurile și centrul (nu castelele, unde zidurile și castelul însuși stau în drum)...
+    const corners = [f.segmentStart, ...f.path.slice(f.waypoint, f.waypoint + 2)].filter((n) => NODES.indexOf(n) >= 4);
+    // ...și, lângă cetatea proprie, porțile ei (mereu deschise): cine e în spatele zidului trece prin cetate la poarta unde se luptă.
+    const { castle, gates } = this.players[u.owner];
+    const atHome = castle.alive && dist(u, castle) <= BASE.groundRadius;
+    const ownGates = atHome ? gates.map((g) => ({ x: castle.x + g.dir.x * BASE.wallRadius, y: castle.y + g.dir.y * BASE.wallRadius })) : [];
+    for (const n of [...corners, ...ownGates]) {
+      if (dist(u, n) <= WAYPOINT_REACHED) continue;
       if (!this.walkLineClear(u, { x: n.x, y: n.y, radius: 0 }, u.owner)) continue;
       if (!this.walkLineClear({ x: n.x, y: n.y, radius: u.radius }, foe, u.owner)) continue;
       const len = dist(u, n) + dist(n, foe);

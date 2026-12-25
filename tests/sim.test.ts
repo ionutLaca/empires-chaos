@@ -1484,6 +1484,31 @@ describe('evenimentul formațiilor de luptă', () => {
     expect(Math.hypot(f.x - pos.x, f.y - pos.y)).toBeGreaterThan(15);
   });
 
+  it('un soldat rămas în spatele zidului propriu trece prin cetate la lupta tovarășilor de la altă poartă', () => {
+    const { sim } = humanWave('line');
+    const c = sim.players[HUMAN].castle;
+    // Formația culoarului din mijloc stă în poarta ei; un inamic (care nu moare) e în fața porții de jos a cetății.
+    const f = sim.formations.find((x) => x.owner === HUMAN && Math.abs(Math.sin(x.heading)) < 0.1)!;
+    f.x = c.x + 105;
+    f.y = c.y;
+    const soldier = f.members.find((m) => m.kind === 'melee')!;
+    const archer = f.members.find((m) => m.kind === 'ranged')!;
+    for (const u of sim.units) if (u !== soldier && u !== archer) u.alive = false;
+    const enemy = sim.spawnUnit(0, 'melee', c.x, c.y + 190);
+    enemy.hp = 1e9;
+    enemy.stats = { ...enemy.stats, speed: 0, damage: 0 };
+    // Arcașul îl vede și trage în el; soldatul e la locul lui, iar drumul drept până la inamic trece prin zid.
+    [archer.x, archer.y] = [c.x + 15, c.y + 70];
+    [soldier.x, soldier.y] = [f.x, f.y + 10];
+    archer.retargetIn = 0;
+    run(sim, 0.5);
+    expect(archer.target).toBe(enemy);
+    expect(f.fighting).toBe(true);
+    run(sim, 4.5);
+    expect(soldier.target).toBe(enemy);
+    expect(Math.hypot(soldier.x - enemy.x, soldier.y - enemy.y)).toBeLessThan(30);
+  });
+
   it('unitățile aliate din formații diferite trec una pe lângă alta (nu se împing)', () => {
     const { sim } = humanWave('line');
     const [f, g] = sim.formations.filter((x) => x.owner === HUMAN);
