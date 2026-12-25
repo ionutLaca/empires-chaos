@@ -416,8 +416,8 @@ infoBody($('hud-gold-rules')).innerHTML =
 
 // Textul de la Castle Wrath vine de aici, ca cifra pentru eroi să urmeze MAX_UNIT_HP.
 infoBody($('hud-wrath')).innerHTML =
-  `Destroys every enemy unit around your fortress and along your lanes near it. Enemy heroes lose ${MAX_UNIT_HP} health, ` +
-  `as much as the toughest regular unit has: a hero with more health survives.<br />Shortcut: <b>F</b>`;
+  `Destroys every regular enemy unit around your fortress and along your lanes near it. Enemy heroes lose ` +
+  `${MAX_UNIT_HP} health instead: one with more left survives.<br />Shortcut: <b>F</b>`;
 
 infoBody($('hud-hero-rules')).textContent =
   `A hero costs ${HERO.cost} gold and only one can be on the battlefield at a time. When he falls, you wait ` +
