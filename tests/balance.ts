@@ -51,6 +51,11 @@ function runWorker(job: Job): Promise<GameResult[]> {
 
 if (isMainThread) {
   const GAMES = Number(process.argv[2] ?? 40);
+  if (!Number.isInteger(GAMES) || GAMES < 1) {
+    // Altfel 1.5 ar juca un singur meci dar ar scrie „Meciuri: 1.5”, iar un text ar da „Meciuri: NaN”.
+    console.error(`Numărul de meciuri trebuie să fie un întreg pozitiv, nu „${process.argv[2]}”.`);
+    process.exit(1);
+  }
   const threads = Math.max(1, Math.min(GAMES, availableParallelism()));
   const results = (
     await Promise.all(Array.from({ length: threads }, (_, k) => runWorker({ first: k, step: threads, games: GAMES })))
