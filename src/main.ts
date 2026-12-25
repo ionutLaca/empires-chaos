@@ -1,6 +1,6 @@
 import './style.css';
 import { ACTION_NAMES } from './game/ai';
-import { CIVS, PLAYABLE_CIVS, type CivDef, type CivId } from './game/civs';
+import { CIVS, MAX_UNIT_HP, PLAYABLE_CIVS, type CivDef, type CivId } from './game/civs';
 import { HUMAN_SLOT, MONUMENT } from './game/config';
 import { CLASS_NAMES, COUNTER_RULES } from './game/counters';
 import { HERO, HERO_LEVELS, heroDamageFactor, heroHpFactor, heroPower, heroRespawnTime, heroXpToNext } from './game/heroes';
@@ -413,6 +413,11 @@ infoBody($('hud-gold-rules')).innerHTML =
   `behind its castle and its units (hero included) are worth +${MONUMENT.bountyPerLevel * 100}% gold to whoever kills them: ` +
   `+${MONUMENT.bountyPerLevel * 200}% at ${Math.round((MONUMENT.ratios[1] - 1) * 100)}% ahead, +${MONUMENT.bountyPerLevel * 300}% at ` +
   `${MONUMENT.ratios[2]}× the gold. It sinks again when the others catch up.`;
+
+// Textul de la Castle Wrath vine de aici, ca cifra pentru eroi să urmeze MAX_UNIT_HP.
+infoBody($('hud-wrath')).innerHTML =
+  `Destroys every enemy unit around your fortress and along your lanes near it. Enemy heroes lose ${MAX_UNIT_HP} health, ` +
+  `as much as the toughest regular unit has: a hero with more health survives.<br />Shortcut: <b>F</b>`;
 
 infoBody($('hud-hero-rules')).textContent =
   `A hero costs ${HERO.cost} gold and only one can be on the battlefield at a time. When he falls, you wait ` +

@@ -1,6 +1,6 @@
 import { AiPlayer, PERSONALITIES, type Personality } from './ai';
 import { BASE, BUILDING_DAMAGE_BY_CLASS, CASTLE, CASTLE_WRATH, FIRST_WAVE_DELAY, LANE_WIDTH, MONUMENT, PROJECTILE_SPEED, REINFORCEMENTS, TOWER, WAVE_INTERVAL, WORLD_SIZE, waveComposition } from './config';
-import { CIV_BY_ID, PLAYABLE_CIVS, isRangedKind, type CivDef, type CivId, type UnitClass, type UnitKind, type UnitStats } from './civs';
+import { CIV_BY_ID, MAX_UNIT_HP, PLAYABLE_CIVS, isRangedKind, type CivDef, type CivId, type UnitClass, type UnitKind, type UnitStats } from './civs';
 import { counterMultiplier } from './counters';
 import {
   HERO,
@@ -844,7 +844,7 @@ export class Simulation {
 
   /**
    * „Castle Wrath”: ucide pe loc toate unitățile inamice din jurul cetății și de pe culoarele ei (până la o distanță),
-   * apoi abilitatea se reîncarcă. Întoarce false dacă nu e gata.
+   * apoi abilitatea se reîncarcă. Eroii inamici pierd doar MAX_UNIT_HP. Întoarce false dacă nu e gata.
    */
   castWrath(slot: number): boolean {
     if (this.wrathCooldown(slot) !== 0) return false;
@@ -854,8 +854,9 @@ export class Simulation {
     for (const u of this.units) {
       if (!u.alive || u.owner === slot || !this.inWrathZone(slot, u)) continue;
       if (u.kind === 'hero') {
-        // Eroii nu mor pe loc: pierd o parte din viața maximă.
-        this.dealDamage(u, u.maxHp * CASTLE_WRATH.heroDamage, slot, 1, null, true);
+        // Eroii nu mor pe loc: pierd cât are cea mai rezistentă unitate obișnuită. Unul cu mai multă viață scapă,
+        // deci un erou cu nivel mare rezistă, iar unul slăbit în luptă moare.
+        this.dealDamage(u, MAX_UNIT_HP, slot, 1, null, true);
         if (!u.alive) killed++;
         continue;
       }
