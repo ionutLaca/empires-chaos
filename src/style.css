@@ -552,6 +552,11 @@ button.active {
   display: none;
 }
 
+/* În explicații, textul pentru degete; pe ecranele tactile îl înlocuiește pe cel cu taste (.keyboard-only). */
+.touch-only {
+  display: none;
+}
+
 #info-pop {
   position: fixed;
   z-index: 1000;
@@ -850,9 +855,31 @@ button.active {
   -webkit-touch-callout: none;
 }
 
+/* ---------------- ecrane tactile (telefon, tabletă) */
+
 @media (pointer: coarse), (hover: none) {
   .cam-rotate {
     display: flex;
+  }
+
+  /* Fără tastatură, scurtăturile n-au sens: explicațiile „i” arată doar gesturile. */
+  .keyboard-only {
+    display: none;
+  }
+
+  .touch-only {
+    display: inline;
+  }
+
+  /* Abilitățile se apasă în plină luptă, deci butoanele lor sunt cât un deget (minimum 44 px). */
+  .abilities {
+    gap: 8px;
+  }
+
+  .upgrade.ability {
+    min-height: 48px;
+    justify-content: center;
+    padding-block: 8px;
   }
 }
 
@@ -879,6 +906,27 @@ button.active {
 
   .shop {
     grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  }
+}
+
+/* Pe telefon abilitățile stau una lângă alta, ca să se vadă amândouă sub hartă fără scroll: numele sus,
+   dedesubt reîncărcarea și „i”. Pe ecrane foarte înguste, unde numele n-ar încăpea, revin una sub alta. */
+@media (max-width: 760px) and (pointer: coarse), (max-width: 760px) and (hover: none) {
+  .abilities {
+    grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  }
+
+  .upgrade.ability .up-top {
+    flex-wrap: wrap;
+  }
+
+  .upgrade.ability .up-name {
+    flex-basis: 100%;
+  }
+
+  .upgrade.ability .up-cost {
+    margin-left: 0;
+    margin-right: auto;
   }
 }
 

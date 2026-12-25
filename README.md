@@ -347,6 +347,9 @@ deci o unitate ≈ 12 cm.
 | Abilități | **F** = Castle Wrath, **R** = Reinforcements |
 | Statistici | **T** sau butonul **Statistics** (T / Escape le închid) |
 
+Pe ecranele tactile (telefon, tabletă), explicațiile „i” arată doar gesturile, fără taste, iar butoanele celor două
+abilități sunt mai înalte; pe telefon stau una lângă alta, chiar sub hartă.
+
 ## Civilizații
 
 | Civilizație | Melee (infantry) | Ranged (archer) | Tier 2 | Tier 3 (siege) | Specific |
