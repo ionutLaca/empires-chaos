@@ -86,6 +86,8 @@ describe('multiplayer rooms', { timeout: 15_000 }, () => {
     expect(new Set(startA.civs).size).toBe(3);
     expect(startA.humans).toEqual([0, 1]);
     expect(startB.you).toBe(1);
+    // Timpul 0 îi spune browserului că meciul abia începe: doar atunci coboară camera de la toată harta.
+    expect(startB.snap.time).toBe(0);
 
     // Locurile 2 și 3 sunt ale calculatorului: cumpără singure upgrade-uri, starea vine de ~15 ori pe secundă.
     const snap = await a.next('snap', (m) => m.wave > 0);
@@ -122,6 +124,7 @@ describe('multiplayer rooms', { timeout: 15_000 }, () => {
     back.send({ t: 'join', room, name: 'Bogdan', token: 'token-bogdan-1' });
     const again = await back.next('start');
     expect(again.you).toBe(1);
+    expect(again.snap.time).toBeGreaterThan(0); // reintră într-un meci început, deci direct pe castelul lui
     expect(again.snap.players[1].human).toBe(true);
     expect(again.snap.players[1].levels.trade).toBeGreaterThanOrEqual(1);
   });

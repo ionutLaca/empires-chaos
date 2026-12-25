@@ -108,13 +108,22 @@ function showMatch(m: MatchLike): void {
   // Pe telefon meniul e lung și pagina rămâne derulată în jos după click pe „Start game”.
   window.scrollTo(0, 0);
 
+  // Textele din ajutor despre cameră: în multiplayer „acasă” e castelul tău.
+  document.querySelectorAll('.mp-only').forEach((el) => el.classList.toggle('hidden', !net));
+  document.querySelectorAll('.solo-only').forEach((el) => el.classList.toggle('hidden', !!net));
+
+  // În multiplayer fiecare are altă poziție pe hartă, deci camera îi arată castelul lui în prim plan. La începutul
+  // meciului coboară acolo de la toată harta, ca să vadă și unde sunt ceilalți. Pornește direct pe castel cine reintră
+  // într-un meci început, are jocul în alt tab sau și-a setat sistemul pe mișcare redusă.
+  const intro =
+    !!net && m.sim.time === 0 && !document.hidden && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   // Pe castele: „You” și numele celorlalți oameni (fără „AI”, care s-ar schimba dacă cineva iese).
-  // În multiplayer fiecare are altă poziție pe hartă, deci camera pornește cu castelul lui în prim plan.
   renderer = new Renderer3D(
     $('game-container'),
     m,
     (slot) => (slot === m.localSlot ? 'You' : (net?.names[slot] ?? '')),
     net ? castleView(m.localSlot) : MAP_VIEW,
+    intro,
   );
   buildShop();
   buildHero();

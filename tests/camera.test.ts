@@ -1,4 +1,5 @@
-// Vederea de la începutul meciului (fără browser): în multiplayer, fiecare jucător își vede castelul în prim plan.
+// Camera la începutul meciului (fără browser): în multiplayer, fiecare jucător își vede castelul în prim plan, după ce
+// camera coboară de la toată harta.
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BASE } from '../src/game/config';
@@ -18,8 +19,8 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 /** Camera adevărată din joc; în loc de pagină primește două obiecte care știu doar să trimită evenimente. */
-function startCamera(home?: CameraView, aspect = SCREENS.laptop): RtsCamera {
-  const rts = new RtsCamera(dom as HTMLElement, home);
+function startCamera(home?: CameraView, aspect = SCREENS.laptop, intro = false): RtsCamera {
+  const rts = new RtsCamera(dom as HTMLElement, home, intro);
   rts.setAspect(aspect);
   return rts;
 }
@@ -32,6 +33,18 @@ function onScreen(rts: RtsCamera, p: Vec): THREE.Vector3 {
 
 const distanceTo = (rts: RtsCamera, p: Vec) => rts.camera.position.distanceTo(new THREE.Vector3(wx(p.x), 0, wz(p.y)));
 const key = (type: 'keydown' | 'keyup', code: string) => window.dispatchEvent(Object.assign(new Event(type), { code }));
+const pointer = (type: 'pointerdown' | 'pointermove' | 'pointerup', x: number, y: number, on: EventTarget = window) =>
+  on.dispatchEvent(Object.assign(new Event(type), { pointerId: 1, button: 0, clientX: x, clientY: y }));
+
+/** Lasă camerele să meargă `seconds` secunde, câte 60 de cadre pe secundă. */
+function run(seconds: number, ...cameras: RtsCamera[]): void {
+  for (let i = 0; i < Math.round(seconds * 60); i++) for (const rts of cameras) rts.update(1 / 60);
+}
+
+function expectSameView(a: RtsCamera, b: RtsCamera): void {
+  expect(a.camera.position.distanceTo(b.camera.position)).toBeCloseTo(0);
+  expect(a.camera.quaternion.angleTo(b.camera.quaternion)).toBeCloseTo(0);
+}
 
 describe('camera la începutul meciului', () => {
   describe.each(Object.entries(SCREENS))('în multiplayer, pe %s', (_screen, aspect) => {
@@ -96,5 +109,136 @@ describe('camera la începutul meciului', () => {
     expect(north.y).toBeGreaterThan(0.5);
     expect(west.x).toBeLessThan(-0.5);
     expect(east.x).toBeGreaterThan(0.5);
+  });
+});
+
+describe('coborârea camerei la începutul meciului din multiplayer', () => {
+  /** Încă n-a ajuns: camera e mai sus decât în vederea castelului (aceeași înălțime pentru toate pozițiile). */
+  const stillAbove = (rts: RtsCamera) => rts.camera.position.y > startCamera(castleView(0)).camera.position.y + 100;
+
+  describe.each([['laptop', SCREENS.laptop], ['telefon', SCREENS.telefon]] as const)('pe %s', (_screen, aspect) => {
+    it.each(SLOTS)('de pe poziția %i se văd întâi toate castelele, întregi, cu al tău jos pe mijloc', (slot) => {
+      const rts = startCamera(castleView(slot), aspect, true);
+      const mine = onScreen(rts, CASTLE_POS[slot]);
+      expect(mine.x).toBeCloseTo(0);
+      for (const s of SLOTS) {
+        if (s !== slot) expect(onScreen(rts, CASTLE_POS[s]).y).toBeGreaterThan(mine.y + 0.5);
+        for (const tower of baseGates(s).flatMap((g) => g.towers)) {
+          const at = onScreen(rts, tower);
+          expect(Math.abs(at.x)).toBeLessThan(1);
+          expect(Math.abs(at.y)).toBeLessThan(1);
+        }
+      }
+    });
+  });
+
+  it.each(SLOTS)('apoi camera coboară singură la castelul de pe poziția %i, în cel mult două secunde, și rămâne acolo', (slot) => {
+    const rts = startCamera(castleView(slot), SCREENS.laptop, true);
+    expect(stillAbove(rts)).toBe(true);
+    let height = rts.camera.position.y;
+    for (let i = 0; i < 120; i++) {
+      rts.update(1 / 60);
+      expect(rts.camera.position.y).toBeLessThanOrEqual(height); // doar coboară
+      height = rts.camera.position.y;
+      const mine = onScreen(rts, CASTLE_POS[slot]); // castelul tău rămâne pe ecran tot drumul
+      expect(mine.x).toBeCloseTo(0);
+      expect(Math.abs(mine.y)).toBeLessThan(0.7);
+    }
+    expectSameView(rts, startCamera(castleView(slot)));
+    const end = rts.camera.position.clone();
+    run(1, rts);
+    expect(rts.camera.position.distanceTo(end)).toBeCloseTo(0);
+  });
+
+  it('stă o clipă pe toată harta înainte să coboare', () => {
+    const rts = startCamera(castleView(0), SCREENS.laptop, true);
+    const top = rts.camera.position.clone();
+    run(0.5, rts);
+    expect(stillAbove(rts)).toBe(true);
+    expect(rts.camera.position.distanceTo(top)).toBeCloseTo(0);
+  });
+
+  it.each([
+    ['dai zoom', () => dom.dispatchEvent(Object.assign(new Event('wheel'), { deltaY: 200 }))],
+    ['tragi harta', () => {
+      pointer('pointerdown', 10, 10, dom);
+      pointer('pointermove', 10.1, 10.2);
+      pointer('pointerup', 10.1, 10.2);
+    }],
+    ['apeși o săgeată', () => key('keydown', 'ArrowUp')],
+    ['rotești cu Q', () => key('keydown', 'KeyQ')],
+  ])('dacă %s în timpul ei, ești deja la castel și camera te ascultă pe tine', (_name, move) => {
+    const rts = startCamera(castleView(0), SCREENS.laptop, true);
+    const usual = startCamera(castleView(0)); // aceeași mișcare, fără coborâre
+    const home = usual.camera.position.clone();
+    run(0.9, rts, usual);
+    expect(stillAbove(rts)).toBe(true);
+    move();
+    run(0.2, rts, usual);
+    expect(usual.camera.position.distanceTo(home)).toBeGreaterThan(10);
+    expectSameView(rts, usual);
+  });
+
+  it('o atingere fără mișcare nu o întrerupe', () => {
+    const rts = startCamera(castleView(0), SCREENS.telefon, true);
+    const untouched = startCamera(castleView(0), SCREENS.telefon, true);
+    run(0.9, rts, untouched);
+    pointer('pointerdown', 10, 10, dom);
+    pointer('pointerup', 10, 10);
+    run(0.2, rts, untouched);
+    expect(stillAbove(rts)).toBe(true);
+    expectSameView(rts, untouched);
+  });
+
+  it('H te duce direct la castel', () => {
+    const rts = startCamera(castleView(3), SCREENS.laptop, true);
+    run(0.9, rts);
+    expect(stillAbove(rts)).toBe(true);
+    key('keydown', 'KeyH');
+    rts.update(1 / 60);
+    expectSameView(rts, startCamera(castleView(3)));
+  });
+});
+
+/** Cât știe un element de pagină ca să-și poată pune camera butoanele peste hartă. */
+class FakeElement extends EventTarget {
+  readonly children: FakeElement[] = [];
+  className = '';
+  title = '';
+  innerHTML = '';
+  textContent = '';
+  parentElement: FakeElement | null = null;
+  setAttribute(): void {}
+  append(...elements: FakeElement[]): void {
+    this.children.push(...elements);
+  }
+}
+
+describe('butonul cu castelul, de pe hartă (telefon)', () => {
+  let map: FakeElement;
+  beforeEach(() => {
+    vi.stubGlobal('document', { createElement: () => new FakeElement() });
+    map = new FakeElement();
+    const canvas = new FakeElement();
+    canvas.parentElement = map;
+    dom = canvas;
+  });
+  const buttons = () => map.children.flatMap((box) => box.children);
+  const castleButton = () => buttons().find((b) => b.title === 'Move camera to your castle');
+
+  it('în multiplayer te duce înapoi la castelul tău, oriunde ai fi mutat camera', () => {
+    const rts = startCamera(castleView(1));
+    dom.dispatchEvent(Object.assign(new Event('wheel'), { deltaY: 400 }));
+    key('keydown', 'KeyQ');
+    run(0.5, rts);
+    key('keyup', 'KeyQ');
+    castleButton()!.dispatchEvent(new Event('click'));
+    rts.update(1 / 60);
+    expectSameView(rts, startCamera(castleView(1)));
+  });
+
+  it('în singleplayer nu apare: rămân doar butoanele de rotire', () => {
+    startCamera();
+    expect(buttons().map((b) => b.title)).toEqual(['Rotate camera left', 'Rotate camera right']);
   });
 });

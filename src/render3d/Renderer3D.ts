@@ -32,8 +32,10 @@ export class Renderer3D {
     private readonly match: MatchLike,
     /** Textul de lângă numele civilizației pe castel (de ex. „You” sau numele jucătorului). */
     tag: (slot: number) => string = (slot) => (slot === match.localSlot ? 'You' : ''),
-    /** Vederea de la începutul meciului (tot la ea revine și tasta H). */
-    startView: CameraView = MAP_VIEW,
+    /** Vederea la care revine tasta H; tot aici pornește camera, dacă nu are `intro`. */
+    homeView: CameraView = MAP_VIEW,
+    /** Camera pornește de la toată harta și coboară singură la `homeView`. */
+    intro = false,
   ) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -71,7 +73,7 @@ export class Renderer3D {
     this.scene.add(this.heroFx.group);
     if (this.prank) this.scene.add(this.prank.mesh);
 
-    this.rts = new RtsCamera(this.renderer.domElement, startView);
+    this.rts = new RtsCamera(this.renderer.domElement, homeView, intro);
     this.lastSimTime = match.sim.time;
 
     this.resizeObserver = new ResizeObserver(() => this.resize());
@@ -80,7 +82,7 @@ export class Renderer3D {
     this.frameId = requestAnimationFrame(this.frame);
   }
 
-  /** Readuce camera la vederea de la începutul meciului. */
+  /** Readuce camera „acasă”, ca tasta H. */
   resetCamera(): void {
     this.rts.reset();
   }
