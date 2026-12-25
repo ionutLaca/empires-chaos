@@ -1,7 +1,7 @@
 # Dependabot verifică o dată pe săptămână dacă există versiuni noi (mai ales reparații de securitate)
 # pentru pachetele npm și pentru acțiunile din .github/workflows, și deschide câte un PR pentru ele.
-# Repo-ul nu are verificări automate pe PR-uri, așa că PR-urile lui se testează (npm ci, npm test, npm run build)
-# înainte de merge; le aprobi și le faci merge tu.
+# PR-urile lui trec prin verificările din .github/workflows/ci.yml (teste, typecheck, build), ca oricare alt PR;
+# le aprobi și le faci merge tu, după ce verificările sunt verzi.
 version: 2
 updates:
   - package-ecosystem: npm

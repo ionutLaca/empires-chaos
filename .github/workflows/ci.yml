@@ -1,0 +1,48 @@
+# Verifică fiecare PR (și fiecare push pe main) înainte să ajungă în joc: tipurile, testele și build-ul.
+# Rezultatul apare pe pagina PR-ului. Cele două joburi rulează în paralel, ca verificarea să dureze cât testele.
+# Ca un PR roșu să nu poată primi merge: Settings → Rules → Rulesets → regulă pe main cu
+# „Require status checks to pass” și cele două verificări de mai jos („Teste”, „Typecheck și build”).
+name: Verificări
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Joburile doar citesc codul.
+permissions:
+  contents: read
+
+# Un push nou pe același PR oprește verificarea veche, care oricum nu mai contează.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  teste:
+    name: Teste
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  build:
+    name: Typecheck și build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build

@@ -71,6 +71,7 @@ care rulează testele ar ascunde exact detaliile de care ai nevoie când pică c
 | Publicarea: GitHub Pages / Render | `.github/workflows/deploy.yml`, `render.yaml` |
 | Agenții Claude Code (`explorer`, `reviewer`) | `.claude/agents/explorer.md`, `.claude/agents/reviewer.md` |
 | Teste: simulare / multiplayer / securitate / echilibru | `tests/sim.test.ts`, `multiplayer.test.ts`, `security.test.ts`, `balance.ts` |
+| Verificările de pe PR (teste, typecheck, build) | `.github/workflows/ci.yml` |
 
 ## Reguli care nu se văd ușor din cod
 
@@ -96,4 +97,5 @@ care rulează testele ar ascunde exact detaliile de care ai nevoie când pică c
 3. Dacă ai adăugat, mutat sau șters un fișier, actualizează tabelul de mai sus și „Structura codului” din `README.md`.
 4. `git fetch origin main`, apoi cere un review agentului `reviewer`. Repară ce găsește și rulează din nou
    `npm run typecheck` și `npm test`.
-5. Lucrează pe un branch și deschide un PR: fiecare push pe `main` publică jocul.
+5. Lucrează pe un branch și deschide un PR: fiecare push pe `main` publică jocul. Pe PR rulează verificările din
+   `.github/workflows/ci.yml` („Teste”, „Typecheck și build”); un PR primește merge doar cu ele verzi.
