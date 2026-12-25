@@ -42,7 +42,8 @@ forma `45c290f8-a055-4191-8a0b-c0f22148bca4`). Ceilalți îl lipesc la **Join ro
 calculatorul, cu civilizațiile pe care nu le-a ales nimeni.
 
 La începutul meciului, fiecare își vede castelul în prim plan, oriunde ar fi pe hartă: camera stă în spatele lui, cu
-fața spre centru. Restul hărții se vede cu zoom out, iar **H** readuce camera la castel.
+fața spre centru. Restul hărții se vede cu zoom out, iar **H** readuce camera la castel. Harta fiind rotită altfel
+pentru fiecare, butoanele eroului spun **Left / Middle / Right**, cum se văd din castelul tău, nu direcțiile de pe busolă.
 
 În timpul meciului nu există pauză și viteză (meciul e comun). Dacă cineva închide pagina sau pierde conexiunea,
 calculatorul îi preia imperiul până revine: intră din nou în aceeași cameră (același browser) și își primește
@@ -229,8 +230,7 @@ Castle Wrath unui erou e `MAX_UNIT_HP`, în `src/game/civs.ts`.
 ### Eroii
 
 - Fiecare imperiu are un erou (Julius Caesar, Decebalus, Ramesses II, Ragnar Lothbrok), cumpărat cu **450 de aur**
-  și trimis pe culoarul ales (**Left**, **Middle** sau **Right**, cum se văd din castelul tău). Luptă singur, are o
-  aură (ajută aliații din jur) și două abilități pe care le folosește singur.
+  și trimis pe culoarul ales. Luptă singur, are o aură (ajută aliații din jur) și două abilități pe care le folosește singur.
 - **Un singur erou odată:** cât e în viață, nu poți cumpăra altul. **Așteptarea pornește când moare:**
   45 s + 5 s × nivelul eroului.
 - Lovește clădirile la fel de tare ca un cavalerist (×3); mașinile de asediu rămân mai bune (×5).

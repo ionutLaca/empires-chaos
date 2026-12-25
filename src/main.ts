@@ -12,7 +12,7 @@ import { Simulation, type SimEvent } from './game/sim';
 import { MatchController, type MatchLike } from './match';
 import { MpClient, playerToken } from './net/client';
 import { NetMatch } from './net/netMatch';
-import { LANE_NAMES, lanesLeftToRight } from './game/map';
+import { LANE_NAMES, laneTargets, lanesLeftToRight } from './game/map';
 import { NAME_MAX, ROOM_SIZE, SLOT_NAMES, isRoomId, type LobbySlot, type ServerMsg } from './net/protocol';
 import { fmtTime, renderStats } from './stats';
 import { MAP_VIEW, castleView } from './render3d/camera';
@@ -446,15 +446,20 @@ function buildHero(): void {
   $('hud-hero-name').textContent = `Hero: ${hero.name}`;
   const ability = (name: string, text: string) => `<br><b>${escHtml(name)}</b>: ${escHtml(text)}`;
   $('hud-hero-desc').innerHTML =
-    `${escHtml(hero.title)}. Fights on the lane you pick (left, middle or right, as seen from your castle) and uses his abilities on his own.` +
+    `${escHtml(hero.title)}. Fights on the lane you pick and uses his abilities on his own.` +
     ability(`${hero.aura.name} (aura)`, hero.aura.description) +
     hero.abilities.map((a) => ability(a.name, `${a.description} (every ${a.cooldown} s)`)).join('') +
     '<br><span id="hud-hero-power"></span>';
-  for (const [i, lane] of lanesLeftToRight(mine.slot).entries()) {
+  // În singleplayer harta are mereu sudul jos, deci busola se potrivește cu ecranul. În multiplayer e rotită după
+  // castelul fiecăruia, deci culoarele se numesc cum se văd din el.
+  const heroLanes = net
+    ? lanesLeftToRight(mine.slot).map((lane, i) => ({ lane, name: LANE_NAMES[i] }))
+    : laneTargets(mine.slot).map((lane) => ({ lane, name: SLOT_NAMES[lane] }));
+  for (const { lane, name } of heroLanes) {
     const b = document.createElement('button');
     b.addEventListener('click', () => sendHero(lane));
     lanes.appendChild(b);
-    heroLaneButtons.push({ lane, name: LANE_NAMES[i], button: b });
+    heroLaneButtons.push({ lane, name, button: b });
   }
   updateHero();
 }
@@ -501,7 +506,7 @@ function updateHero(): void {
     const target = sim.players[lane];
     setText(button, `${name}${target.castle.alive ? ` · ${target.name}` : ' (fallen)'}`);
     button.style.setProperty('--civ', target.css);
-    button.title = `Send the hero down the ${name.toLowerCase()} lane, towards the ${target.name}`;
+    button.title = `Send the hero down the lane towards the ${name.toLowerCase()} (${target.name})`;
     button.disabled = !canBuy;
   }
 }
