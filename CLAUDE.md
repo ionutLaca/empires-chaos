@@ -31,6 +31,16 @@ sau de a citi fișiere întregi (mai ales `src/game/sim.ts` și `src/main.ts`, c
 Indexul se reface după push și arată commitul din `commitSha`. Pentru fișierele schimbate de atunci, citește fișierul
 din repo. Pentru texte și cifre exacte, caută cu grep. Dacă Graphify nu e disponibil, folosește tabelul de mai jos.
 
+## Agenți (`.claude/agents/`)
+
+| Agent | Model | Când |
+|---|---|---|
+| `explorer` | Haiku (rapid) | Întrebări despre cod unde contează doar răspunsul: unde e ceva, cum merge o regulă, cine apelează o funcție. Caută cu Graphify și întoarce `fișier:rând`, fără să umple conversația principală. |
+| `reviewer` | Opus | După ce termini o schimbare, înainte de PR: citește diff-ul față de `main` și verifică regulile de mai jos. |
+
+Amândoi doar citesc. Reparațiile, testele și commit-urile rămân în sesiunea principală (un agent care rulează testele
+ar ascunde exact detaliile de care ai nevoie când pică ceva).
+
 ## Unde e fiecare lucru
 
 | Vreau să schimb... | Fișierul |
@@ -58,6 +68,7 @@ din repo. Pentru texte și cifre exacte, caută cu grep. Dacă Graphify nu e dis
 | HTTP, antete de securitate / pornirea serverului | `server/app.ts`, `server/index.ts` |
 | Încărcarea serverului / comprimarea fișierelor | `server/load.ts`, `server/compress.ts`, `scripts/compress-dist.ts` |
 | Publicarea: GitHub Pages / Render | `.github/workflows/deploy.yml`, `render.yaml` |
+| Agenții Claude Code (`explorer`, `reviewer`) | `.claude/agents/explorer.md`, `.claude/agents/reviewer.md` |
 | Teste: simulare / multiplayer / securitate / echilibru | `tests/sim.test.ts`, `multiplayer.test.ts`, `security.test.ts`, `balance.ts` |
 
 ## Reguli care nu se văd ușor din cod
@@ -80,6 +91,7 @@ din repo. Pentru texte și cifre exacte, caută cu grep. Dacă Graphify nu e dis
 ## Înainte să termini o schimbare
 
 1. `npm run typecheck` și `npm test` trec. Pentru o regulă nouă, adaugă un test în `tests/`.
+   Apoi cere un review agentului `reviewer` și repară ce găsește.
 2. Dacă s-a schimbat o regulă, un preț sau o tastă, actualizează `README.md` în același PR.
 3. Dacă ai adăugat, mutat sau șters un fișier, actualizează tabelul de mai sus și „Structura codului” din `README.md`.
 4. Lucrează pe un branch și deschide un PR: fiecare push pe `main` publică jocul.
