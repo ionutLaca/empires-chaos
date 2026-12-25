@@ -30,6 +30,9 @@ Alte comenzi:
 După ce activezi GitHub Pages (Settings → Pages → Source: **GitHub Actions**), jocul se publică automat
 la fiecare push pe `main`, la adresa https://ionutlaca.github.io/empires-chaos/
 
+Înainte de asta, fiecare PR trece prin verificările din `.github/workflows/ci.yml`: testele, tipurile și build-ul,
+în paralel. Rezultatul apare pe pagina PR-ului; un PR roșu nu se unește cu `main`.
+
 ## Multiplayer
 
 Din meniu, **Multiplayer**: unul dintre jucători apasă **Create room** și primește un cod de cameră (un UUID, de
@@ -422,6 +425,10 @@ tests/
   multiplayer.test.ts  camerele, cu clienți WebSocket adevărați
   security.test.ts     mesaje falsificate, limite, antete
   balance.ts           scriptul de echilibrare (nu rulează la npm test)
+.github/
+  workflows/deploy.yml publică jocul pe GitHub Pages la fiecare push pe main
+  workflows/ci.yml     verificările de pe PR: teste, typecheck, build
+  dependabot.yml       PR-uri automate pentru versiuni noi ale pachetelor
 .claude/agents/        agenții pentru Claude Code (vezi CLAUDE.md)
   explorer.md          răspunde la întrebări despre cod (Haiku, doar citește)
   reviewer.md          review înainte de PR, după regulile proiectului (Opus, citește diff-ul și raportează)
