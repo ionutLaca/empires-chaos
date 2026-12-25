@@ -65,7 +65,8 @@ export const HERO = {
 
 /**
  * Nivelele eroului (fără limită). Eroul primește experiență când el dă lovitura de grație (atac sau abilitate):
- * cât aur ar aduce victima (unitate, erou, turn sau castel). Nivelul e al jucătorului: rămâne și după ce eroul moare,
+ * cât aur ar aduce victima (unitate, erou, turn sau castel). Cât e în viață, primește și o mică parte (`allyXpShare`)
+ * din ce ucide restul armatei lui. Nivelul e al jucătorului: rămâne și după ce eroul moare,
  * iar eroul cumpărat din nou vine cu nivelul la care a ajuns. Cu fiecare nivel crește viața, daunele, puterea
  * abilităților și a aurei, dar și timpul de așteptare după moarte.
  */
@@ -73,6 +74,12 @@ export const HERO_LEVELS = {
   /** Experiența pentru nivelul 2; fiecare nivel următor cere cu `xpStep` mai mult. */
   xpFirst: 30,
   xpStep: 15,
+  /**
+   * Cât din experiența unei victime primește eroul când o ucide altcineva din armata lui: soldați, turnuri, castel,
+   * Castle Wrath (0.1 = 10%). Armata ucide de vreo 10 ori mai mult decât eroul, deci la 10% eroul strânge cam
+   * jumătate din experiență singur și jumătate de la armată.
+   */
+  allyXpShare: 0.1,
   /** +8% viață maximă și +8% daune pe nivel (față de nivelul 1). */
   hpPerLevel: 0.08,
   damagePerLevel: 0.08,

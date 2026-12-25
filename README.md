@@ -237,12 +237,15 @@ Castle Wrath unui erou e `MAX_UNIT_HP`, în `src/game/civs.ts`.
 - **Nivele, fără limită:** eroul primește experiență când dă el lovitura de grație (atac sau abilitate), cât aurul
   pe care îl aduce victima: 5–15 pentru unități, 150 pentru un erou, 80 pentru un turn, 250 pentru un castel.
   Nivelul 2 cere 30 de experiență, fiecare nivel următor cu 15 mai mult (45, 60, 75...).
+- **Puțină experiență și de la restul armatei:** cât e în viață, oriunde ar fi pe hartă, eroul primește și **10%** din
+  experiența victimelor ucise de altcineva de-ai tăi: soldați, turnuri, castel sau Castle Wrath (0,5–1,5 pentru o
+  unitate, 15 pentru un erou, 8 pentru un turn, 25 pentru un castel). Cât e mort sau necumpărat, nu primește nimic.
 - Fiecare nivel: **+8% viață maximă și daune** și **+10% putere pentru abilități și aură** (daune, vindecare,
   bonusuri; reducerea daunelor primite merge până la cel mult -80%). La trecerea de nivel eroul primește și viața câștigată.
 - **Nivelul rămâne și după moarte:** eroul cumpărat din nou vine cu nivelul la care ajunsese, deci un erou ținut
   în viață și trimis unde are ce ucide devine tot mai greu de oprit (dar se și așteaptă mai mult după el).
-- În meciurile între calculatoare, eroii ajung de obicei la nivelul 3–7 până la final, iar cel mai bun ajunge
-  și la 10+; câștigătorul are de regulă eroul cu cel mai mare nivel.
+- În meciurile între calculatoare, eroii ajung de obicei la nivelul 5–8 până la final, iar cel mai bun ajunge
+  și la 10+; câștigătorul are de regulă unul dintre cei doi eroi cu cel mai mare nivel.
 - Constantele sunt în `src/game/heroes.ts` (`HERO`, `HERO_LEVELS`).
 
 ### Victory Monument (cel prea bun valorează mai mult)
@@ -284,7 +287,8 @@ Jocul se oprește și fiecare jucător alege, într-un pop-up, una din variantel
 
 Când formația dă de inamici la care se poate ajunge pe jos, se sparge: toți soldații ei atacă inamicii cu care se luptă tovarășii lor.
 Dacă lupta e după colț, cei care n-au drum drept până la ea (de exemplu arcașii din spate) merg acolo pe culoar, prin colț,
-în loc să aștepte pe loc. Un inamic de peste câmp (de pe alt culoar) nu o oprește: arcașii trag în el din mers; nici un soldat
+în loc să aștepte pe loc; dacă e la altă poartă a cetății lor, cei care n-au ieșit încă din cetate ies pe poarta aceea.
+Un inamic de peste câmp (de pe alt culoar) nu o oprește: arcașii trag în el din mers; nici un soldat
 care a fugărit inamici pe alt culoar nu o ține pe loc. După luptă, formația se reface acolo unde a ajuns lupta, chiar și după colț
 (așteaptă cel mult 5 secunde soldații rămași în urmă), fără mașinile de asediu, care merg de acum pe cont propriu.
 Formațiile aliate trec una pe lângă alta. La cetatea inamică se desface și fiecare atacă pe cont propriu.

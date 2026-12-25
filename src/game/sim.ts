@@ -4,6 +4,7 @@ import { CIV_BY_ID, MAX_UNIT_HP, PLAYABLE_CIVS, isRangedKind, type CivDef, type 
 import { counterMultiplier } from './counters';
 import {
   HERO,
+  HERO_LEVELS,
   heroDamageFactor,
   heroHpFactor,
   heroPower,
@@ -853,20 +854,10 @@ export class Simulation {
     let killed = 0;
     for (const u of this.units) {
       if (!u.alive || u.owner === slot || !this.inWrathZone(slot, u)) continue;
-      if (u.kind === 'hero') {
-        // Eroii nu mor pe loc: pierd cât are cea mai rezistentă unitate obișnuită. Unul cu mai multă viață scapă,
-        // deci un erou cu nivel mare rezistă, iar unul slăbit în luptă moare.
-        this.dealDamage(u, MAX_UNIT_HP, slot, 1, null, true);
-        if (!u.alive) killed++;
-        continue;
-      }
-      p.stats.damageToUnits += u.hp;
-      u.hp = 0;
-      u.alive = false;
-      p.kills++;
-      this.earn(p, this.unitBounty(u));
-      this.players[u.owner].unitsLost++;
-      killed++;
+      // Eroii nu mor pe loc: pierd cât are cea mai rezistentă unitate obișnuită. Unul cu mai multă viață scapă,
+      // deci un erou cu nivel mare rezistă, iar unul slăbit în luptă moare.
+      this.dealDamage(u, u.kind === 'hero' ? MAX_UNIT_HP : u.hp, slot, 1, null, true);
+      if (!u.alive) killed++;
     }
     for (const pr of this.projectiles) if (!pr.target.alive) pr.alive = false;
     this.events.push({ type: 'wrath', slot, killed });
@@ -1342,8 +1333,8 @@ export class Simulation {
 
   /**
    * Când formația luptă și soldatul nu poate merge în linie dreaptă la niciun inamic al tovarășilor lui
-   * (de exemplu, lupta e pe culoarul de după colț), întoarce colțul (sau centrul) de pe drumul formației
-   * prin care ajunge acolo; null dacă nu e cazul.
+   * (de exemplu, lupta e pe culoarul de după colț sau la altă poartă a cetății lui), întoarce colțul (sau centrul)
+   * de pe drumul formației ori poarta proprie prin care ajunge acolo; null dacă nu e cazul.
    */
   private fightApproach(u: Unit, f: Formation): Vec | null {
     let foe: Target | null = null;
@@ -1360,9 +1351,14 @@ export class Simulation {
     if (!foe) return null;
     let via: Vec | null = null;
     let viaLen = Infinity;
-    // Doar colțurile și centrul (nu castelele, unde zidurile și castelul însuși stau în drum).
-    for (const n of [f.segmentStart, ...f.path.slice(f.waypoint, f.waypoint + 2)]) {
-      if (NODES.indexOf(n) < 4 || dist(u, n) <= WAYPOINT_REACHED) continue;
+    // Doar colțurile și centrul (nu castelele, unde zidurile și castelul însuși stau în drum)...
+    const corners = [f.segmentStart, ...f.path.slice(f.waypoint, f.waypoint + 2)].filter((n) => NODES.indexOf(n) >= 4);
+    // ...și, lângă cetatea proprie, porțile ei (mereu deschise): cine e în spatele zidului trece prin cetate la poarta unde se luptă.
+    const { castle, gates } = this.players[u.owner];
+    const atHome = castle.alive && dist(u, castle) <= BASE.groundRadius;
+    const ownGates = atHome ? gates.map((g) => ({ x: castle.x + g.dir.x * BASE.wallRadius, y: castle.y + g.dir.y * BASE.wallRadius })) : [];
+    for (const n of [...corners, ...ownGates]) {
+      if (dist(u, n) <= WAYPOINT_REACHED) continue;
       if (!this.walkLineClear(u, { x: n.x, y: n.y, radius: 0 }, u.owner)) continue;
       if (!this.walkLineClear({ x: n.x, y: n.y, radius: u.radius }, foe, u.owner)) continue;
       const len = dist(u, n) + dist(n, foe);
@@ -1827,10 +1823,11 @@ export class Simulation {
     return attackerClass ? counterMultiplier(attackerClass, t.stats.unitClass) : 1;
   }
 
-  /** `pure`: daune fără armură și fără efectele de protecție (de exemplu Castle Wrath pe un erou). */
   /**
+   * `pure`: daune fără armură și fără efectele de protecție (de exemplu Castle Wrath).
    * `source`: unitatea care lovește direct (atac de aproape sau abilitate). Dacă e un erou și dă lovitura de grație,
-   * primește experiență cât aurul pe care îl aduce victima.
+   * primește experiență cât aurul pe care îl aduce victima. Dacă ucide altcineva din armata lui (soldat, turn, castel,
+   * Castle Wrath), eroul primește doar o parte (HERO_LEVELS.allyXpShare), oriunde ar fi pe hartă, cât e în viață.
    */
   private dealDamage(
     t: Target,
@@ -1857,7 +1854,8 @@ export class Simulation {
     t.hp = 0;
     t.alive = false;
     const bounty = !t.isBuilding ? this.unitBounty(t) : t.type === 'tower' ? ECONOMY.towerBounty : ECONOMY.castleBounty;
-    if (source?.kind === 'hero' && source.alive) this.giveHeroXp(source, bounty);
+    const hero = source?.kind === 'hero' ? source : this.heroOf(by);
+    if (hero?.alive) this.giveHeroXp(hero, hero === source ? bounty : bounty * HERO_LEVELS.allyXpShare);
     // Un jucător eliminat nu mai are ce face cu aurul (nu mai poate cumpăra nimic).
     if (attacker.castle.alive) this.earn(attacker, bounty);
     if (t.isBuilding && t.type === 'tower') {
