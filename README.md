@@ -425,6 +425,8 @@ tests/
 .claude/agents/        agenții pentru Claude Code (vezi CLAUDE.md)
   explorer.md          răspunde la întrebări despre cod (Haiku, doar citește)
   reviewer.md          review înainte de PR, după regulile proiectului (Opus, citește diff-ul și raportează)
+  balance.md           echilibrul civilizațiilor: main față de branch, cu meciuri între calculatoare (Sonnet)
+  ux.md                interfața: propuneri pentru funcții noi și review cu jocul pornit (Opus)
 ```
 
 ## Plan
