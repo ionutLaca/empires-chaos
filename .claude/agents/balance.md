@@ -39,20 +39,22 @@ Verifică și regulile care țin de echilibru:
 ## 3. Meciuri între calculatoare: main față de branch
 
 `tests/balance.ts N` joacă N meciuri cu 4 calculatoare, cu aceleași semințe de fiecare dată, și arată victoriile
-fiecărei civilizații, meciurile neterminate în 40 de minute și durata. Rulează aceleași N meciuri pe ambele
-variante, în paralel, din rădăcina repo-ului:
+fiecărei civilizații, meciurile neterminate în 40 de minute și durata. Meciurile se împart pe nucleele
+procesorului: 40 de meciuri durează în jur de 3 minute pe 4 nuclee. Rulează aceleași 40 de meciuri pe ambele
+variante, una după alta (fiecare folosește deja toate nucleele), din rădăcina repo-ului. Varianta de pe main
+folosește codul jocului de pe main și scriptul de pe branch, ca ieșirile să fie comparabile:
 
 ```bash
 T=$(mktemp -d)
-git archive origin/main src tests | tar -x -C "$T"
-npx tsx "$T/tests/balance.ts" 40 > "$T/main.txt" 2>&1 &
-npx tsx tests/balance.ts 40 > "$T/branch.txt" 2>&1 &
-wait
-cat "$T/main.txt" "$T/branch.txt"
+git archive origin/main src package.json | tar -x -C "$T"
+mkdir -p "$T/tests" && cp tests/balance.ts "$T/tests/"
+time npx tsx "$T/tests/balance.ts" 40
+time npx tsx tests/balance.ts 40
 rm -rf "$T"
 ```
 
-Dacă schimbarea nu e încă în commit, varianta din repo o include oricum (rulează fișierele de pe disc).
+Varianta din repo rulează fișierele de pe disc, deci include și ce nu e încă în commit. Pornește comenzile cu o
+limită de timp de cel puțin 15 minute, ca să nu fie oprite la jumătate.
 
 Cum citești rezultatul:
 - Cu 4 civilizații, fiecare ar trebui să câștige în jur de 25% (10 din 40). Cu 40 de meciuri, o diferență de până
