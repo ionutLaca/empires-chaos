@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { RoomServer } from '../server/rooms';
+import { heroXpToNext } from '../src/game/heroes';
 import { MP_PATH, readServerMsg, type ClientMsg, type ServerMsg } from '../src/net/protocol';
 
 let http: Server;
@@ -163,6 +164,20 @@ describe('multiplayer rooms', { timeout: 15_000 }, () => {
     expect(snap.players[0].hero).toBeLessThanOrEqual(snap.time);
     expect(snap.players[0].heroLevel).toBe(1);
     expect(sim.heroOf(0)?.targetBase).toBe(2);
+  });
+
+  it('sends hero experience in whole points, so a level never looks reached before it is', async () => {
+    const url = await startServer();
+    const a = await client(url);
+    a.send({ t: 'create', name: 'Ana', token: 'token-ana-123' });
+    const { room } = await a.next('lobby');
+    a.send({ t: 'start' });
+    await a.next('start');
+
+    // Uciderile armatei aduc fracțiuni de punct: cu 29,95 din 30, jucătorul vede încă 29, nu 30.
+    rooms.rooms.get(room)!.sim!.players[0].heroXp = heroXpToNext(1) - 0.05;
+    const snap = await a.next('snap', (m) => m.players[0].heroXp > 0);
+    expect(snap.players[0].heroXp).toBe(heroXpToNext(1) - 1);
   });
 
   it('rejects unknown room codes', async () => {

@@ -79,7 +79,7 @@ export interface PlayerSnap {
   /** Când poate fi cumpărat din nou eroul (timpul jocului) și de câte ori a fost cumpărat. */
   hero: number;
   heroes: number;
-  /** Nivelul eroului și experiența spre nivelul următor. */
+  /** Nivelul eroului și experiența spre nivelul următor (în puncte întregi, cum se și afișează). */
   heroLevel: number;
   heroXp: number;
   /** Nivelul monumentului (0 = nu are). */
@@ -161,7 +161,7 @@ export function encodeSnapshot(sim: Simulation, online: boolean[], events: SimEv
       hero: r2(p.heroReadyAt),
       heroes: p.heroesBought,
       heroLevel: p.heroLevel,
-      heroXp: r1(p.heroXp),
+      heroXp: Math.floor(p.heroXp),
       monument: p.monument,
       formation: p.formation,
       ...(withStats ? { stats: { ...p.stats, unitsTrained: { ...p.stats.unitsTrained } } } : {}),

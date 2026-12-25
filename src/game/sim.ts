@@ -4,6 +4,7 @@ import { CIV_BY_ID, MAX_UNIT_HP, PLAYABLE_CIVS, isRangedKind, type CivDef, type 
 import { counterMultiplier } from './counters';
 import {
   HERO,
+  HERO_LEVELS,
   heroDamageFactor,
   heroHpFactor,
   heroPower,
@@ -853,20 +854,10 @@ export class Simulation {
     let killed = 0;
     for (const u of this.units) {
       if (!u.alive || u.owner === slot || !this.inWrathZone(slot, u)) continue;
-      if (u.kind === 'hero') {
-        // Eroii nu mor pe loc: pierd cât are cea mai rezistentă unitate obișnuită. Unul cu mai multă viață scapă,
-        // deci un erou cu nivel mare rezistă, iar unul slăbit în luptă moare.
-        this.dealDamage(u, MAX_UNIT_HP, slot, 1, null, true);
-        if (!u.alive) killed++;
-        continue;
-      }
-      p.stats.damageToUnits += u.hp;
-      u.hp = 0;
-      u.alive = false;
-      p.kills++;
-      this.earn(p, this.unitBounty(u));
-      this.players[u.owner].unitsLost++;
-      killed++;
+      // Eroii nu mor pe loc: pierd cât are cea mai rezistentă unitate obișnuită. Unul cu mai multă viață scapă,
+      // deci un erou cu nivel mare rezistă, iar unul slăbit în luptă moare.
+      this.dealDamage(u, u.kind === 'hero' ? MAX_UNIT_HP : u.hp, slot, 1, null, true);
+      if (!u.alive) killed++;
     }
     for (const pr of this.projectiles) if (!pr.target.alive) pr.alive = false;
     this.events.push({ type: 'wrath', slot, killed });
@@ -1832,10 +1823,11 @@ export class Simulation {
     return attackerClass ? counterMultiplier(attackerClass, t.stats.unitClass) : 1;
   }
 
-  /** `pure`: daune fără armură și fără efectele de protecție (de exemplu Castle Wrath pe un erou). */
   /**
+   * `pure`: daune fără armură și fără efectele de protecție (de exemplu Castle Wrath).
    * `source`: unitatea care lovește direct (atac de aproape sau abilitate). Dacă e un erou și dă lovitura de grație,
-   * primește experiență cât aurul pe care îl aduce victima.
+   * primește experiență cât aurul pe care îl aduce victima. Dacă ucide altcineva din armata lui (soldat, turn, castel,
+   * Castle Wrath), eroul primește doar o parte (HERO_LEVELS.allyXpShare), oriunde ar fi pe hartă, cât e în viață.
    */
   private dealDamage(
     t: Target,
@@ -1862,7 +1854,8 @@ export class Simulation {
     t.hp = 0;
     t.alive = false;
     const bounty = !t.isBuilding ? this.unitBounty(t) : t.type === 'tower' ? ECONOMY.towerBounty : ECONOMY.castleBounty;
-    if (source?.kind === 'hero' && source.alive) this.giveHeroXp(source, bounty);
+    const hero = source?.kind === 'hero' ? source : this.heroOf(by);
+    if (hero?.alive) this.giveHeroXp(hero, hero === source ? bounty : bounty * HERO_LEVELS.allyXpShare);
     // Un jucător eliminat nu mai are ce face cu aurul (nu mai poate cumpăra nimic).
     if (attacker.castle.alive) this.earn(attacker, bounty);
     if (t.isBuilding && t.type === 'tower') {

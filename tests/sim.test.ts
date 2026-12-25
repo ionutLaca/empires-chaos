@@ -860,6 +860,13 @@ describe('eroii', () => {
   const run = (sim: Simulation, seconds: number) => {
     for (let i = 0; i < seconds / SIM_DT; i++) sim.step(SIM_DT);
   };
+  /** Toată experiența strânsă de eroul unui jucător: nivelele trecute plus cea spre nivelul următor. */
+  const totalXp = (sim: Simulation, slot: number) => {
+    const p = sim.players[slot];
+    let total = p.heroXp;
+    for (let l = 1; l < p.heroLevel; l++) total += heroXpToNext(l);
+    return total;
+  };
 
   it('fiecare civilizație are un erou cu o aură și două abilități', () => {
     for (const civ of CIVS) {
@@ -1005,11 +1012,93 @@ describe('eroii', () => {
     t.hp = 1;
     run(sim, 2);
     expect(t.alive).toBe(false);
-    // Toată experiența strânsă (nivelele trecute plus cea spre nivelul următor) e exact recompensa turnului.
-    let total = p.heroXp;
-    for (let l = 1; l < p.heroLevel; l++) total += heroXpToNext(l);
+    // Toată experiența strânsă e exact recompensa turnului.
     expect(p.heroLevel).toBeGreaterThan(1);
-    expect(total).toBe(ECONOMY.towerBounty);
+    expect(totalXp(sim, 0)).toBe(ECONOMY.towerBounty);
+  });
+
+  it('primește puțină experiență și când ucide un alt soldat de-ai lui, oricât de departe', () => {
+    const sim = human0();
+    // Eroii sunt departe de luptă: al jucătorului 0 lângă castelul lui, al jucătorului 1 la fel.
+    const hero = sim.spawnUnit(0, 'hero', MID, M + 250);
+    sim.spawnUnit(1, 'hero', F - 250, MID);
+    const ally = sim.spawnUnit(0, 'melee', MID, MID + 100);
+    const enemy = sim.spawnUnit(1, 'melee', MID + 12, MID + 100);
+    enemy.hp = 1;
+    ally.retargetIn = 0;
+    run(sim, 2);
+    expect(enemy.alive).toBe(false);
+    expect(Math.hypot(hero.x - ally.x, hero.y - ally.y)).toBeGreaterThan(300);
+    // Mai puțin decât dacă l-ar fi ucis el, și doar pentru eroul celui care a ucis.
+    expect(HERO_LEVELS.allyXpShare).toBeLessThan(0.5);
+    expect(totalXp(sim, 0)).toBeCloseTo(enemy.stats.bounty * HERO_LEVELS.allyXpShare);
+    expect(totalXp(sim, 1)).toBe(0);
+  });
+
+  it('primește aceeași parte din ce ucid turnurile și castelul lui', () => {
+    for (const type of ['tower', 'castle'] as const) {
+      const sim = human0();
+      const p = sim.players[0];
+      sim.spawnUnit(0, 'hero', MID, MID);
+      // Trage doar clădirea verificată.
+      const shooter = type === 'tower' ? p.towers[0] : p.castle;
+      for (const b of [p.castle, ...p.towers]) b.cooldown = b === shooter ? 0 : 1e9;
+      const enemy = sim.spawnUnit(1, 'melee', shooter.x, shooter.y + shooter.radius + 40);
+      enemy.hp = 1;
+      run(sim, 2);
+      expect(enemy.alive, type).toBe(false);
+      expect(totalXp(sim, 0), type).toBeCloseTo(enemy.stats.bounty * HERO_LEVELS.allyXpShare);
+    }
+  });
+
+  it('primește aceeași parte din ce ucide Castle Wrath: soldați, asediu și eroi slăbiți', () => {
+    const sim = human0();
+    sim.time = CASTLE_WRATH.firstReady;
+    sim.spawnUnit(0, 'hero', MID, MID);
+    const c = sim.players[0].castle;
+    const victims = [
+      sim.spawnUnit(1, 'melee', c.x + 60, c.y + 150),
+      sim.spawnUnit(2, 'siege', c.x - 60, c.y + 150),
+      sim.spawnUnit(3, 'hero', c.x, c.y + 150),
+    ];
+    victims[2].hp = 1;
+    expect(sim.castWrath(0)).toBe(true);
+    expect(victims.some((u) => u.alive)).toBe(false);
+    const bounty = victims.reduce((sum, u) => sum + u.stats.bounty, 0);
+    expect(totalXp(sim, 0)).toBeCloseTo(bounty * HERO_LEVELS.allyXpShare);
+  });
+
+  it('primește aceeași parte din turnurile dărâmate de soldații lui', () => {
+    const sim = human0();
+    sim.spawnUnit(0, 'hero', MID, M + 250);
+    const t = sim.players[1].towers[0];
+    const ally = sim.spawnUnit(0, 'heavy', t.x - t.radius - 8, t.y);
+    ally.retargetIn = 0;
+    t.hp = 1;
+    run(sim, 2);
+    expect(t.alive).toBe(false);
+    expect(totalXp(sim, 0)).toBeCloseTo(ECONOMY.towerBounty * HERO_LEVELS.allyXpShare);
+  });
+
+  it('primește din uciderile armatei doar cât e în viață, pe hartă', () => {
+    const sim = human0();
+    /** Un soldat al jucătorului 0 ucide un inamic; întoarce câtă experiență a adus. */
+    const armyKill = () => {
+      const before = totalXp(sim, 0);
+      const ally = sim.spawnUnit(0, 'melee', MID, MID);
+      const enemy = sim.spawnUnit(1, 'melee', MID + 12, MID);
+      enemy.hp = 1;
+      ally.retargetIn = 0;
+      run(sim, 1.5);
+      expect(enemy.alive).toBe(false);
+      return totalXp(sim, 0) - before;
+    };
+    expect(armyKill()).toBe(0);
+    const hero = sim.spawnUnit(0, 'hero', MID, M + 250);
+    expect(armyKill()).toBeGreaterThan(0);
+    hero.hp = 0;
+    hero.alive = false;
+    expect(armyKill()).toBe(0);
   });
 
   it('nivelul rămâne după moarte: eroul cumpărat din nou vine mai puternic, dar se așteaptă mai mult după el', () => {
