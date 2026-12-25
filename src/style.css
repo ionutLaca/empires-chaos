@@ -909,8 +909,9 @@ button.active {
   }
 }
 
-/* Pe telefon abilitățile stau una lângă alta, ca să se vadă amândouă sub hartă fără scroll: numele sus,
-   dedesubt reîncărcarea și „i”. Pe ecrane foarte înguste, unde numele n-ar încăpea, revin una sub alta. */
+/* Pe telefonul ținut vertical abilitățile stau una lângă alta: una sub alta, a doua ieșea din ecran la 390x664
+   (Safari cu barele vizibile). Numele sus, dedesubt reîncărcarea și „i”. Pe ecrane foarte înguste, unde numele
+   n-ar încăpea, revin una sub alta. */
 @media (max-width: 760px) and (pointer: coarse), (max-width: 760px) and (hover: none) {
   .abilities {
     grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
@@ -927,6 +928,11 @@ button.active {
   .upgrade.ability .up-cost {
     margin-left: 0;
     margin-right: auto;
+  }
+
+  /* Secundele stau acum pe partea mai colorată a cardului; îl ștergem mai puțin, ca să se citească. */
+  .upgrade.ability.off {
+    opacity: 0.65;
   }
 }
 
