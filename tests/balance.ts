@@ -1,32 +1,83 @@
 // Rulează multe meciuri fără grafică și arată cât de des câștigă fiecare civilizație.
-// Folosire: npx vite-node tests/balance.ts   (sau: npx tsx tests/balance.ts)
+// Folosire: npx tsx tests/balance.ts [meciuri, implicit 40]
+// Meciurile se împart pe nucleele procesorului (câte un worker pe nucleu). Fiecare meci își are sămânța lui și nu
+// depinde de celelalte, deci rezultatul e același oricâte nuclee ar avea calculatorul; doar durează mai puțin.
+import { availableParallelism } from 'node:os';
+import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { PLAYABLE_CIVS, type CivId } from '../src/game/civs';
 import { SIM_DT } from '../src/game/config';
 import { Rng } from '../src/game/rng';
 import { Simulation } from '../src/game/sim';
 
-const GAMES = Number(process.argv[2] ?? 40);
-const wins: Record<string, number> = {};
-const durations: number[] = [];
-let unfinished = 0;
+/** Ce iese dintr-un meci: civilizația câștigătoare (null dacă nu s-a terminat în 40 de minute) și durata. */
+interface GameResult {
+  winner: string | null;
+  time: number;
+}
 
-for (let g = 0; g < GAMES; g++) {
+interface Job {
+  first: number;
+  step: number;
+  games: number;
+}
+
+function playGame(g: number): GameResult {
   // Altă sămânță decât a simulării: cu aceeași sămânță, civilizațiile și personalitățile calculatorului ar fi
   // amestecate la fel, iar fiecare civilizație ar primi mereu aceeași personalitate.
   const civs = new Rng(500000 + g * 7919).shuffle(PLAYABLE_CIVS.map((c) => c.id)) as CivId[];
   const sim = new Simulation({ civs, humanSlot: -1, seed: 1000 + g });
   for (let i = 0; i < (40 * 60) / SIM_DT && !sim.isOver; i++) sim.step(SIM_DT);
-  if (!sim.isOver) {
-    unfinished++;
-    continue;
-  }
-  const w = sim.players[sim.winner!].civ.name;
-  wins[w] = (wins[w] ?? 0) + 1;
-  durations.push(sim.time);
+  return { winner: sim.isOver ? sim.players[sim.winner!].civ.name : null, time: sim.time };
 }
 
-durations.sort((a, b) => a - b);
-const min = (s: number) => `${Math.floor(s / 60)}m${String(Math.round(s % 60)).padStart(2, '0')}s`;
-console.log(`Meciuri: ${GAMES}, neterminate în 40 min: ${unfinished}`);
-console.log('Victorii:', wins);
-if (durations.length) console.log(`Durată: min ${min(durations[0])}, mediană ${min(durations[Math.floor(durations.length / 2)])}, max ${min(durations[durations.length - 1])}`);
+/** Meciurile first, first + step, first + 2·step, … (fiecare worker ia altele). */
+function playJob({ first, step, games }: Job): GameResult[] {
+  const results: GameResult[] = [];
+  for (let g = first; g < games; g += step) results.push(playGame(g));
+  return results;
+}
+
+function runWorker(job: Job): Promise<GameResult[]> {
+  return new Promise((resolve, reject) => {
+    // Worker-ul pornește același fișier, cu aceleași opțiuni de Node (inclusiv încărcătorul tsx pentru TypeScript).
+    const worker = new Worker(new URL(import.meta.url), { workerData: job });
+    worker.once('message', resolve);
+    worker.once('error', reject);
+    worker.once('exit', (code) => {
+      if (code !== 0) reject(new Error(`Worker-ul pentru meciurile de la ${job.first} s-a oprit cu codul ${code}`));
+    });
+  });
+}
+
+if (isMainThread) {
+  const GAMES = Number(process.argv[2] ?? 40);
+  if (!Number.isInteger(GAMES) || GAMES < 1) {
+    // Altfel 1.5 ar juca un singur meci dar ar scrie „Meciuri: 1.5”, iar un text ar da „Meciuri: NaN”.
+    console.error(`Numărul de meciuri trebuie să fie un întreg pozitiv, nu „${process.argv[2]}”.`);
+    process.exit(1);
+  }
+  const threads = Math.max(1, Math.min(GAMES, availableParallelism()));
+  const results = (
+    await Promise.all(Array.from({ length: threads }, (_, k) => runWorker({ first: k, step: threads, games: GAMES })))
+  ).flat();
+
+  const wins: Record<string, number> = {};
+  const durations: number[] = [];
+  let unfinished = 0;
+  for (const r of results) {
+    if (r.winner === null) {
+      unfinished++;
+      continue;
+    }
+    wins[r.winner] = (wins[r.winner] ?? 0) + 1;
+    durations.push(r.time);
+  }
+
+  durations.sort((a, b) => a - b);
+  const min = (s: number) => `${Math.floor(s / 60)}m${String(Math.round(s % 60)).padStart(2, '0')}s`;
+  console.log(`Meciuri: ${GAMES}, neterminate în 40 min: ${unfinished}`);
+  console.log('Victorii:', Object.fromEntries(Object.entries(wins).sort(([a], [b]) => a.localeCompare(b))));
+  if (durations.length) console.log(`Durată: min ${min(durations[0])}, mediană ${min(durations[Math.floor(durations.length / 2)])}, max ${min(durations[durations.length - 1])}`);
+} else {
+  parentPort!.postMessage(playJob(workerData as Job));
+}

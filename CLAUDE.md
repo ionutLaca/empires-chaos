@@ -37,9 +37,13 @@ din repo. Pentru texte și cifre exacte, caută cu grep. Dacă Graphify nu e dis
 |---|---|---|
 | `explorer` | Haiku (rapid) | Întrebări despre cod unde contează doar răspunsul: unde e ceva, cum merge o regulă, cine apelează o funcție. Caută cu Graphify și întoarce `fișier:rând`, fără să umple conversația principală. |
 | `reviewer` | Opus | După ce termini o schimbare, înainte de PR: citește diff-ul față de `main` și verifică regulile de mai jos. |
+| `balance` | Sonnet | Înainte de PR, dacă schimbarea atinge `src/game/`: ce cifre s-au schimbat și cum se mută victoriile civilizațiilor între `main` și branch (`tests/balance.ts`). Doar raportează; echilibrul îl reglăm doar când cere utilizatorul. |
+| `ux` | Opus | Când proiectezi o funcție pe care o vede jucătorul (înainte de cod: unde stă, texte, tastă, telefon) și înainte de PR, dacă schimbarea atinge interfața: pornește jocul, face capturi pe laptop și telefon și spune ce e greu de înțeles sau de folosit. |
 
-Amândoi au oprite uneltele care modifică fișiere (`Write`, `Edit`). Bash le rămâne, pentru căutare și `git diff`,
-cu instrucțiunea să nu schimbe nimic. Reparațiile, testele și commit-urile rămân în sesiunea principală (un agent
+Agenții de review (`reviewer`, `balance`, `ux`) se cer în același mesaj, ca să lucreze în paralel; fiecare spune
+singur „nu mă privește” dacă schimbarea nu atinge partea lui. Toți au oprite uneltele care modifică fișiere
+(`Write`, `Edit`). Bash le rămâne, pentru căutare, `git diff`, meciurile de echilibru și pornirea jocului, cu
+instrucțiunea să nu schimbe nimic din repo. Reparațiile, testele și commit-urile rămân în sesiunea principală (un agent
 care rulează testele ar ascunde exact detaliile de care ai nevoie când pică ceva).
 
 ## Unde e fiecare lucru
@@ -69,7 +73,7 @@ care rulează testele ar ascunde exact detaliile de care ai nevoie când pică c
 | HTTP, antete de securitate / pornirea serverului | `server/app.ts`, `server/index.ts` |
 | Încărcarea serverului / comprimarea fișierelor | `server/load.ts`, `server/compress.ts`, `scripts/compress-dist.ts` |
 | Publicarea: GitHub Pages / Render | `.github/workflows/deploy.yml`, `render.yaml` |
-| Agenții Claude Code (`explorer`, `reviewer`) | `.claude/agents/explorer.md`, `.claude/agents/reviewer.md` |
+| Agenții Claude Code (`explorer`, `reviewer`, `balance`, `ux`) | `.claude/agents/` (câte un fișier `.md` pe agent) |
 | Teste: simulare / multiplayer / securitate / echilibru | `tests/sim.test.ts`, `multiplayer.test.ts`, `security.test.ts`, `balance.ts` |
 | Verificările de pe PR (teste, typecheck, build) | `.github/workflows/ci.yml` |
 
@@ -96,6 +100,7 @@ care rulează testele ar ascunde exact detaliile de care ai nevoie când pică c
    GitHub (`.github/workflows/ci.yml`: „Teste”, „Typecheck și build”); un PR primește merge doar cu ele verzi.
 2. Dacă s-a schimbat o regulă, un preț sau o tastă, actualizează `README.md` în același PR.
 3. Dacă ai adăugat, mutat sau șters un fișier, actualizează tabelul de mai sus și „Structura codului” din `README.md`.
-4. `git fetch origin main`, apoi cere un review agentului `reviewer`. Repară ce găsește și rulează din nou
-   `npm run typecheck` și `npm test`.
+4. `git fetch origin main`, apoi cere review în paralel agenților `reviewer`, `balance` și `ux`. Repară ce găsesc
+   (o problemă de echilibru o spui utilizatorului, nu o reglezi singur) și rulează din nou `npm run typecheck` și
+   `npm test`.
 5. Lucrează pe un branch și deschide un PR: fiecare push pe `main` publică jocul.

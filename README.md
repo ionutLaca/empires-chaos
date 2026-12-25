@@ -23,7 +23,7 @@ Alte comenzi:
 | `npm run build` | Verifică tipurile, creează versiunea finală în `dist/` și o comprimă dinainte (`.br`, `.gz`), ca serverul să nu mai comprime nimic cât rulează meciuri |
 | `npm start` | Pornește serverul de producție: jocul din `dist/` + camerele de multiplayer, pe portul 8787 (sau `PORT`); așa rulează și pe Render |
 | `npm test` | Rulează testele simulării și ale serverului de multiplayer |
-| `npx tsx tests/balance.ts 40` | Simulează 40 de meciuri între 4 calculatoare și arată câte victorii are fiecare civilizație |
+| `npx tsx tests/balance.ts 40` | Simulează 40 de meciuri între 4 calculatoare și arată câte victorii are fiecare civilizație (meciurile se împart pe nucleele procesorului) |
 
 ## Joacă online
 
@@ -432,6 +432,8 @@ tests/
 .claude/agents/        agenții pentru Claude Code (vezi CLAUDE.md)
   explorer.md          răspunde la întrebări despre cod (Haiku, doar citește)
   reviewer.md          review înainte de PR, după regulile proiectului (Opus, citește diff-ul și raportează)
+  balance.md           echilibrul civilizațiilor: main față de branch, cu meciuri între calculatoare (Sonnet)
+  ux.md                interfața: propuneri pentru funcții noi și review cu jocul pornit (Opus)
 ```
 
 ## Plan
