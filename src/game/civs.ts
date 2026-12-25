@@ -195,4 +195,12 @@ export const CIVS: CivDef[] = CIV_INPUTS.map((c) => ({ ...c, units: { ...c.units
 /** Civilizațiile adevărate, pe care le poate primi și calculatorul. */
 export const PLAYABLE_CIVS: CivDef[] = CIVS.filter((c) => !c.testOnly);
 
+/**
+ * Cea mai mare viață a unei unități obișnuite (nu erou) din civilizațiile adevărate. Magazinul nu vinde viață
+ * pentru unități, deci e viața de bază a celei mai rezistente (azi Huscarl-ul vikingilor, 520). Castle Wrath ia
+ * atâta viață unui erou inamic: scapă orice erou care are în acel moment mai multă viață (eroii au 1900–2400 la
+ * nivelul 1, deci moare doar unul deja rănit; nivelurile îi dau viață în plus).
+ */
+export const MAX_UNIT_HP = Math.max(...PLAYABLE_CIVS.flatMap((c) => WAVE_KINDS.map((k) => c.units[k].hp)));
+
 export const CIV_BY_ID: Record<CivId, CivDef> = Object.fromEntries(CIVS.map((c) => [c.id, c])) as Record<CivId, CivDef>;

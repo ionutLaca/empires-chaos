@@ -215,11 +215,12 @@ sunt în `src/game/economy.ts` (`LEVY_BLOCKS`, `LEVY_UNIT_PRICE`, `LEVY_PRICE_ST
 
 ### Abilitățile (gratuite)
 
-Nu costă aur, doar se reîncarcă. Cifrele sunt în `src/game/config.ts` (`CASTLE_WRATH`, `REINFORCEMENTS`).
+Nu costă aur, doar se reîncarcă. Cifrele sunt în `src/game/config.ts` (`CASTLE_WRATH`, `REINFORCEMENTS`); cât ia
+Castle Wrath unui erou e `MAX_UNIT_HP`, în `src/game/civs.ts`.
 
 | Abilitate | Tasta | Ce face | Prima folosire | Reîncărcare |
 |---|---|---|---|---|
-| Castle Wrath | **F** | Ucide unitățile inamice din jurul cetății tale și de pe începutul culoarelor ei; eroii inamici pierd 40% din viața maximă | la 1:00 | 120 s |
+| Castle Wrath | **F** | Ucide unitățile inamice din jurul cetății tale și de pe începutul culoarelor ei; eroii inamici pierd doar atâta viață cât are cea mai rezistentă unitate obișnuită (azi 520, Huscarl-ul vikingilor), deci scapă orice erou care are în acel moment mai multă viață | la 1:00 | 120 s |
 | Reinforcements | **R** | Un val în plus, trimis imediat, cu aceleași unități ca un val normal | la 0:30 | 60 s |
 
 ### Eroii

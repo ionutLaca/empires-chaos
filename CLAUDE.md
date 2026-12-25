@@ -50,7 +50,7 @@ care rulează testele ar ascunde exact detaliile de care ai nevoie când pică c
 
 | Vreau să schimb... | Fișierul |
 |---|---|
-| Valuri, castel, turnuri, Castle Wrath, Reinforcements, Victory Monument (cifre) | `src/game/config.ts` |
+| Valuri, castel, turnuri, Castle Wrath, Reinforcements, Victory Monument (cifre) | `src/game/config.ts` (Wrath contra eroilor: `MAX_UNIT_HP` în `civs.ts`) |
 | Civilizații și statisticile unităților | `src/game/civs.ts` |
 | Aur, prețuri, upgrade-uri, ordinea Conscription | `src/game/economy.ts` |
 | Eroi: aure, abilități, nivele | `src/game/heroes.ts` |

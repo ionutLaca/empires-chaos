@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CIVS, PLAYABLE_CIVS, UNIT_KINDS, type CivId, type UnitKind } from '../src/game/civs';
+import { CIVS, MAX_UNIT_HP, PLAYABLE_CIVS, UNIT_KINDS, WAVE_KINDS, type CivId, type UnitKind } from '../src/game/civs';
 import { COUNTERS, STRONG, WEAK, counterMultiplier, strongAgainst, weakAgainst } from '../src/game/counters';
 import { BASE, BUILDING_DAMAGE_BY_CLASS, CASTLE, CASTLE_WRATH, MAP_MARGIN, MONUMENT, REINFORCEMENTS, SIM_DT, TOWER, WORLD_SIZE, waveComposition } from '../src/game/config';
 import { ECONOMY, EFFECTS, LEVY_ORDER, UPGRADE_BY_ID } from '../src/game/economy';
@@ -1056,14 +1056,34 @@ describe('eroii', () => {
     expect(novaDamage(11)).toBeCloseTo(novaDamage(1) * 2, 3);
   });
 
-  it('Castle Wrath nu ucide pe loc un erou, doar îl rănește', () => {
+  it('Castle Wrath nu ucide pe loc un erou, doar îi ia viața celei mai rezistente unități obișnuite', () => {
     const sim = human0();
     sim.time = CASTLE_WRATH.firstReady;
     const c = sim.players[0].castle;
     const hero = sim.spawnUnit(1, 'hero', c.x + 60, c.y + 150);
     expect(sim.castWrath(0)).toBe(true);
     expect(hero.alive).toBe(true);
-    expect(hero.hp).toBeCloseTo(hero.maxHp * (1 - CASTLE_WRATH.heroDamage));
+    expect(hero.hp).toBeCloseTo(hero.maxHp - MAX_UNIT_HP);
+  });
+
+  it('Castle Wrath omoară un erou care are cel mult atâta viață; cu puțin mai multă, scapă', () => {
+    for (const extra of [0, 1]) {
+      const sim = human0();
+      sim.time = CASTLE_WRATH.firstReady;
+      const c = sim.players[0].castle;
+      const hero = sim.spawnUnit(1, 'hero', c.x + 60, c.y + 150);
+      hero.hp = MAX_UNIT_HP + extra;
+      expect(sim.castWrath(0)).toBe(true);
+      expect(hero.alive).toBe(extra > 0);
+      if (extra > 0) expect(hero.hp).toBeCloseTo(extra);
+    }
+  });
+
+  it('daunele Castle Wrath pentru eroi sunt viața celei mai rezistente unități obișnuite (fără Atlanteans)', () => {
+    const hps = PLAYABLE_CIVS.flatMap((civ) => WAVE_KINDS.map((k) => civ.units[k].hp));
+    expect(MAX_UNIT_HP).toBe(Math.max(...hps));
+    // Orice unitate obișnuită are cel mult atâta viață, deci Wrath ar ucide-o oricum; eroii au mai multă.
+    for (const civ of PLAYABLE_CIVS) expect(civ.units.hero.hp).toBeGreaterThan(MAX_UNIT_HP);
   });
 
   it('calculatorul cumpără eroul în timpul meciului', () => {
