@@ -52,9 +52,17 @@ export function dist(a: Vec, b: Vec): number {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
-/** Baza vizată de fiecare culoar al unei baze: vecinul din dreapta, vecinul din stânga, opusul (prin centru). */
+/** Baza vizată de fiecare culoar al unei baze: vecinul următor (în sensul acelor de ceasornic), cel dinainte, opusul (prin centru). */
 export function laneTargets(slot: number): number[] {
   return [(slot + 1) % 4, (slot + 3) % 4, (slot + 2) % 4];
+}
+
+/** Culoarele unei baze, de la stânga la dreapta, așa cum se văd din castel când privești spre centrul hărții. */
+export const LANE_NAMES = ['Left', 'Middle', 'Right'];
+
+/** Baza de la capătul fiecărui culoar, în ordinea din LANE_NAMES. */
+export function lanesLeftToRight(slot: number): number[] {
+  return [(slot + 1) % 4, (slot + 2) % 4, (slot + 3) % 4];
 }
 
 /**
