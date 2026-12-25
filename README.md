@@ -424,7 +424,7 @@ tests/
   balance.ts           scriptul de echilibrare (nu rulează la npm test)
 .claude/agents/        agenții pentru Claude Code (vezi CLAUDE.md)
   explorer.md          răspunde la întrebări despre cod (Haiku, doar citește)
-  reviewer.md          review înainte de PR, după regulile proiectului (Opus, doar citește)
+  reviewer.md          review înainte de PR, după regulile proiectului (Opus, citește diff-ul și raportează)
 ```
 
 ## Plan

@@ -38,8 +38,9 @@ din repo. Pentru texte și cifre exacte, caută cu grep. Dacă Graphify nu e dis
 | `explorer` | Haiku (rapid) | Întrebări despre cod unde contează doar răspunsul: unde e ceva, cum merge o regulă, cine apelează o funcție. Caută cu Graphify și întoarce `fișier:rând`, fără să umple conversația principală. |
 | `reviewer` | Opus | După ce termini o schimbare, înainte de PR: citește diff-ul față de `main` și verifică regulile de mai jos. |
 
-Amândoi doar citesc. Reparațiile, testele și commit-urile rămân în sesiunea principală (un agent care rulează testele
-ar ascunde exact detaliile de care ai nevoie când pică ceva).
+Amândoi au oprite uneltele care modifică fișiere (`Write`, `Edit`). Bash le rămâne, pentru căutare și `git diff`,
+cu instrucțiunea să nu schimbe nimic. Reparațiile, testele și commit-urile rămân în sesiunea principală (un agent
+care rulează testele ar ascunde exact detaliile de care ai nevoie când pică ceva).
 
 ## Unde e fiecare lucru
 
@@ -91,7 +92,8 @@ ar ascunde exact detaliile de care ai nevoie când pică ceva).
 ## Înainte să termini o schimbare
 
 1. `npm run typecheck` și `npm test` trec. Pentru o regulă nouă, adaugă un test în `tests/`.
-   Apoi cere un review agentului `reviewer` și repară ce găsește.
 2. Dacă s-a schimbat o regulă, un preț sau o tastă, actualizează `README.md` în același PR.
 3. Dacă ai adăugat, mutat sau șters un fișier, actualizează tabelul de mai sus și „Structura codului” din `README.md`.
-4. Lucrează pe un branch și deschide un PR: fiecare push pe `main` publică jocul.
+4. `git fetch origin main`, apoi cere un review agentului `reviewer`. Repară ce găsește și rulează din nou
+   `npm run typecheck` și `npm test`.
+5. Lucrează pe un branch și deschide un PR: fiecare push pe `main` publică jocul.

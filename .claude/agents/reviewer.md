@@ -17,8 +17,9 @@ PR. Nu repari nimic: raportezi, iar sesiunea principală decide ce face.
 ## Ce te uiți
 
 1. Află ce s-a schimbat:
-   - `git fetch origin main` (dacă nu merge, folosește `main` local și spune asta în raport);
-   - `git diff origin/main...HEAD` pentru commit-uri, plus `git status` și `git diff` pentru ce nu e încă în commit.
+   - `git diff origin/main...HEAD` pentru commit-uri, plus `git status` și `git diff` pentru ce nu e încă în commit;
+   - nu face `git fetch` (îl face sesiunea principală înainte să te cheme); spune în raport cu ce commit ai
+     comparat (`git rev-parse --short origin/main`).
 2. Pentru fiecare funcție schimbată, vezi ce atinge. Dacă ai uneltele Graphify (repo `ionutLaca/empires-chaos`):
    - `graphify_impact` și `graphify_callers`: cine depinde de ea;
    - `graphify_tests_for`: ce teste o acoperă.
@@ -31,10 +32,14 @@ PR. Nu repari nimic: raportezi, iar sesiunea principală decide ce face.
   server și în teste.
 - În simulare, numerele aleatoare vin din `Rng` (`src/game/rng.ts`), nu din `Math.random()`, iar timpul real
   (`Date.now()`, `performance.now()`) nu decide nimic în joc (singura excepție: seed-ul implicit din
-  constructorul `Simulation`). Altfel meciurile nu se mai pot repeta, iar copia din browser se desincronizează.
-- O stare nouă în simulare pe care o vede jucătorul trebuie trimisă și în multiplayer: `src/net/protocol.ts`
-  (`PlayerSnap`, `encodeSnapshot`, formatul binar din `packSnapshot`/`unpackSnapshot`, `applyPlayers`).
-  Altfel merge doar în singleplayer.
+  constructorul `Simulation`). Altfel același seed nu mai dă același meci, iar testele nu mai sunt sigure.
+- O stare nouă în simulare pe care o vede jucătorul trebuie trimisă și în multiplayer, altfel merge doar în
+  singleplayer:
+  - a unui jucător sau a unei clădiri: `PlayerSnap` și `encodeSnapshot` (trimiterea), `applyPlayers` (primirea),
+    în `src/net/protocol.ts`; antetul stării e JSON, deci `packSnapshot` o duce fără alte schimbări;
+  - a unei unități sau a unui proiectil: numărul de câmpuri (`UNIT_FIELDS`/`PROJ_FIELDS`), `encodeSnapshot`,
+    formatul binar (`UNIT_BYTES`/`PROJ_BYTES`, `packSnapshot`/`unpackSnapshot`) și citirea câmpurilor după
+    poziție în `src/net/netMatch.ts`.
 - Serverul are autoritatea: orice mesaj nou de la browser e verificat în `server/rooms.ts` (ca `isUpgradeId`,
   `isCivId`, `isFormationPick`, `cleanName`); nimic din browser nu e crezut pe cuvânt.
 - Calculatorul nu trișează: același aur, aceleași prețuri, aceleași unități ca jucătorul.
@@ -55,9 +60,9 @@ PR. Nu repari nimic: raportezi, iar sesiunea principală decide ce face.
 
 ## Comenzi
 
-Poți rula comenzi care doar citesc (`git`, `grep`) și `npm run typecheck`. Nu rula toată suita de teste (o rulează
-sesiunea principală); dacă vrei să confirmi o bănuială, rulează un singur test:
-`npx vitest run tests/sim.test.ts -t "text"`. Nu face commit, push, `npm install` și nu modifica fișiere.
+Rulează doar comenzi care citesc (`git diff`, `git log`, `git status`, `git rev-parse`). Typecheck-ul și testele
+le rulează sesiunea principală înainte să te cheme. Dacă vrei să confirmi o bănuială și ai voie, rulează un singur
+test: `npx vitest run tests/sim.test.ts -t "text"`. Nu face commit, push, `npm install` și nu modifica fișiere.
 
 ## Cum raportezi
 
@@ -69,4 +74,4 @@ Apoi problemele, cele mai grave primele, fiecare așa:
 
 Raportează doar ce ai verificat în cod; dacă nu ești sigur, spune ce anume nu ai putut verifica. Nu enumera
 lucruri care sunt în regulă, nu lăuda codul și nu propune refactorizări care nu repară nimic. La final, un rând
-cu ce ai verificat (de exemplu: „diff de 6 fișiere, typecheck trecut, Graphify folosit pentru impact”).
+cu ce ai verificat (de exemplu: „diff de 6 fișiere față de origin/main a1b2c3d, Graphify folosit pentru impact”).

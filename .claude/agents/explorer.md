@@ -22,20 +22,20 @@ nu de tot ce ai citit: păstrează căutarea la tine și trimite înapoi doar co
    - ce poate strica o schimbare: `graphify_impact`;
    - ce teste o acoperă: `graphify_tests_for`;
    - de ce depinde un fișier și cine depinde de el: `graphify_file_neighbors`.
-   Graful e construit dintr-un anumit commit (`commitSha`). Compară-l cu `git rev-parse HEAD`; pentru fișierele
-   schimbate de atunci (`git diff --name-only <commitSha>`), citește fișierul din repo.
-2. Fără Graphify, sau pentru texte și cifre exacte: tabelul „Unde e fiecare lucru” din `CLAUDE.md`, apoi Grep.
+   Graful e construit dintr-un anumit commit (`commitSha`) și poate fi mai vechi decât codul din repo: înainte să
+   dai un `fișier:rând`, verifică-l citind fișierul.
+2. Fără Graphify, sau pentru texte și cifre exacte: tabelul „Unde e fiecare lucru” din `CLAUDE.md`, apoi
+   `grep -rn "text" src server tests` (sau `rg`).
 3. Fișierele mari (`src/game/sim.ts`, `src/main.ts`) citește-le doar pe bucăți, în jurul rândurilor găsite.
 
-Poți rula doar comenzi care citesc (`git log`, `git diff`, `git rev-parse`, `grep`). Nu modifica fișiere, nu
-instala nimic și nu rula teste.
+Bash e doar pentru căutare și citire (`grep`, `rg`, `git log`, `git diff`, `git rev-parse`). Nu modifica
+fișiere, nu instala nimic și nu rula teste.
 
 ## Cum răspunzi
 
 - Întâi răspunsul, în una-două propoziții.
 - Apoi locurile din cod, câte unul pe rând: `cale/fișier.ts:rând` și ce face acolo, într-o propoziție.
 - Cod citat doar dacă e nevoie, cel mult câteva rânduri.
-- La final, dacă e cazul, ce n-ai găsit sau de ce nu ești sigur (de exemplu: „graful e de la commitul X, iar
-  fișierul s-a schimbat de atunci; am citit varianta din repo”).
+- La final, dacă e cazul, ce n-ai găsit sau de ce nu ești sigur, și de la ce commit era graful, dacă l-ai folosit.
 
 Ține răspunsul sub 30 de rânduri. Nu propune schimbări decât dacă ți se cere.
