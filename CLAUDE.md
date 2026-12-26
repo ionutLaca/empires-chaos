@@ -50,9 +50,9 @@ care rulează testele ar ascunde exact detaliile de care ai nevoie când pică c
 
 | Vreau să schimb... | Fișierul |
 |---|---|
-| Valuri, castel, turnuri, Castle Wrath, Reinforcements, Victory Monument (cifre) | `src/game/config.ts` (Wrath contra eroilor: `MAX_UNIT_HP` în `civs.ts`) |
+| Valuri, castel, turnuri, barăci, Castle Wrath, Reinforcements, Victory Monument (cifre) | `src/game/config.ts` (Wrath contra eroilor: `MAX_UNIT_HP` în `civs.ts`) |
 | Civilizații și statisticile unităților | `src/game/civs.ts` |
-| Aur, prețuri, upgrade-uri, ordinea Conscription | `src/game/economy.ts` |
+| Aur, prețuri, upgrade-uri (la castel sau la o baracă), ordinea Conscription | `src/game/economy.ts` |
 | Eroi: aure, abilități, nivele | `src/game/heroes.ts` |
 | Battle Formations | `src/game/formations.ts` |
 | Cine bate pe cine | `src/game/counters.ts` |
@@ -60,11 +60,14 @@ care rulează testele ar ascunde exact detaliile de care ai nevoie când pică c
 | Culoare, porți, pe unde se poate merge | `src/game/map.ts` |
 | Mișcare, luptă, ținte, eliminare (logica meciului) | `src/game/sim.ts` |
 | Căutarea unităților apropiate / numere aleatoare cu seed | `src/game/spatial.ts`, `src/game/rng.ts` |
-| Meniul, panoul lateral, magazinul, tastele | `src/main.ts`, `index.html`, `src/style.css` |
+| Meniul, panoul lateral, jurnalul, tastele | `src/main.ts`, `index.html`, `src/style.css` |
+| „Your fortress” din panou: filele castelului și ale barăcilor, magazinul lor | `src/fortress.ts` (ajutoare de HTML: `src/dom.ts`) |
 | Pauza și viteza | `src/match.ts` |
 | Ecranul de statistici / iconițele „i” | `src/stats.ts`, `src/infoTip.ts` |
 | Scena 3D și camera | `src/render3d/Renderer3D.ts`, `src/render3d/camera.ts` |
 | Cum arată terenul, cetățile, unitățile, monumentul | `src/render3d/terrain.ts`, `castles.ts`, `units.ts`, `monument.ts` |
+| Clădirile fiecărui imperiu (castel, turn, baracă, zid) | `src/render3d/architecture.ts` |
+| Clădirile care se apasă pe hartă și inelul lor | `src/render3d/buildingPicker.ts` |
 | Efectele abilităților / textul de pe iarbă (oprit) | `src/render3d/heroFx.ts`, `wrath.ts`, `prank.ts` |
 | Ajutoare 3D: culori, geometrii, coordonate | `src/render3d/materials.ts`, `coords.ts` |
 | Mesajele dintre browser și server | `src/net/protocol.ts` |
@@ -86,6 +89,8 @@ care rulează testele ar ascunde exact detaliile de care ai nevoie când pică c
   singleplayer.
 - **Calculatorul nu trișează:** același aur, aceleași prețuri, aceleași unități ca jucătorul.
 - **Castle Wrath și Reinforcements sunt gratuite**, cu reîncărcare de 120 s și 60 s.
+- **Tier-ul și Conscription sunt ale fiecărei barăci** (`player.barracks[].levels`) și contează doar pe culoarul ei;
+  restul upgrade-urilor sunt ale castelului (`player.levels`). În comenzi, `lane` e baza spre care duce culoarul, nu 0–2.
 - **Mai mulți jucători pot alege aceeași civilizație** în multiplayer.
 - **Atlanteans e doar pentru teste** (`?test` în adresă); nu apare în meniu.
 

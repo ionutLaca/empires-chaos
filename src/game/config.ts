@@ -1,7 +1,7 @@
 // Constante globale ale jocului. Toate distanțele sunt în unități de lume (pixeli la zoom 1).
 
 // Scara: un pedestraș are cam 15 unități înălțime (≈ 1,8 m), deci o unitate de lume ≈ 12 cm.
-// Culoarul are ≈ 10 m lățime, zidul cetății ≈ 4 m înălțime, turnul ≈ 9 m, donjonul ≈ 16 m.
+// Culoarul are ≈ 10 m lățime, zidul cetății ≈ 4 m înălțime, turnul ≈ 9 m, baraca ≈ 4 m, castelul ≈ 11–14 m.
 
 export const WORLD_SIZE = 1800;
 /** Distanța de la marginea lumii până la culoarele de pe margini (și până la castele). */

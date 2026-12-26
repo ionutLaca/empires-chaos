@@ -62,6 +62,13 @@ const taper = (w: number, h: number, d: number, topW: number, topD: number, x: n
     if (v.y > 0) v.set((Math.sign(v.x) * topW) / 2, v.y, (Math.sign(v.z) * topD) / 2);
   }).translate(x, y + h / 2, z);
 
+/** Trunchi ascuțit la vârf, pentru palisade. Capetele n-au capac: cel de jos e în pământ. */
+const stake = (r: number, h: number, x: number, y: number, z: number, color: number): Part =>
+  bend(new THREE.CylinderGeometry(0.1, r, h, 6, 2, true), color, (v) => {
+    // Inelul din mijloc urcă aproape de vârf și se lățește: până acolo trunchiul e drept.
+    if (Math.abs(v.y) < 0.01) v.multiplyScalar(r / Math.hypot(v.x, v.z)).setY(h / 2 - r * 2.2);
+  }).translate(x, y + h / 2, z);
+
 /** Grindă între două puncte. */
 function beam(a: Point, b: Point, thick: number, color: number): Part {
   const from = new THREE.Vector3(...a);
@@ -94,8 +101,8 @@ const flag = (x: number, y: number, z: number, h: number, w: number, team: numbe
 
 /*
  * Castelul ca o principia (sediul din mijlocul unui castru): portic cu fronton, bazilică și, în spate, un turn cu
- * acvila legiunii. Turnurile sunt ca pe Columna lui Traian: pătrate, cu galerie de lemn și acoperiș de țiglă.
- * Baraca e joasă, văruită, cu soclu roșu și portic în față, ca barăcile din castre.
+ * acvila legiunii. Turnurile sunt cele de pază de pe limes: pătrate și văruite, ca să se vadă de departe, cu galerie de
+ * lemn (ca pe Columna lui Traian) și acoperiș de țiglă. Baraca e joasă, văruită, cu soclu roșu și portic în față.
  */
 const ROMAN = { stone: 0xc4b89f, stoneDark: 0x9b907d, brick: 0xa8573b, plaster: 0xede5d2, socle: 0x963a2a, tile: 0xb4552f };
 
@@ -153,8 +160,8 @@ const ROMANS: Architecture = {
   ],
   tower: (team) => [
     box(30, 3, 30, 0, 0, 0, ROMAN.stoneDark),
-    taper(27, 42, 27, 24.5, 24.5, 0, 3, 0, ROMAN.stone),
-    ...[13, 28].map((y) => box(27, 1.8, 27, 0, y, 0, ROMAN.brick)),
+    taper(27, 42, 27, 24.5, 24.5, 0, 3, 0, ROMAN.plaster),
+    box(27.4, 7, 27.4, 0, 3, 0, ROMAN.socle),
     ...onFourSides(() => [box(0.8, 7, 3, 13, 33, 0, DARK)]),
     box(0.8, 12, 7, 13.6, 3, 0, WOOD_DARK),
     // galeria de lemn, cu balustrada în X
@@ -203,28 +210,35 @@ const ROMANS: Architecture = {
 // ---------------------------------------------------------------- daci
 
 /*
- * Castelul după cetățile din Munții Orăștiei: terasă cu zid din blocuri de calcar legate cu grinzi (murus dacicus) și un
- * turn-locuință ca la Costești, cu etajul din lemn și lut și acoperiș înalt de șindrilă. Pe terasă, „Soarele de
- * andezit” de la Sarmizegetusa Regia. Stindardul e draco: cap de lup din metal, cu coadă de pânză umflată de vânt.
+ * Castelul după cetățile din Munții Orăștiei: terasă cu zid din blocuri mari de calcar (murus dacicus, cu parapet de
+ * lemn) și un turn-locuință ca la Costești-Cetățuie: jos calcar, deasupra cărămidă slab arsă, etaj cu galerie de lemn,
+ * scară monumentală de calcar și acoperiș înalt. Pe terasă, „Soarele de andezit” de la Sarmizegetusa Regia.
+ * Stindardul e draco: cap de lup din metal, cu coadă de pânză umflată de vânt.
  */
-const DACIAN = { stone: 0xd2c8b1, stoneDark: 0xb0a68f, daub: 0xddc89d, shingle: 0x6d5a46, andesite: 0x868b94, silver: 0xc3c7cc };
+const DACIAN = { stone: 0xd6ccb6, stoneDark: 0xbfb59f, joint: 0x8f8672, brick: 0xb27a55, daub: 0xddc89d, roof: 0x6d5a46, andesite: 0x868b94, silver: 0xc3c7cc };
 
-/** Bloc de zidărie dacică: rânduri de piatră și capetele grinzilor de legătură, ieșite puțin din zid. */
+/** Zidărie din blocuri mari de calcar, fără mortar: rânduri cu rosturile decalate. */
 function murus(w: number, h: number, d: number, x: number, y: number, z: number): Part[] {
-  const rows = Math.max(1, Math.round(h / 7));
+  const rows = Math.max(1, Math.round(h / 6));
   const rowH = h / rows;
-  const heads = (len: number) => spread(Math.max(2, Math.round(len / 11)), len / 2 - 4);
-  return Array.from({ length: rows }, (_, i) => i).flatMap((i) => [
-    box(w - i * 0.5, rowH, d - i * 0.5, x, y + i * rowH, z, i % 2 ? DACIAN.stoneDark : DACIAN.stone),
-    ...(i < rows - 1 || rows === 1
-      ? [...heads(d).map((dz) => box(w + 1, 1.7, 1.7, x, y + (i + 1) * rowH - 2.6, z + dz, WOOD_DARK)), ...heads(w).map((dx) => box(1.7, 1.7, d + 1, x + dx, y + (i + 1) * rowH - 2.6, z, WOOD_DARK))]
-      : []),
-  ]);
+  /** Rosturile dintre blocurile unui rând, pe o latură de lungime `len`. */
+  const joints = (len: number, i: number) => {
+    const n = Math.max(2, Math.round(len / 11));
+    return Array.from({ length: n - (i % 2) }, (_, k) => -len / 2 + ((k + (i % 2 ? 1 : 0.5)) * len) / n);
+  };
+  return Array.from({ length: rows }, (_, i) => i).flatMap((i) => {
+    const [rw, rd, ry] = [w - i * 0.5, d - i * 0.5, y + i * rowH];
+    return [
+      box(rw, rowH, rd, x, ry, z, i % 2 ? DACIAN.stoneDark : DACIAN.stone),
+      ...joints(d, i).map((dz) => box(rw + 0.3, rowH, 0.6, x, ry, z + dz, DACIAN.joint)),
+      ...joints(w, i).map((dx) => box(0.6, rowH, rd + 0.3, x + dx, ry, z, DACIAN.joint)),
+    ];
+  });
 }
 
-/** Acoperiș înalt de șindrilă, în patru ape, din straturi suprapuse; `ridge` e lungimea coamei (pe z). */
-function shingleRoof(w: number, h: number, d: number, ridge: number, x: number, y: number, z: number, team: number, layers: number): Part[] {
-  const color = mix(DACIAN.shingle, team, 0.6);
+/** Acoperiș înalt în patru ape, din straturi suprapuse; `ridge` e lungimea coamei (pe z). */
+function layeredRoof(w: number, h: number, d: number, ridge: number, x: number, y: number, z: number, team: number, layers: number): Part[] {
+  const color = mix(DACIAN.roof, team, 0.6);
   const at = (t: number) => [w + (1.5 - w) * t, d + (ridge - d) * t] as const;
   return Array.from({ length: layers }, (_, i) => {
     const [w0, d0] = at(i / layers);
@@ -268,8 +282,10 @@ const DACIANS: Architecture = {
       beam([30 + Math.cos(a) * 3.4, 17.5, Math.sin(a) * 3.4], [30 + Math.cos(a) * 9.4, 17.5, Math.sin(a) * 9.4], 0.7, DACIAN.stone),
     ),
     // turnul-locuință
-    ...murus(50, 42, 50, -16, 16, 0),
-    box(1, 15, 9, 8.8, 16, 0, WOOD_DARK),
+    ...murus(52, 18, 52, -16, 16, 0),
+    box(48, 24, 48, -16, 34, 0, DACIAN.brick),
+    ...onFourSides(() => [-12, 12].map((z) => box(0.8, 8, 5, 24.1, 43, z, DARK))).map((p) => p.translate(-16, 0, 0)),
+    box(1, 15, 9, 10, 16, 0, WOOD_DARK),
     box(60, 2.4, 60, -16, 58, 0, WOOD),
     ...timberFrame(43, 17, 43, -16, 60.4, 0),
     ...onFourSides(() => [
@@ -277,20 +293,21 @@ const DACIANS: Architecture = {
       ...spread(7, 28.6).map((z) => box(1.6, z === -28.6 || z === 28.6 ? 17 : 6.5, 1.6, 28.6, 60.4, z, WOOD_DARK)),
       ...[-10, 0, 10].map((z) => box(0.8, 7, 4, 22, 64, z, DARK)),
     ]).map((p) => p.translate(-16, 0, 0)),
-    ...shingleRoof(68, 40, 68, 9, -16, 77, 0, team, 5),
+    ...layeredRoof(68, 40, 68, 9, -16, 77, 0, team, 5),
     ...draco(-16, 113, 0, 12, team),
     // două turnuri mici, la colțurile din față ale terasei
     ...SIDES.flatMap((s) => [
       ...murus(21, 21, 21, 28, 16, s * 29),
       box(25, 1.6, 25, 28, 37, s * 29, WOOD),
       ...timberFrame(18, 10, 18, 28, 38.6, s * 29),
-      ...shingleRoof(29, 19, 29, 2, 28, 48.6, s * 29, team, 3),
+      ...layeredRoof(29, 19, 29, 2, 28, 48.6, s * 29, team, 3),
       ...draco(44, 0, s * 15, 46, team),
     ]),
   ],
   tower: (team) => [
-    ...murus(29, 28, 29, 0, 0, 0),
-    box(0.8, 12, 7, 14.7, 0, 0, WOOD_DARK),
+    ...murus(30, 16, 30, 0, 0, 0),
+    box(27, 12, 27, 0, 16, 0, DACIAN.brick),
+    box(0.8, 12, 7, 15.1, 0, 0, WOOD_DARK),
     box(33, 2, 33, 0, 28, 0, WOOD),
     ...timberFrame(22, 15, 22, 0, 30, 0),
     ...onFourSides(() => [
@@ -299,42 +316,39 @@ const DACIANS: Architecture = {
       ...[-7.6, 0, 7.6].map((z) => box(1.3, 5, 1.3, 15.4, 30, z, WOOD_DARK)),
       box(0.8, 6.5, 4.4, 11.5, 34, 0, DARK),
     ]),
-    ...shingleRoof(38, 25, 38, 1.5, 0, 45, 0, team, 4),
+    ...layeredRoof(38, 25, 38, 1.5, 0, 45, 0, team, 4),
     post(0.9, 6, 0, 69, 0, WOOD_DARK, 0.2, 5),
   ],
   barracks: (team) => [
     ...murus(34, 5.5, 50, -2, 0, 0),
     ...timberFrame(26, 12, 43, -3, 5.5, 0),
-    ...shingleRoof(37, 21, 54, 27, -3, 17.5, 0, team, 4),
+    ...layeredRoof(37, 21, 54, 27, -3, 17.5, 0, team, 4),
     // coama, cu capetele cioplite
     box(1.8, 1.6, 31, -3, 38, 0, WOOD_DARK),
     ...SIDES.map((s) => beam([-3, 38.4, s * 15], [-3, 42, s * 18], 1.6, WOOD_DARK)),
     // pridvorul din față, cu ușa
     box(0.8, 10, 7, 10.4, 5.5, 0, DARK),
     ...SIDES.map((s) => box(1.8, 13, 1.8, 20, 0, s * 6.6, WOOD_DARK)),
-    ...turn([taper(18, 8, 17, 0, 17, 0, 0, 0, mix(DACIAN.shingle, team, 0.6))], Math.PI / 2, 14, 13, 0),
+    ...turn([taper(18, 8, 17, 0, 17, 0, 0, 0, mix(DACIAN.roof, team, 0.6))], Math.PI / 2, 14, 13, 0),
     box(9, 4, 9, 18.5, 0, 0, DACIAN.stone),
     ...SIDES.flatMap((s) => [box(0.8, 5, 4, 10.4, 9, s * 13, DARK)]),
     ...draco(18.5, 0, -19, 36, team),
   ],
   wall: (len, i) => [
-    box(11.4, 11, len, 0, 0, 0, i % 2 ? DACIAN.stone : DACIAN.stoneDark),
-    box(10.8, 10, len, 0, 11, 0, i % 2 ? DACIAN.stoneDark : DACIAN.stone),
-    box(12.6, 1.9, 1.9, 0, 8.4, 0, WOOD_DARK),
-    box(12, 1.9, 1.9, 0, 17.4, len / 2, WOOD_DARK),
+    // trei rânduri de blocuri, cu rosturile decalate
+    ...[0, 1, 2].flatMap((row) => [
+      box(11.6 - row * 0.5, 7, len, 0, row * 7, 0, (i + row) % 2 ? DACIAN.stone : DACIAN.stoneDark),
+      box(11.9 - row * 0.5, 7, 0.6, 0, row * 7, row % 2 ? 0 : len / 2, DACIAN.joint),
+    ]),
     box(7, 1.4, len, -2.2, 21, 0, WOOD),
     // parapet din pari ascuțiți
-    ...[-1, 0, 1].flatMap((k) => {
-      const h = 9.5 + ((i + k + 1) % 2) * 1.3;
-      const color = (i + k) % 2 ? WOOD : 0x7d5936;
-      return [box(1.8, h, len / 3 - 0.3, 3.6, 21, (k * len) / 3, color), taper(1.8, 2.4, len / 3 - 0.3, 1.2, 0, 3.6, 21 + h, (k * len) / 3, color)];
-    }),
+    ...[-1, 0, 1].map((k) => stake(len / 6, 12 + ((i + k + 1) % 2) * 1.3, 3.6, 21, (k * len) / 3, (i + k) % 2 ? WOOD : 0x7d5936)),
   ],
   gatePost: (team) => [
     ...murus(20, 28, 20, 0, 0, 0),
     box(23, 1.8, 23, 0, 28, 0, WOOD),
     ...timberFrame(16, 9, 16, 0, 29.8, 0),
-    ...shingleRoof(26, 16, 26, 1.5, 0, 38.8, 0, team, 3),
+    ...layeredRoof(26, 16, 26, 1.5, 0, 38.8, 0, team, 3),
   ],
   rubble: [DACIAN.stoneDark, WOOD],
 };
@@ -342,9 +356,9 @@ const DACIANS: Architecture = {
 // ---------------------------------------------------------------- egipteni
 
 /*
- * Castelul ca un templu din Regatul Nou: doi piloni cu cornișă răsfrântă și catarge cu flamuri, obeliscuri de granit roz
- * și sala hipostilă în spate. Zidul e ca la fortăreața Buhen: cărămidă nearsă, văruită, cu contraforturi și creneluri
- * rotunjite. Baraca e joasă, cu acoperiș-terasă și umbrar de pânză.
+ * Castelul ca un templu fortificat din Regatul Nou (Medinet Habu): doi piloni cu cornișă răsfrântă și catarge cu flamuri,
+ * obeliscuri de granit roz și sala hipostilă în spate. Zidul e gros, din cărămidă nearsă tencuită, cu contraforturi și
+ * creneluri rotunjite. Baraca e joasă, cu acoperiș-terasă și umbrar de pânză.
  */
 const EGYPT = { lime: 0xeadbb6, shade: 0xc7ab78, brick: 0xb58a55, sand: 0xd8bc86, granite: 0xc48a76, blue: 0x2d6b8f, red: 0xa8432d };
 
@@ -444,9 +458,10 @@ const EGYPTIANS: Architecture = {
 // ---------------------------------------------------------------- vikingi
 
 /*
- * Cetatea ca la Trelleborg: val de pământ rotund, cu palisadă din trunchiuri ascuțite. Baraca e casa lungă de acolo:
- * pereți arcuiți ca o corabie, coamă curbă, proptele pe margini și capete de dragon la frontoane. Castelul e sala
- * mare a unui rege (ca la Lejre), pe o movilă. Pe pereți stau scuturi, iar steagul e cel cu corbul.
+ * Cetatea ca la Trelleborg: val de pământ rotund, cu fața din stejar și palisadă deasupra, și turnuri de lemn la porți.
+ * Baraca e casa lungă de acolo: pereți arcuiți ca o corabie, sprijiniți pe un rând de proptele înclinate, coamă curbă
+ * și capete de dragon la frontoane. Castelul e sala mare a unui rege (ca la Lejre), pe o movilă. Pe pereți stau
+ * scuturi, iar steagul e cel cu corbul.
  */
 const VIKING = { oak: 0x8b6540, oakDark: 0x523720, shingle: 0x5f4a36, turf: 0x66853d, turfDark: 0x557233, cream: 0xe9ddbd, iron: 0x8b8f94 };
 
@@ -518,7 +533,7 @@ const VIKINGS: Architecture = {
     paint(new THREE.CylinderGeometry(41, 41, 1, 30).translate(0, 18.2, 0), VIKING.oak),
     ...Array.from({ length: 52 }, (_, i) => (i / 52) * Math.PI * 2)
       .filter((a) => Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) > 0.32)
-      .flatMap((a) => [post(2.3, 24, Math.cos(a) * 43, 5, Math.sin(a) * 43, VIKING.oak, 2.3, 6), post(2.3, 4, Math.cos(a) * 43, 29, Math.sin(a) * 43, VIKING.oakDark, 0.2, 6)]),
+      .map((a) => stake(2.3, 28, Math.cos(a) * 43, 5, Math.sin(a) * 43, VIKING.oak)),
     ...[0, 1, 2, 3, 4].map((i) => box(4, 18 - i * 3.6, 20, 41 + i * 2.8, 0, 0, i % 2 ? WOOD : VIKING.oak)),
     ...longhouse(42, 20, 48, 70, 18.6, team),
     // pridvorul intrării, cu dragon
@@ -561,14 +576,14 @@ const VIKINGS: Architecture = {
     ...raven(20, 0, -15, 36, 0.9, team),
   ],
   wall: (len, i) => [
-    taper(17, 15, len + 0.6, 10, len + 0.3, 0, 0, 0, i % 2 ? VIKING.turf : VIKING.turfDark),
-    box(6, 1.4, len, -1.8, 21, 0, WOOD),
-    ...[-1, 0, 1].flatMap((k) => {
-      const h = 31 + ((i * 7 + k * 3 + 9) % 3) * 1.2;
-      const color = (i + k) % 2 ? VIKING.oak : 0x7c5835;
-      return [post(len / 6 + 0.1, h, 3.2, 0, (k * len) / 3, color, len / 6 + 0.1, 6), post(len / 6 + 0.1, 3.6, 3.2, h, (k * len) / 3, color, 0.1, 6)];
+    // spre interior valul e o pantă de iarbă; în afară, trunchiurile de stejar coboară până jos
+    taper(14, 20, len + 0.6, 7, len + 0.3, -3, 0, 0, i % 2 ? VIKING.turf : VIKING.turfDark),
+    box(7, 1.2, len, -1.6, 20, 0, WOOD),
+    ...[-1, 0, 1].map((k) => {
+      const h = 34 + ((i * 7 + k * 3 + 9) % 3) * 1.2;
+      return stake(len / 6 + 0.1, h, 3.6, 0, (k * len) / 3, (i + k) % 2 ? VIKING.oak : 0x7c5835);
     }),
-    box(1.4, 2, len, 5, 25, 0, VIKING.oakDark),
+    ...[12, 25].map((y) => box(1.4, 2, len, 5.2, y, 0, VIKING.oakDark)),
   ],
   gatePost: (team) => [
     taper(20, 38, 20, 16, 16, 0, 0, 0, VIKING.oak),

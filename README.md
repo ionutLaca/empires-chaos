@@ -48,8 +48,8 @@ Dacă miști camera în timpul coborârii, sare direct la castel și te ascultă
 reintră într-un meci început, are jocul în alt tab când pornește meciul sau și-a setat sistemul pe mișcare redusă.
 
 Restul hărții se vede cu zoom out, iar **H** (pe telefon și tabletă, butonul cu un castel din stânga jos a hărții)
-readuce camera la castel. Harta fiind rotită altfel pentru fiecare, butoanele eroului spun **Left / Middle / Right**,
-cum se văd din castelul tău, nu direcțiile de pe busolă.
+readuce camera la castel. Harta fiind rotită altfel pentru fiecare, barăcile (și culoarele lor) se numesc
+**Left / Middle / Right**, cum se văd din castelul tău, nu după direcțiile de pe busolă.
 
 În timpul meciului nu există pauză și viteză (meciul e comun). Dacă cineva închide pagina sau pierde conexiunea,
 calculatorul îi preia imperiul până revine: intră din nou în aceeași cameră (același browser) și își primește
@@ -137,15 +137,19 @@ propriul joc. Dacă vom avea vreodată clasament, se numără doar meciurile rul
 ## Cum se joacă
 
 - Alegi o civilizație; celelalte trei sunt controlate de calculator.
-- La fiecare 18 secunde, fiecare castel trimite un val de unități pe cele 3 culoare ale sale:
-  două pe marginile hărții, prin colțuri (spre vecini), și unul prin centru (spre baza opusă).
+- Din fiecare castel pleacă 3 culoare: două pe marginile hărții, prin colțuri (spre vecini), și unul prin centru
+  (spre baza opusă). La fiecare 18 secunde, din **baraca** fiecărui culoar iese un val de unități.
 - Fiecare castel stă într-o **cetate**: un zid rotund cu câte o poartă pentru fiecare culoar.
   Fiecare poartă e păzită de **2 turnuri de apărare** (6 turnuri pe cetate), în fața zidului, de o parte și de alta a culoarului.
+  Între ele, pe mijlocul culoarului, stă baraca (3 pe cetate); se trece pe lângă ea, prin stânga sau prin dreapta.
+- **Clădirile tale se apasă**, pe hartă sau în panou (vezi „Cetatea ta”): castelul vinde upgrade-uri pentru toată armata,
+  iar o baracă, unități doar pentru culoarul ei.
 - Inamicii trebuie să distrugă întâi turnurile: **castelul poate fi atacat abia după ce cad ambele turnuri ale unei porți**
   (poarta e atunci deschisă). Zidul nu se poate dărâma și nu se poate trece prin el, doar pe porți
   (porțile proprii sunt mereu deschise pentru unitățile tale).
 - Castelul și turnurile se apără singure, trăgând în cea mai apropiată unitate inamică (castelul cu pietre, turnurile cu săgeți).
-- Când un castel cade, turnurile lui care mai stau în picioare rămân: trag mai departe (dar nu se mai repară),
+  Barăcile nu trag.
+- Când un castel cade, barăcile lui se prăbușesc odată cu el, dar turnurile lui care mai stau în picioare rămân: trag mai departe (dar nu se mai repară),
   iar ceilalți jucători le pot dărâma pentru aur (recompensa obișnuită pentru un turn).
 - **Unitățile nu calcă pe iarbă:** merg doar pe culoare, prin piața din centru și pe terenul din jurul cetăților.
   Un inamic aflat pe alt culoar, peste iarbă, e ignorat (dacă nu e deja în raza de tragere a arcașilor).
@@ -158,11 +162,32 @@ propriul joc. Dacă vom avea vreodată clasament, se numără doar meciurile rul
 - Un singur nivel de dificultate: toți jucătorii, inclusiv calculatorul, au exact statisticile civilizației lor (x1),
   fără bonusuri ascunse. Singura excepție e civilizația de test (Atlanteans).
 
+### Cetatea ta: castelul și barăcile
+
+Apeși castelul sau o baracă **pe hartă**, fila ei din panou ori tasta ei (**X** = castelul, **C / V / B** = barăcile din
+stânga, din mijloc și din dreapta), iar panoul arată ce se cumpără acolo. Pe hartă, clădirea aleasă are un inel alb.
+
+| Clădirea | Ce cumperi la ea | Pentru cine |
+|---|---|---|
+| Castelul | Forged Weapons, Tempered Armor, Fortify Castle, Trade Routes | toată armata și toată cetatea |
+| O baracă | Upgrade Barracks (tier), Conscription, eroul, iar dacă e distrusă, reclădirea ei | doar culoarul ei |
+
+Barăcile pot fi atacate ca orice clădire:
+
+- O baracă are **3000 de viață** și 4 armură. Nu trebuie distrusă ca să se poată ataca castelul (pentru asta contează doar
+  turnurile), dar cine o dărâmă primește **100 de aur**.
+- **O baracă distrusă nu mai trimite valuri** pe culoarul ei. Vin doar abilitatea Reinforcements și eroul, din castel.
+- O **reclădești cu 300 de aur**, când nu mai e niciun inamic la mai puțin de 120 de unități de ruine. Revine cu toată
+  viața și păstrează tier-ul și soldații cumpărați la ea.
+- Cât timp sunt inamici chiar lângă castelul tău (la mai puțin de 230 de unități), valurile nu mai ies prin fața barăcilor,
+  ci se adună în curte, lângă castel, și apără cetatea înainte să plece.
+- Cifrele sunt în `src/game/config.ts` (`BARRACKS`, `BASE`).
+
 ### Cum gândesc unitățile
 
 În ordinea priorităților:
 
-1. **Cel mai apropiat inamic** pe care îl vede și la care poate ajunge pe culoare (unitate, turn sau castel): merge la el și îl atacă.
+1. **Cel mai apropiat inamic** pe care îl vede și la care poate ajunge pe culoare (unitate, turn, baracă sau castel): merge la el și îl atacă.
    Dacă mai mulți inamici sunt în rază, îl alege tot pe cel mai apropiat.
 2. Dacă urmărea deja pe cineva care nu a fugit prea departe, **continuă urmărirea**.
 3. Altfel **merge pe culoarul pe care a ieșit** și atacă primul inamic care îi iese în cale.
@@ -172,7 +197,7 @@ propriul joc. Dacă vom avea vreodată clasament, se numără doar meciurile rul
   unde a ajuns, spre cea mai apropiată bază inamică. Nu se mai întoarce pe culoarul ei.
 - **Culoarul din mijloc după ce cade baza opusă:** din centru, valurile o iau pe rând, un val la stânga, următorul
   la dreapta. Regula cu cel mai apropiat inamic rămâne valabilă.
-- **Excepție:** mașinile de asediu trag întâi în clădiri (turnuri, apoi castelul), dacă au una în rază.
+- **Excepție:** mașinile de asediu trag întâi în clădiri (baraca și turnurile porții, apoi castelul), dacă au una în rază.
 - **Zidul:** o unitate ajunsă lângă o cetate inamică ocolește zidul spre cea mai apropiată poartă (una deschisă, dacă există).
 
 ### Counter-e (cine bate pe cine)
@@ -195,30 +220,38 @@ Deocamdată e o versiune de bază; mai târziu vom adăuga tipuri de armură (li
 
 - Începi cu **200 de aur** și primești **3 aur pe secundă**.
 - Fiecare unitate inamică ucisă (de unitățile sau de castelul tău) aduce aur: 5–6 pentru soldați și arcași,
-  12 pentru unitățile grele, 15 pentru mașinile de asediu. Un turn distrus aduce 80, un castel 250.
-- Aurul se cheltuie în magazinul din panoul lateral:
+  12 pentru unitățile grele, 15 pentru mașinile de asediu. Un turn distrus aduce 80, o baracă 100, un castel 250.
+- Aurul se cheltuie la clădirile tale (vezi „Cetatea ta”).
+
+La **castel**, pentru tot imperiul:
 
 | Upgrade | Efect | Cost | Nivel maxim |
 |---|---|---|---|
-| Barracks | Tier 2: o unitate grea pe fiecare culoar la fiecare val. Tier 3: și o mașină de asediu, plus încă o unitate grea | 450, apoi 1000 | Tier 3 |
 | Forged Weapons | +10% daune pentru toate unitățile tale (și cele deja pe hartă) | 100 + 70 × nivel | 10 |
 | Tempered Armor | +1 armură pentru toate unitățile tale (și cele deja pe hartă) | 100 + 70 × nivel | 10 |
-| Conscription | +1 unitate pe fiecare culoar la fiecare val, într-o ordine fixă (vezi mai jos) | prețul unității + 100 × nivel | 13 |
-| Fortify Castle | +25% viață pentru castel și turnuri (se și repară cu atât) și +20% daune pentru castel și turnuri | 200 + 120 × nivel | 5 |
+| Fortify Castle | +25% viață pentru castel, turnuri și barăci (se și repară cu atât), +20% daune pentru castel și turnuri; castelul își reface 4 viață pe secundă, turnurile și barăcile câte 2, pe nivel | 200 + 120 × nivel | 5 |
 | Trade Routes | +1,5 aur pe secundă | 120 + 90 × nivel | 5 |
+
+La **fiecare baracă**, doar pentru culoarul ei (barăcile se îmbunătățesc separat):
+
+| Upgrade | Efect | Cost | Nivel maxim |
+|---|---|---|---|
+| Upgrade Barracks | Tier 2: o unitate grea la fiecare val. Tier 3: și o mașină de asediu, plus încă o unitate grea | 150, apoi 350 | Tier 3 |
+| Conscription | +1 unitate la fiecare val, într-o ordine fixă (vezi mai jos) | prețul unității + 35 × nivel | 13 |
 
 - Mașinile de asediu sunt lente, dar au rază mare, trag întâi în castele și fac daune de 5 ori mai mari clădirilor.
 
-**Conscription** nu te mai lasă să alegi: fiecare nivel aduce următoarea unitate din listă. După fiecare bloc
-se blochează până cumperi Barracks la tier-ul următor; atunci începe cu unitatea nou deblocată.
-Prețul = prețul unității (pedestraș sau arcaș 150, cavalerie 300, asediu 400) + 100 pentru fiecare nivel deja cumpărat,
-deci unitățile grele costă mai mult, iar același tip de unitate se scumpește de la un nivel la altul.
+**Conscription** nu te lasă să alegi: fiecare nivel cumpărat la o baracă aduce următoarea unitate din listă, la fiecare
+val de pe culoarul ei. După fiecare bloc se blochează până duci baraca la tier-ul următor; atunci începe cu unitatea nou
+deblocată. Prețul = prețul unității (pedestraș sau arcaș 50, cavalerie 100, asediu 135) + 35 pentru fiecare nivel deja
+cumpărat la aceeași baracă, deci unitățile grele costă mai mult, iar același tip de unitate se scumpește de la un nivel la
+altul. Același nivel la toate trei barăcile costă cam cât costa înainte unul pentru toate culoarele.
 
-| Nivel | Barracks necesar | Unitatea adăugată pe culoar | Preț |
+| Nivel | Tier-ul barăcii | Unitatea adăugată pe culoar | Preț |
 |---|---|---|---|
-| 1–4 | Tier 1 | pedestraș, arcaș, pedestraș, arcaș | 150, 250, 350, 450 |
-| 5–8 | Tier 2 | cavalerie, pedestraș, arcaș, cavalerie | 700, 650, 750, 1000 |
-| 9–13 | Tier 3 | asediu, pedestraș, arcaș, cavalerie, asediu | 1200, 1050, 1150, 1400, 1600 |
+| 1–4 | Tier 1 | pedestraș, arcaș, pedestraș, arcaș | 50, 85, 120, 155 |
+| 5–8 | Tier 2 | cavalerie, pedestraș, arcaș, cavalerie | 240, 225, 260, 345 |
+| 9–13 | Tier 3 | asediu, pedestraș, arcaș, cavalerie, asediu | 415, 365, 400, 485, 555 |
 
 „Cavalerie” e unitatea grea a civilizației (la vikingi, Huscarl-ul, care e infanterie grea). Ordinea și prețurile
 sunt în `src/game/economy.ts` (`LEVY_BLOCKS`, `LEVY_UNIT_PRICE`, `LEVY_PRICE_STEP`).
@@ -231,21 +264,21 @@ Castle Wrath unui erou e `MAX_UNIT_HP`, în `src/game/civs.ts`.
 | Abilitate | Tasta | Ce face | Prima folosire | Reîncărcare |
 |---|---|---|---|---|
 | Castle Wrath | **F** | Ucide unitățile inamice din jurul cetății tale și de pe începutul culoarelor ei; eroii inamici pierd doar atâta viață cât are cea mai rezistentă unitate obișnuită (azi 520, Huscarl-ul vikingilor), deci scapă orice erou care are în acel moment mai multă viață | la 1:00 | 120 s |
-| Reinforcements | **R** | Un val în plus, trimis imediat, cu aceleași unități ca un val normal | la 0:30 | 60 s |
+| Reinforcements | **R** | Un val în plus pe toate culoarele, trimis imediat, cu aceleași unități ca un val normal; unde baraca e distrusă, iese din castel | la 0:30 | 60 s |
 
 ### Eroii
 
 - Fiecare imperiu are un erou (Julius Caesar, Decebalus, Ramesses II, Ragnar Lothbrok), cumpărat cu **450 de aur**
-  și trimis pe culoarul ales. Luptă singur, are o aură (ajută aliații din jur) și două abilități pe care le folosește singur.
+  de la o baracă și trimis pe culoarul ei (dacă baraca e distrusă, pleacă din castel). Luptă singur, are o aură (ajută aliații din jur) și două abilități pe care le folosește singur.
 - **Un singur erou odată:** cât e în viață, nu poți cumpăra altul. **Așteptarea pornește când moare:**
   45 s + 5 s × nivelul eroului.
 - Lovește clădirile la fel de tare ca un cavalerist (×3); mașinile de asediu rămân mai bune (×5).
 - **Nivele, fără limită:** eroul primește experiență când dă el lovitura de grație (atac sau abilitate), cât aurul
-  pe care îl aduce victima: 5–15 pentru unități, 150 pentru un erou, 80 pentru un turn, 250 pentru un castel.
+  pe care îl aduce victima: 5–15 pentru unități, 150 pentru un erou, 80 pentru un turn, 100 pentru o baracă, 250 pentru un castel.
   Nivelul 2 cere 30 de experiență, fiecare nivel următor cu 15 mai mult (45, 60, 75...).
 - **Puțină experiență și de la restul armatei:** când altcineva de-ai tăi (soldați, turnuri, castel sau Castle Wrath)
   ucide aproape de erou, el primește **10%** din experiența victimei (0,5–1,5 pentru o unitate, 15 pentru un erou,
-  8 pentru un turn, 25 pentru un castel). „Aproape” înseamnă că victima moare la cel mult 200 de unități de hartă
+  8 pentru un turn, 10 pentru o baracă, 25 pentru un castel). „Aproape” înseamnă că victima moare la cel mult 200 de unități de hartă
   (≈ 24 m) de erou, puțin peste cât bat arcașii și turnurile: se pune lupta din jurul lui, nu ce se întâmplă în restul
   hărții. Cât e mort sau necumpărat, nu primește nimic.
 - Fiecare nivel: **+8% viață maximă și daune** și **+10% putere pentru abilități și aură** (daune, vindecare,
@@ -300,7 +333,7 @@ Un inamic de peste câmp (de pe alt culoar) nu o oprește: arcașii trag în el 
 care a fugărit inamici pe alt culoar nu o ține pe loc. După luptă, formația se reface acolo unde a ajuns lupta, chiar și după colț
 (așteaptă cel mult 5 secunde soldații rămași în urmă), fără mașinile de asediu, care merg de acum pe cont propriu.
 Formațiile aliate trec una pe lângă alta. La cetatea inamică se desface și fiecare atacă pe cont propriu.
-Fiecare soldat ține doar de formația cu care a ieșit din castel: oricât s-ar îndepărta în luptă sau oricât s-ar amesteca
+Fiecare soldat ține doar de formația cu care a ieșit din baracă: oricât s-ar îndepărta în luptă sau oricât s-ar amesteca
 cu alte grupuri, se întoarce la locul lui din ea, prin colțul prin care a trecut formația dacă drumul drept trece peste iarbă.
 Dacă nu are drum înapoi (nici până la acel colț) sau stă blocat câteva secunde departe de locul lui, iese din formație și
 merge mai departe singur, pe culoare, pe drumul formației. Cifrele sunt provizorii (fără balansare).
@@ -314,15 +347,18 @@ controlat de el are o personalitate (agresiv, defensiv, economic sau echilibrat)
   De exemplu, cel economic începe cu Trade Routes, cel agresiv cu Forged Weapons și Conscription.
 - **Jocul târziu:** după deschidere, cumpără pe rând dintr-o listă, la nesfârșit. Când upgrade-urile ajung la
   maxim, îi rămâne de cumpărat doar eroul.
-- **Apărare:** când baza e atacată (cel puțin 8 inamici lângă castel sau cetatea, adică castelul plus turnurile,
+- **Apărare:** când baza e atacată (cel puțin 8 inamici lângă castel sau cetatea, adică castelul plus turnurile și barăcile,
   pierde peste 5% din viață în 10 secunde), cumpără întâi Fortify Castle sau Tempered Armor. La un atac mare (12+ inamici), trimite un val
-  în plus, care iese chiar din castel. După o cumpărătură pentru apărare, revine la plan cel puțin 15 secunde.
-- **Conscription:** urmează aceeași ordine fixă ca jucătorul; cât e blocat (așteaptă Barracks), trece la următorul pas din plan.
+  în plus, care se adună lângă castel. După o cumpărătură pentru apărare, revine la plan cel puțin 15 secunde.
+- **Barăcile:** un pas din plan cu tier-ul sau cu Conscription înseamnă câte un nivel la fiecare baracă în picioare, pe
+  rând: întâi la cea rămasă în urmă, iar la egalitate pe culoarul de unde e atacat sau, dacă nu e, pe cel spre inamicul cu
+  cetatea cea mai slăbită. O baracă distrusă o reclădește imediat ce poate, înaintea planului.
+- **Conscription:** urmează aceeași ordine fixă ca jucătorul; cât e blocat (așteaptă tier-ul), trece la următorul pas din plan.
 
 ### Modul spectator
 
 Butonul **Watch AI match** din meniu pornește un meci între patru calculatoare. În panoul lateral vezi, pentru
-fiecare, personalitatea, aurul și ce vrea să cumpere sau dacă se apără. E util ca să verifici cum joacă.
+fiecare, personalitatea, aurul, ce vrea să cumpere (și la ce baracă) sau dacă se apără. E util ca să verifici cum joacă.
 
 ### Statistici
 
@@ -330,11 +366,11 @@ La finalul meciului (și când ești eliminat) apare ecranul de statistici, pent
 deschide oricând în timpul meciului cu butonul **Statistics** sau tasta **T**; cât e deschis, jocul stă pe pauză (în multiplayer, nu).
 
 - **Summary:** un tabel cu locul și cât a rezistat fiecare; armata (unități trimise, pierdute, ucideri, raportul
-  ucideri / pierderi, cea mai mare armată); lupta (daune făcute unităților și clădirilor, turnuri și castele
+  ucideri / pierderi, cea mai mare armată); lupta (daune făcute unităților și clădirilor, turnuri, barăci și castele
   distruse); economia (aur câștigat, cheltuit pe upgrade-uri și pe eroi, aur rămas, upgrade-uri). Cel mai
   bun la fiecare rând e marcat cu ★. Ținând mouse-ul pe „Units trained” vezi câte unități de fiecare tip.
 - **Over time:** grafic cu evoluția în timp (o „fotografie” la fiecare 5 secunde): mărimea armatei, ucideri,
-  aur câștigat și cât a mai rămas din castel și turnuri. Cu mouse-ul pe grafic vezi valorile exacte.
+  aur câștigat și cât a mai rămas din castel, turnuri și barăci. Cu mouse-ul pe grafic vezi valorile exacte.
 
 ## Scara hărții
 
@@ -346,9 +382,10 @@ deci o unitate ≈ 12 cm.
 | Pedestraș | 15 înălțime | 1,8 m |
 | Culoar | 80 lățime | 10 m |
 | Copac | 50–80 înălțime | 6–10 m |
-| Zidul cetății | 34 înălțime, raza 120 | 4 m înălțime, 30 m diametru |
-| Turn de apărare | 58 înălțime (fără acoperiș) | 7 m |
-| Donjonul castelului | 120 înălțime (fără acoperiș) | 15 m |
+| Zidul cetății | cam 34 înălțime, raza 120 | 4 m înălțime, 30 m diametru |
+| Turn de apărare | 75–80 înălțime, cu acoperiș | 9 m |
+| Baraca | 28–40 înălțime, 50 lățime | 3–5 m înălțime, 6 m lățime |
+| Castelul | 90–120 înălțime, fără steaguri | 11–14 m |
 | Harta | 1800 × 1800 | 215 m × 215 m |
 
 ## Controale
@@ -360,12 +397,14 @@ deci o unitate ≈ 12 cm.
 | Rotirea camerei | **Q / E** sau tragi cu click dreapta; pe telefon rotești două degete sau ții apăsat butoanele ⟲ / ⟳ de pe hartă |
 | Înapoi la castelul tău (în multiplayer) sau la toată harta (în singleplayer) | **H**; pe telefon, în multiplayer, butonul cu un castel din stânga jos a hărții |
 | Pauză / viteză | **Space** = pauză, **1 / 2 / 3** = viteză 1x / 2x / 4x |
+| Clădirile tale | Le apeși pe hartă sau în panou; **X** = castelul, **C / V / B** = baraca din stânga, din mijloc, din dreapta |
 | Abilități | **F** = Castle Wrath, **R** = Reinforcements |
 | Statistici | **T** sau butonul **Statistics** (T / Escape le închid) |
 
 Pe ecranele tactile (telefon, tabletă), explicațiile „i” arată doar gesturile, fără taste, iar butoanele celor două
-abilități sunt mai înalte; pe telefonul ținut vertical stau una lângă alta, în panoul de sub hartă. Pe telefonul
-ținut pe lat, panoul stă în dreapta hărții, ca pe calculator.
+abilități sunt mai înalte; pe telefonul ținut vertical stau una lângă alta, în panoul de sub hartă. Tot acolo, întâi vin
+abilitățile, aurul, eroul și cetatea ta, iar titlul, timpul și valul coboară sub ele, ca să vezi ce vinde clădirea pe care
+o atingi. Pe telefonul ținut pe lat, panoul stă în dreapta hărții, ca pe calculator.
 
 ## Civilizații
 
@@ -390,18 +429,29 @@ abilități sunt mai înalte; pe telefonul ținut vertical stau una lângă alta
 
 Unitățile merg fiecare cu viteza ei (în afară de cele aflate într-o formație, vezi „Battle Formations”).
 
+**Clădirile** fiecărui imperiu sunt desenate după cele adevărate ale vremii (`src/render3d/architecture.ts`); acoperișurile
+și steagurile au culoarea jucătorului.
+
+| Civilizație | Castelul | Baraca | Turnurile și zidul |
+|---|---|---|---|
+| Romans | Principia (sediul din mijlocul unui castru): portic cu fronton, bazilică, turn cu acvilă | Joasă, văruită, cu soclu roșu, portic și acoperiș de țiglă | Turnuri de pază ca pe limes, văruite, cu galerie de lemn; zid de piatră cu brâie de cărămidă |
+| Dacians | Terasă cu „Soarele de andezit” de la Sarmizegetusa Regia și turn-locuință ca la Costești-Cetățuie: calcar, cărămidă, etaj de lemn | Din lemn și lut pe temelie de calcar, acoperiș înalt, stindardul *draco* | *Murus dacicus* din blocuri mari de calcar, cu parapet de lemn |
+| Egyptians | Templu fortificat din Regatul Nou (ca Medinet Habu): piloni cu catarge, obeliscuri, sală hipostilă | Joasă, cu acoperiș-terasă, umbrar de pânză și intrare între doi piloni mici | Ziduri înclinate de cărămidă nearsă tencuită, creneluri rotunjite |
+| Vikings | Sala mare a unui rege (ca la Lejre), pe o movilă cu palisadă | Casa lungă de la Trelleborg: pereți arcuiți ca o corabie, proptele înclinate, dragoni la frontoane | Val de pământ rotund cu fața din stejar și palisadă; turnuri de lemn cu scuturi |
+
 **Atlanteans** e o civilizație de test: câștigă un meci în aproximativ un minut (≈12 secunde la viteza 4x),
 ca să poți verifica rapid finalul meciului. Nu apare în meniu: se vede doar dacă adaugi `?test` la adresa jocului
-(de ex. `http://localhost:5173/?test`). O poți alege doar tu; calculatorul nu o primește niciodată.
+(de ex. `http://localhost:5173/?test`). O poți alege doar tu; calculatorul nu o primește niciodată. Clădirile și le
+împrumută de la romani.
 
 ## Structura codului
 
 ```
 src/
   game/        logica jocului, fără grafică (se poate testa și rula mai repede decât timpul real)
-    config.ts  constante: dimensiunea hărții, valuri, castel, cetate (zid, porți) și turnuri
+    config.ts  constante: dimensiunea hărții, valuri, castel, cetate (zid, porți), turnuri și barăci
     civs.ts    civilizațiile și statisticile unităților
-    economy.ts aurul și upgrade-urile (costuri, efecte, texte din magazin)
+    economy.ts aurul și upgrade-urile de la castel și de la barăci (costuri, efecte, texte din magazin)
     heroes.ts  eroii: statistici, aure, abilități, nivele
     formations.ts evenimentul „Battle Formations”: formele și bonusurile lor
     counters.ts clasele unităților și tabelul de counter-e
@@ -409,13 +459,15 @@ src/
     map.ts     pozițiile castelelor, graful de culoare, porțile cetăților și unde se poate merge
     spatial.ts grila care găsește rapid unitățile din apropiere
     rng.ts     numere aleatoare cu seed, ca meciurile să se poată repeta în teste
-    sim.ts     simularea: valuri, alegerea țintei și a culoarului, zid și turnuri, luptă, aur, upgrade-uri, eliminare,
-               statisticile meciului
+    sim.ts     simularea: valuri, alegerea țintei și a culoarului, zid, turnuri și barăci, luptă, aur, upgrade-uri,
+               eliminare, statisticile meciului
   render3d/    desenarea 3D cu Three.js (nu conține logică de joc)
     Renderer3D.ts  scena, luminile, umbrele și bucla de desenare
     camera.ts      camera de tip RTS (mutare, zoom, rotire), începutul meciului și butoanele de pe hartă
     terrain.ts     terenul, dealurile, culoarele, terenul cetăților, copacii și pietrele
-    castles.ts     cetățile: castelul, zidul cu porți, turnurile (cu ruine când cad), barele de viață și numele
+    castles.ts     cetățile: castelul, zidul cu porți, turnurile și barăcile (cu ruine când cad), barele de viață și numele
+    architecture.ts cum arată clădirile fiecărui imperiu: castel, turn, baracă, zid
+    buildingPicker.ts alegerea clădirilor tale de pe hartă (click, atingere) și inelul din jurul celei alese
     units.ts       unitățile, animațiile lor, barele de viață și proiectilele
     heroFx.ts      efectele abilităților eroilor
     wrath.ts       efectul pentru Castle Wrath
@@ -428,7 +480,9 @@ src/
     client.ts      conexiunea WebSocket și adresa serverului
     netMatch.ts    meciul de multiplayer văzut din browser: copia simulării și interpolarea mișcării
   match.ts     pauză, viteză și pașii ficși ai simulării (și ce au în comun meciul local și cel de multiplayer)
-  main.ts      meniul, panoul lateral și magazinul (HTML)
+  main.ts      meniul, panoul lateral, abilitățile, jurnalul și tastele (HTML)
+  fortress.ts  „Your fortress” din panou: castelul și barăcile, cu magazinul fiecăreia
+  dom.ts       ajutoare pentru HTML-ul panoului
   stats.ts     ecranul de statistici: tabelul și graficul în timp (SVG)
   infoTip.ts   iconițele „i” cu explicații
   style.css    stilurile paginii
@@ -468,7 +522,7 @@ tests/
    - mai târziu: formații și marș în grup (ca upgrade), tactici de luptă, tipuri de armură (light / heavy),
      sulițași / spadasini, cumpărarea de unități (ca upgrade)
 4. **Eroii și turnurile**
-   - **Cetăți:** zid cu porți și câte 2 turnuri de apărare pe culoar *(gata)*
+   - **Cetăți:** zid cu porți, câte 2 turnuri de apărare și o baracă pe culoar; clădiri care se apasă, diferite la fiecare imperiu *(gata)*
    - **Eroii:** un erou pe imperiu, cu aură, două abilități și nivele fără limită *(gata)*
 5. **Multiplayer:** camere cu cod UUID, 4 jucători, AI pe locurile goale și în locul celor deconectați *(gata)*
 6. **Finisare:** grafică, sunete, echilibrare
