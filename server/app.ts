@@ -16,6 +16,8 @@ const MIME: Record<string, string> = {
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
+  // Descrierea aplicației instalabile (PWA): numele, iconițele, culorile.
+  '.webmanifest': 'application/manifest+json',
 };
 
 /** Un nume de server normal (litere, cifre, puncte, cratime, port); altceva nu punem într-un antet. */

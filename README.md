@@ -336,6 +336,42 @@ deschide oricând în timpul meciului cu butonul **Statistics** sau tasta **T**;
 - **Over time:** grafic cu evoluția în timp (o „fotografie” la fiecare 5 secunde): mărimea armatei, ucideri,
   aur câștigat și cât a mai rămas din castel și turnuri. Cu mouse-ul pe grafic vezi valorile exacte.
 
+### Sunet
+
+Muzica de fundal e o melodie medievală originală (lăută, flaut, bâzâit de cimpoi; în meci intră și tobele), iar
+evenimentele importante au efecte: cornul de la fiecare val, turn și castel prăbușit, Castle Wrath, eroul trimis, căzut
+sau trecut de nivel, aurul cheltuit, monumentul, formațiile, victoria și înfrângerea. Evenimentele care te privesc se
+aud tare, cele dintre ceilalți mai încet. Totul e sintetizat în browser (Web Audio), deci nu se descarcă niciun fișier
+de sunet. Butonul 🔊 de lângă titlul panoului (sau tasta **M**) oprește / pornește tot sunetul; volumele se reglează
+din **Settings** (în meniu și ⚙ în panoul meciului). În singleplayer, jocul stă pe pauză cât e deschisă fereastra
+Settings. Setările rămân salvate în browser.
+
+### Efecte vizuale
+
+Focul din Castle Wrath și abilitățile eroilor strălucesc (bloom), culorile sunt puțin mai vii, colțurile ecranului
+puțin mai întunecate, iar camera se cutremură când cade un castel sau când îți folosești Castle Wrath. Se pot opri din
+**Settings → Visual effects**, dacă jocul merge greu pe un telefon slab.
+
+### Offline și aplicație pe telefon
+
+După prima vizită, jocul e păstrat în browser (service worker): singleplayer-ul pornește și fără internet, iar
+vizitele următoare nu mai descarcă jocul de pe server. Pe telefon, din meniul browserului alegi „Add to Home screen” /
+„Install app” (pe Android apare și butonul **Install app** în Settings) și jocul se deschide ca o aplicație, pe tot
+ecranul. Multiplayer-ul are nevoie de internet (fără conexiune, ecranul lui spune asta și butoanele sunt oprite).
+Când apare o versiune nouă, se încarcă singură la întoarcerea în meniu, nu în mijlocul meciului sau în lobby.
+
+### Panoul de debug și test
+
+Cu `?debug` în adresă (de exemplu `https://…/empires-chaos/?debug`) apare panoul de debug (în `npm run dev` se
+deschide și din Settings → Debug panel). Se descarcă separat, doar atunci.
+
+- **Performance:** cadre pe secundă, timpul pe procesor și pe placa video, câte desene face placa video pe cadru;
+  rezoluția și umbrele, ca să vezi ce costă.
+- **Match** (doar singleplayer): +1000 aur, valul următor acum, viteză până la 32x, abilitățile și eroul gata,
+  eroul +1 nivel, Battle Formations acum, dărâmă un turn sau castelul unui adversar, câștigă / pierde pe loc.
+- **Visual effects:** strălucirea, vigneta, saturația și contrastul, reglate pe loc; cutremurul camerei.
+- **Sound:** fiecare efect sonor, ca să-l auzi fără să aștepți evenimentul.
+
 ## Scara hărții
 
 Harta, unitățile și clădirile au proporții apropiate de realitate: un om are cam 15 unități înălțime (≈ 1,8 m),
@@ -362,6 +398,7 @@ deci o unitate ≈ 12 cm.
 | Pauză / viteză | **Space** = pauză, **1 / 2 / 3** = viteză 1x / 2x / 4x |
 | Abilități | **F** = Castle Wrath, **R** = Reinforcements |
 | Statistici | **T** sau butonul **Statistics** (T / Escape le închid) |
+| Sunet pornit / oprit | **M** sau butonul 🔊 (volumele, din **Settings**) |
 
 Pe ecranele tactile (telefon, tabletă), explicațiile „i” arată doar gesturile, fără taste, iar butoanele celor două
 abilități sunt mai înalte; pe telefonul ținut vertical stau una lângă alta, în panoul de sub hartă. Pe telefonul
@@ -413,7 +450,8 @@ src/
                statisticile meciului
   render3d/    desenarea 3D cu Three.js (nu conține logică de joc)
     Renderer3D.ts  scena, luminile, umbrele și bucla de desenare
-    camera.ts      camera de tip RTS (mutare, zoom, rotire), începutul meciului și butoanele de pe hartă
+    effects.ts     efectele de după randare: strălucire (bloom), culori, vignetă
+    camera.ts      camera de tip RTS (mutare, zoom, rotire, cutremur), începutul meciului și butoanele de pe hartă
     terrain.ts     terenul, dealurile, culoarele, terenul cetăților, copacii și pietrele
     castles.ts     cetățile: castelul, zidul cu porți, turnurile (cu ruine când cad), barele de viață și numele
     units.ts       unitățile, animațiile lor, barele de viață și proiectilele
@@ -423,6 +461,14 @@ src/
     prank.ts       textul de pe iarbă (oprit)
     materials.ts   ajutoare pentru geometrii și culori
     coords.ts      trecerea de la coordonatele simulării la cele 3D
+  audio/       sunetul, sintetizat cu Web Audio (fără fișiere de sunet)
+    audio.ts       motorul: volume, pornirea la primul gest, ce sunet la ce eveniment
+    music.ts       muzica de fundal: cântă partitura în buclă
+    score.ts       partitura (notele melodiei și acordurile), fără sunet, ca s-o poată verifica testele
+    sfx.ts         efectele sonore și ce eveniment din meci pornește fiecare
+    synth.ts       instrumentele: lăută, flaut, bâzâit, tobe, corn, clopote, prăbușiri, foc
+  debug/
+    debugPanel.ts  panoul de debug și test (`?debug`), încărcat doar la cerere
   net/         multiplayer, partea din browser
     protocol.ts    mesajele dintre browser și server și starea meciului trimisă de server (folosit de amândouă)
     client.ts      conexiunea WebSocket și adresa serverului
@@ -431,7 +477,10 @@ src/
   main.ts      meniul, panoul lateral și magazinul (HTML)
   stats.ts     ecranul de statistici: tabelul și graficul în timp (SVG)
   infoTip.ts   iconițele „i” cu explicații
+  settings.ts  fereastra Settings: volume, efecte vizuale, offline / instalare
+  pwa.ts       jocul offline și instalabil (service worker-ul e generat de vite-plugin-pwa în vite.config.ts)
   style.css    stilurile paginii
+public/icons/  iconițele aplicației (icon.svg e sursa; PNG-urile sunt pentru telefon)
 server/        serverul de multiplayer (Node.js)
   rooms.ts     camerele: creare cu UUID, intrare, alegerea civilizației, rularea meciului, AI în locul celor plecați,
                plus limitele și verificarea site-ului de pe care vine conexiunea
@@ -446,6 +495,7 @@ tests/
   camera.test.ts       camera la începutul meciului, pentru fiecare poziție de pe hartă, și butonul cu castelul
   multiplayer.test.ts  camerele, cu clienți WebSocket adevărați
   security.test.ts     mesaje falsificate, limite, antete
+  audio.test.ts        partitura, ce sunet pornește fiecare eveniment, comenzile panoului de debug
   balance.ts           scriptul de echilibrare (nu rulează la npm test)
 .github/
   workflows/deploy.yml publică jocul pe GitHub Pages la fiecare push pe main

@@ -4,6 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Empires Chaos</title>
+    <meta name="description" content="Four empires, four fronts, one survivor. A 3D strategy game in your browser." />
+    <meta name="theme-color" content="#15181c" />
+    <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
   </head>
   <body>
     <section id="menu" class="screen">
@@ -16,6 +20,7 @@
           <button id="btn-start" class="primary" disabled>Start game</button>
           <button id="btn-watch" title="Four computer players fight each other">Watch AI match</button>
           <button id="btn-mp" title="Play with friends: create a room and share its code">Multiplayer</button>
+          <button id="btn-settings-menu">⚙ Settings</button>
         </div>
         <p class="hint how-to">
           How to play
@@ -74,7 +79,10 @@
     <section id="play" class="screen hidden">
       <div id="game-container"></div>
       <aside id="hud">
-        <h1>Empires Chaos</h1>
+        <div class="hud-title">
+          <h1>Empires Chaos</h1>
+          <button id="hud-sound" class="icon-btn" aria-label="Sound on / off">🔊</button>
+        </div>
         <div class="stats">
           <div><span>Time</span><b id="hud-time">0:00</b></div>
           <div><span>Wave</span><b id="hud-wave">0</b></div>
@@ -128,6 +136,7 @@
         <ul id="hud-log"></ul>
         <div class="hud-buttons">
           <button id="btn-stats" title="Key T">Statistics</button>
+          <button id="btn-settings" class="icon-btn" title="Settings (key M mutes the sound)" aria-label="Settings">⚙</button>
           <button id="btn-menu">Main menu</button>
         </div>
         <p class="hint how-to">
@@ -135,7 +144,7 @@
           <span class="info" aria-label="Controls and counters"><span class="info-body">
             <span class="keyboard-only">
               <b>Camera:</b> drag or WASD / arrows to move, mouse wheel to zoom, Q / E or right-drag to rotate, H to go back to <span class="solo-only">the starting view</span><span class="mp-only">your castle</span>. On touch: pinch to zoom, twist two fingers or hold ⟲ / ⟳ to rotate.<br />
-              <b>Game:</b> Space = pause, 1 / 2 / 3 = speed, T = statistics, F = Castle Wrath, R = Reinforcements.<br />
+              <b>Game:</b> Space = pause, 1 / 2 / 3 = speed, T = statistics, F = Castle Wrath, R = Reinforcements, M = sound on / off.<br />
             </span>
             <span class="touch-only">
               <b>Camera:</b> drag to move, pinch to zoom, twist two fingers or hold ⟲ / ⟳ to rotate<span class="mp-only">, tap the castle button to go back to your castle</span>.<br />
@@ -166,6 +175,29 @@
         <p id="formation-text"></p>
         <div id="formation-options" class="formation-options"></div>
         <ul id="formation-status" class="formation-status"></ul>
+      </div>
+    </div>
+
+    <div id="settings-modal" class="hidden">
+      <div class="overlay-box settings-box" role="dialog" aria-labelledby="settings-title">
+        <h2 id="settings-title">Settings</h2>
+        <label class="setting"><span>Music</span><input id="set-music" type="range" min="0" max="100" step="5" /></label>
+        <label class="setting"><span>Sound effects</span><input id="set-sfx" type="range" min="0" max="100" step="5" /></label>
+        <label class="setting check"
+          ><input id="set-mute" type="checkbox" /><span>Mute all sound<span class="keyboard-only"> (key M)</span></span></label
+        >
+        <label class="setting check"
+          ><input id="set-effects" type="checkbox" /><span>Visual effects</span
+          ><span class="info" aria-label="More info"
+            ><span class="info-body">Glowing fire and magic, richer colours and a gentle shadow at the edges of the screen. Turn it off if the game feels slow.</span></span
+          ></label
+        >
+        <p id="set-offline" class="hint"></p>
+        <div class="overlay-buttons">
+          <button id="set-install" class="hidden">Install app</button>
+          <button id="set-debug" class="hidden">Debug panel</button>
+          <button id="set-close" class="primary">Close</button>
+        </div>
       </div>
     </div>
 

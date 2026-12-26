@@ -3,6 +3,7 @@ import { CASTLE_WRATH, LANE_WIDTH } from '../game/config';
 import type { PlayerState } from '../game/sim';
 import { wx, wz } from './coords';
 import { merge, place } from './materials';
+import { glowColor } from './effects';
 
 /** Cât durează efectul abilitații castelului pe ecran (secunde reale). */
 const DURATION = 1.6;
@@ -46,6 +47,10 @@ export class WrathEffect {
   }
 
   play(): void {
+    // Mai luminos decât alb cu efectele pornite, ca focul să strălucească (bloom).
+    const c = glowColor(0xff7a2f);
+    this.zoneMat.color.copy(c);
+    this.ringMat.color.copy(c);
     this.age = 0;
     this.group.visible = true;
   }

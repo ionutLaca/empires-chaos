@@ -17,6 +17,10 @@ import { NAME_MAX, ROOM_SIZE, SLOT_NAMES, isRoomId, type LobbySlot, type ServerM
 import { fmtTime, renderStats } from './stats';
 import { MAP_VIEW, castleView } from './render3d/camera';
 import { Renderer3D } from './render3d/Renderer3D';
+import { AudioEngine } from './audio/audio';
+import { initSettings, loadGraphics } from './settings';
+import { applyPendingUpdate, initPwa } from './pwa';
+import type { DebugPanel } from './debug/debugPanel';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -31,6 +35,58 @@ let log: string[] = [];
 let spectating = false;
 /** Modul spectator: patru calculatoare joacă între ele, fără jucător uman. */
 let watchOnly = false;
+
+// ------------------------------------------------------------------ sunet, setări, debug, offline
+
+const audio = new AudioEngine();
+const graphics = loadGraphics();
+/** Panoul de debug și test: cu `?debug` în adresă (și mereu în `npm run dev`, din Settings). */
+const DEBUG_URL = new URLSearchParams(location.search).has('debug');
+let debugPanel: DebugPanel | null = null;
+async function openDebug(): Promise<void> {
+  if (debugPanel) return;
+  // Încărcat separat, doar la cerere: jucătorii obișnuiți nu descarcă panoul.
+  const { DebugPanel } = await import('./debug/debugPanel');
+  debugPanel ??= new DebugPanel({ match: () => match, renderer: () => renderer, online: () => !!net, audio });
+}
+/** Ca la statistici: în singleplayer, jocul stă pe pauză cât e deschisă fereastra Settings. */
+let settingsPause: boolean | null = null;
+const settings = initSettings({
+  audio,
+  graphics,
+  onOpen: () => {
+    if (!match || net || match.sim.isOver) return;
+    settingsPause = match.paused;
+    match.paused = true;
+    updateSpeedButtons();
+  },
+  onClose: () => {
+    if (settingsPause === null) return;
+    if (match) match.paused = settingsPause;
+    settingsPause = null;
+    updateSpeedButtons();
+  },
+  onMute: (muted) => {
+    updateSoundButton();
+    if (match) pushLog(`${fmtTime(match.sim.time)} – Sound ${muted ? 'off' : 'on'}.`);
+  },
+  onGraphics: (g) => renderer && (renderer.effects.enabled = g.effects),
+  openDebug: DEBUG_URL || import.meta.env.DEV ? () => void openDebug() : null,
+});
+// Cât rulează un meci (și pe ecranul lui de final) sau ești în ecranul de multiplayer / lobby, o versiune nouă
+// nu reîncarcă pagina: se aplică la întoarcerea în meniu.
+/** Butonul 🔊 / 🔇 de sus din panoul meciului arată dacă sunetul e pornit. */
+function updateSoundButton(): void {
+  const b = $('hud-sound');
+  b.textContent = audio.settings.muted ? '🔇' : '🔊';
+  b.setAttribute('aria-pressed', String(audio.settings.muted));
+  b.title = audio.settings.muted ? 'Sound is off (key M)' : 'Sound is on (key M)';
+}
+updateSoundButton();
+$('hud-sound').addEventListener('click', () => settings.toggleMute());
+
+initPwa(() => match !== null || !$('mp').classList.contains('hidden'));
+if (DEBUG_URL) void openDebug();
 
 // ------------------------------------------------------------------ meniu
 
@@ -68,6 +124,8 @@ function renderMenu(): void {
 
 function showMenu(): void {
   stopMatch();
+  // O versiune nouă a jocului, apărută cât jucai, se încarcă acum (nu în mijlocul meciului).
+  applyPendingUpdate();
   leaveRoom();
   $('overlay').classList.add('hidden');
   $('play').classList.add('hidden');
@@ -125,6 +183,9 @@ function showMatch(m: MatchLike): void {
     net ? castleView(m.localSlot) : MAP_VIEW,
     intro,
   );
+  renderer.effects.enabled = graphics.effects;
+  audio.setBattle(true);
+  debugPanel?.attach();
   buildShop();
   buildHero();
 
@@ -144,6 +205,8 @@ function stopMatch(): void {
   renderer = null;
   match = null;
   net = null;
+  audio.setBattle(false);
+  debugPanel?.attach();
 }
 
 /** Jucătorul din acest browser (undefined în modul spectator). */
@@ -192,6 +255,7 @@ function updateHud(): void {
   if (!match) return;
   const sim = match.sim;
   handleEvents(match.takeEvents());
+  debugPanel?.attach();
 
   $('hud-time').textContent = fmtTime(sim.time);
   $('hud-wave').textContent = String(sim.wave);
@@ -565,7 +629,10 @@ function civOf(slot: number): CivDef {
 function handleEvents(events: SimEvent[]): void {
   if (!match || events.length === 0) return;
   const sim = match.sim;
+  audio.onEvents(events, match.localSlot);
   for (const e of events) {
+    // Un castel care se prăbușește cutremură camera (mai tare când e al tău).
+    if (e.type === 'castleDestroyed') renderer?.shake(e.slot === match.localSlot ? 1 : 0.6, 1.1);
     if (e.type === 'towerDestroyed') {
       const breached = sim.castleExposed(e.slot) ? ' The castle is open to attack!' : '';
       pushLog(`${fmtTime(sim.time)} – The ${civOf(e.by).name} destroyed a ${civOf(e.slot).name} tower.${breached}`);
@@ -700,8 +767,19 @@ function showMultiplayer(): void {
   $('mp').classList.remove('hidden');
   $<HTMLInputElement>('mp-name').value = localStorage.getItem('ec-name') ?? '';
   renderLobby();
+  updateMpOffline();
   window.scrollTo(0, 0);
 }
+
+/** Fără internet, multiplayer-ul nu merge: spunem asta pe ecranul lui și oprim butoanele. */
+function updateMpOffline(): void {
+  const offline = !navigator.onLine;
+  for (const id of ['mp-create', 'mp-join']) $<HTMLButtonElement>(id).disabled = offline;
+  if (offline) setMpStatus("You're offline. Multiplayer needs an internet connection.");
+  else if ($('mp-status').textContent?.startsWith("You're offline")) setMpStatus('');
+}
+window.addEventListener('online', updateMpOffline);
+window.addEventListener('offline', updateMpOffline);
 
 function playerName(): string {
   const name = $<HTMLInputElement>('mp-name').value.trim().slice(0, NAME_MAX);
@@ -873,6 +951,8 @@ $('mp-copy-link').addEventListener('click', (e) => copy(roomLink(), e.currentTar
 $('btn-menu').addEventListener('click', showMenu);
 $('btn-again').addEventListener('click', showMenu);
 $('btn-stats').addEventListener('click', openLiveStats);
+$('btn-settings').addEventListener('click', settings.open);
+$('btn-settings-menu').addEventListener('click', settings.open);
 $('btn-close-stats').addEventListener('click', closeLiveStats);
 $('btn-spectate').addEventListener('click', () => {
   spectating = true;
@@ -889,8 +969,14 @@ if (linkRoom && isRoomId(linkRoom)) {
   $<HTMLInputElement>('mp-code').value = linkRoom;
 }
 
+// M pornește / oprește tot sunetul, oriunde în joc (nu și când scrii într-un câmp, de exemplu numele).
 document.addEventListener('keydown', (e) => {
-  if (!match || $('play').classList.contains('hidden')) return;
+  if (e.target instanceof HTMLInputElement && e.target.type !== 'checkbox' && e.target.type !== 'range') return;
+  if (e.code === 'KeyM' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) settings.toggleMute();
+});
+
+document.addEventListener('keydown', (e) => {
+  if (!match || $('play').classList.contains('hidden') || settings.isOpen()) return;
   if (statsPause !== null) {
     // Cât sunt deschise statisticile, T sau Escape le închid; restul tastelor nu fac nimic.
     if (e.key === 't' || e.key === 'T' || e.key === 'Escape') closeLiveStats();
