@@ -4,9 +4,10 @@ import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { RoomServer } from '../server/rooms';
-import { BARRACKS } from '../src/game/config';
+import { BARRACKS, WAVE_INTERVAL } from '../src/game/config';
 import { heroXpToNext } from '../src/game/heroes';
-import { MP_PATH, MP_VERSION, readServerMsg, type ClientMsg, type ServerMsg } from '../src/net/protocol';
+import { Simulation } from '../src/game/sim';
+import { MP_PATH, MP_VERSION, applyPlayers, readServerMsg, type ClientMsg, type ServerMsg, type Snapshot } from '../src/net/protocol';
 
 let http: Server;
 let rooms: RoomServer;
@@ -219,17 +220,33 @@ describe('multiplayer rooms', { timeout: 15_000 }, () => {
     const sim = rooms.rooms.get(room)!.sim!;
     const i = sim.players[0].barracks.findIndex((x) => x.lane === 2);
     sim.players[0].gold = 1000;
-    Object.assign(sim.players[0].barracks[i], { hp: 0, alive: false });
-    const down = await b.next('snap', (m) => m.players[0].barracks[i][2] === 0);
-    expect(down.players[0].barracks[i][0]).toBe(0);
+    const ruined = sim.players[0].barracks[i];
+    Object.assign(ruined, { hp: 0, alive: false, wavesMissed: 1 });
+    // O copie a meciului, ca în pagina celuilalt jucător: arată ce știe serverul.
+    const page = new Simulation({ civs: sim.players.map((p) => p.civ.id), humanSlot: -1, formationEvent: 'off' });
+    const show = (snap: Snapshot) => {
+      applyPlayers(page, snap);
+      page.time = snap.time;
+      const at = page.barracksOf(0, 2)!;
+      return { alive: at.alive, hp: at.hp, missed: at.wavesMissed, left: page.rebuildLeft(0, 2), wave: page.nextWaveIn(0, 2) };
+    };
+    const down = show(await b.next('snap', (m) => m.players[0].barracks[i][2] === 0));
+    expect(down).toMatchObject({ alive: false, hp: 0, missed: 1, left: null });
+    // Rândul următor îl pierde și pe acesta, abia al doilea de acum încolo pleacă.
+    expect(down.wave).toBeGreaterThan(WAVE_INTERVAL);
 
     // Un culoar greșit nu reclădește nimic; al ei, da, cu aurul celui care a cerut.
     a.send({ t: 'rebuild', lane: 9 });
     a.send({ t: 'rebuild', lane: 2 });
+    const started = await b.next('snap', (m) => m.events.some((e) => e.type === 'rebuildStarted'));
+    expect(started.events).toContainEqual({ type: 'rebuildStarted', slot: 0, lane: 2 });
+    expect(show(started).left).toBeGreaterThan(BARRACKS.rebuildTime - 1);
+    expect(sim.players[0].gold).toBeLessThan(1000 - BARRACKS.rebuildCost + 50);
+    // E gata (aici, fără să așteptăm toată durata).
+    ruined.rebuiltAt = sim.time;
     const up = await b.next('snap', (m) => m.events.some((e) => e.type === 'barracksRebuilt'));
     expect(up.events).toContainEqual({ type: 'barracksRebuilt', slot: 0, lane: 2 });
-    expect(up.players[0].barracks[i].slice(0, 3)).toEqual([BARRACKS.hp, BARRACKS.hp, 1]);
-    expect(sim.players[0].gold).toBeLessThan(1000 - BARRACKS.rebuildCost + 50);
+    expect(show(up)).toMatchObject({ alive: true, hp: BARRACKS.hp, missed: 0, left: null });
   });
 
   it('sends hero experience in whole points, so a level never looks reached before it is', async () => {

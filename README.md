@@ -175,15 +175,18 @@ stânga, din mijloc și din dreapta), iar panoul arată ce se cumpără acolo. P
 | Clădirea | Ce cumperi la ea | Pentru cine |
 |---|---|---|
 | Castelul | Forged Weapons, Tempered Armor, Fortify Castle, Trade Routes | toată armata și toată cetatea |
-| O baracă | Upgrade Barracks (tier), Conscription, eroul, iar dacă e distrusă, reclădirea ei | doar culoarul ei |
+| O baracă | Upgrade Barracks (tier), Conscription, eroul; dacă e distrusă, doar reclădirea ei | doar culoarul ei |
 
 Barăcile pot fi atacate, dar abia după ce au căzut ambele turnuri de lângă ele:
 
 - O baracă are **1500 de viață** și 4 armură. Cine o dărâmă primește **100 de aur** și poate ataca apoi castelul.
-- **O baracă distrusă nu mai trimite valuri** pe culoarul ei. Vin doar abilitatea Reinforcements și eroul, din castel.
-- O **reclădești cu 300 de aur**, când nu mai e niciun inamic lângă ruine (la mai puțin de 120 de unități) și niciunul
-  nu le mai are în raza lui de tragere (mașinile de asediu trag de la aproape 300). Revine cu toată viața, păstrează
-  tier-ul și soldații cumpărați la ea și apără din nou castelul.
+- **O baracă distrusă trimite valuri mai rar:** pe culoarul ei pleacă doar unul din trei, din castel, cu tot ce s-a
+  cumpărat la ea. Reinforcements trimite și acolo, ca pe celelalte culoare.
+- **Eroul nu poate fi trimis pe culoarul ei.** La o baracă distrusă poți face un singur lucru: s-o **reclădești**, cu
+  **800 de aur**, în **45 de secunde**. Se poate și cu inamici lângă ruine, iar ei n-o pot opri, dar până e gata castelul
+  rămâne descoperit. Revine cu toată viața, păstrează tier-ul și soldații cumpărați la ea și apără din nou castelul.
+- **Unitățile tale de pe alt culoar care ajung pe cel cu baraca distrusă** (urmărind inamici, din gura lui încolo) rămân pe
+  el și merg până la capătul lui, nu se întoarc pe drumul lor; soldații ies pentru asta și din formație.
 - Cât timp sunt inamici chiar lângă castelul tău (la mai puțin de 230 de unități), valurile nu mai ies prin fața barăcilor,
   ci se adună în curte, lângă castel, și apără cetatea înainte să plece.
 - Cifrele sunt în `src/game/config.ts` (`BARRACKS`, `BASE`).
@@ -298,7 +301,7 @@ Castle Wrath unui erou e `MAX_UNIT_HP`, în `src/game/civs.ts`.
 ### Eroii
 
 - Fiecare imperiu are un erou (Julius Caesar, Decebalus, Ramesses II, Ragnar Lothbrok), cumpărat cu **450 de aur**
-  de la o baracă și trimis pe culoarul ei (dacă baraca e distrusă, pleacă din castel). Luptă singur, are o aură (ajută aliații din jur) și două abilități pe care le folosește singur.
+  de la o baracă în picioare și trimis pe culoarul ei. Luptă singur, are o aură (ajută aliații din jur) și două abilități pe care le folosește singur.
 - **Un singur erou odată:** cât e în viață, nu poți cumpăra altul. **Așteptarea pornește când moare:**
   45 s + 5 s × nivelul eroului.
 - Lovește clădirile la fel de tare ca un cavalerist (×3); mașinile de asediu rămân mai bune (×5).
@@ -364,6 +367,7 @@ care a fugărit inamici pe alt culoar nu o ține pe loc. După luptă, formația
 Formațiile aliate trec una pe lângă alta. La cetatea inamică se desface și fiecare atacă pe cont propriu.
 Fiecare soldat ține doar de formația cu care a ieșit din baracă: oricât s-ar îndepărta în luptă sau oricât s-ar amesteca
 cu alte grupuri, se întoarce la locul lui din ea, prin colțul prin care a trecut formația dacă drumul drept trece peste iarbă.
+Doar pe un culoar al cetății lui cu baraca distrusă rămâne și merge mai departe singur (vezi „Cetatea ta”).
 Dacă nu are drum înapoi (nici până la acel colț) sau stă blocat câteva secunde departe de locul lui, iese din formație și
 merge mai departe singur, pe culoare, pe drumul formației. Cifrele sunt provizorii (fără balansare).
 
@@ -535,7 +539,7 @@ src/
     effects.ts     efectele de după randare: strălucire (bloom), culori, vignetă
     camera.ts      camera de tip RTS (mutare, zoom, rotire, cutremur), începutul meciului și butoanele de pe hartă
     terrain.ts     terenul, dealurile, culoarele, terenul cetăților, copacii și pietrele
-    castles.ts     cetățile: castelul, turnurile și barăcile (cu ruine când cad), zidul din spate, barele de viață și numele
+    castles.ts     cetățile: castelul, turnurile și barăcile (cu ruine când cad și schele cât se reclădesc), zidul din spate, barele de viață și numele
     architecture.ts cum arată clădirile fiecărui imperiu: castel, turn, baracă, zid
     buildingPicker.ts alegerea clădirilor tale de pe hartă (click, atingere) și inelul din jurul celei alese
     units.ts       unitățile, animațiile lor, barele de viață și proiectilele

@@ -64,17 +64,22 @@ export const TOWER = {
 /**
  * Barăcile: câte una pe fiecare culoar, între cele două turnuri ale porții. Din ele ies valurile, iar unitățile
  * cumpărate la o baracă vin doar pe culoarul ei. Nu trag, dar pot fi atacate după ce cad turnurile lor, și apără la
- * rândul lor castelul. O baracă distrusă nu mai trimite valuri până nu e reclădită cu aur (doar „Reinforcements” mai
- * vine pe culoarul ei, din castel); ce s-a cumpărat la ea se păstrează.
+ * rândul lor castelul. Pe culoarul uneia distruse, valurile vin mai rar, din castel, și nu mai poate fi trimis eroul:
+ * la ea se mai poate face doar reclădirea, scumpă și de durată. Ce s-a cumpărat la ea se păstrează.
  */
 export const BARRACKS = {
   hp: 1500,
   armor: 4,
   radius: 26,
-  /** Aurul pentru reclădirea unei barăci distruse (vine înapoi cu toată viața). */
-  rebuildCost: 300,
-  /** Nu se poate reclădi cât timp e un inamic mai aproape de atât de ruinele ei, sau unul care poate trage în ele de departe. */
-  rebuildClear: 120,
+  /** Pe culoarul unei barăci distruse pleacă doar unul din atâtea valuri. */
+  ruinedWaveEvery: 3,
+  /** Aurul pentru reclădirea unei barăci distruse, plătit la început (vine înapoi cu toată viața). */
+  rebuildCost: 800,
+  /**
+   * Cât durează reclădirea (secunde). Inamicii n-o pot opri, dar până la capăt castelul rămâne descoperit: altfel, o
+   * baracă dărâmată de departe de mașinile de asediu ar apărea la loc iar și iar, iar castelul n-ar mai putea fi atacat.
+   */
+  rebuildTime: 45,
 };
 
 export const PROJECTILE_SPEED = 420;
@@ -111,7 +116,7 @@ export const CASTLE_WRATH = {
 
 /**
  * Abilitatea „Reinforcements”: un val în plus, gratuit, trimis imediat pe toate culoarele (unde baraca e distrusă,
- * din castel); se reîncarcă mai repede decât Castle Wrath.
+ * din castel, fără să schimbe rândul valurilor rare de acolo); se reîncarcă mai repede decât Castle Wrath.
  */
 export const REINFORCEMENTS = {
   /** Secunde între două folosiri. */

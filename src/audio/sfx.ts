@@ -56,8 +56,10 @@ export function soundsFor(e: SimEvent, localSlot: number): SoundCue[] {
     case 'towerDestroyed':
     case 'barracksDestroyed':
       return [{ id: 'tower', gain: near(e.slot, e.by) }];
-    case 'barracksRebuilt':
+    case 'rebuildStarted':
       return mine(e.slot) ? [{ id: 'coin', gain: 1 }] : [];
+    case 'barracksRebuilt':
+      return mine(e.slot) ? [{ id: 'levelUp', gain: 1 }] : [];
     case 'castleDestroyed':
       // Castelul tău căzut: prăbușirea și tânguirea înfrângerii.
       return mine(e.slot) ? [{ id: 'castle', gain: 1 }, { id: 'defeat', gain: 1 }] : [{ id: 'castle', gain: near(e.by) }];

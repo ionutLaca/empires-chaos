@@ -109,9 +109,15 @@ export interface PlayerSnap {
   castle: [number, number, number];
   /** Turnurile, în aceeași formă ca la castel. */
   towers: [number, number, number][];
-  /** Barăcile: [hp, maxHp, în picioare 1/0, nivelul de tier, nivelul de Conscription]. */
-  barracks: [number, number, number, number, number][];
+  /** Barăcile, la fel ca turnurile, apoi ce au doar ele (vezi BarracksSnap). */
+  barracks: BarracksSnap[];
 }
+
+/**
+ * O baracă: [hp, maxHp, în picioare 1/0, nivelul de tier, nivelul de Conscription]. Una distrusă are în plus: când se
+ * termină reclădirea ei (timpul jocului; -1 = nu se reclădește) și câte valuri la rând n-au mai plecat pe culoarul ei.
+ */
+export type BarracksSnap = [hp: number, maxHp: number, alive: number, tier: number, levy: number, rebuiltAt?: number, wavesMissed?: number];
 
 export interface Snapshot {
   t: 'snap';
@@ -210,7 +216,10 @@ export function encodeSnapshot(
       elim: p.eliminatedAt,
       castle: [r1(p.castle.hp), p.castle.maxHp, p.castle.alive ? 1 : 0],
       towers: p.towers.map((t): [number, number, number] => [r1(t.hp), t.maxHp, t.alive ? 1 : 0]),
-      barracks: p.barracks.map((b): [number, number, number, number, number] => [r1(b.hp), b.maxHp, b.alive ? 1 : 0, b.levels.tier, b.levels.levy]),
+      barracks: p.barracks.map((b): BarracksSnap => {
+        const { tier, levy } = b.levels;
+        return b.alive ? [r1(b.hp), b.maxHp, 1, tier, levy] : [0, b.maxHp, 0, tier, levy, b.rebuiltAt === null ? -1 : r2(b.rebuiltAt), b.wavesMissed];
+      }),
     })),
     units,
     proj,
@@ -256,8 +265,8 @@ export function applyPlayers(sim: Simulation, snap: Snapshot): void {
       t.maxHp = maxHp;
       t.alive = alive === 1;
     });
-    ps.barracks.forEach(([hp, maxHp, alive, tier, levy], i) => {
-      Object.assign(p.barracks[i], { hp, maxHp, alive: alive === 1, levels: { tier, levy } });
+    ps.barracks.forEach(([hp, maxHp, alive, tier, levy, rebuiltAt = -1, wavesMissed = 0], i) => {
+      Object.assign(p.barracks[i], { hp, maxHp, alive: alive === 1, levels: { tier, levy }, rebuiltAt: rebuiltAt < 0 ? null : rebuiltAt, wavesMissed });
     });
   });
   sim.history.push(...snap.history);

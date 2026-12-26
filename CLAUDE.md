@@ -97,6 +97,9 @@ care rulează testele ar ascunde exact detaliile de care ai nevoie când pică c
 - **Castle Wrath și Reinforcements sunt gratuite**, cu reîncărcare de 120 s și 60 s.
 - **O cetate se cucerește pe rând, pe oricare culoar:** ambele turnuri, apoi baraca dintre ele, apoi castelul (cerută de
   utilizator; `attackable()` din `sim.ts`). O baracă reclădită apără din nou castelul.
+- **O baracă distrusă** (reguli cerute de utilizator; `BARRACKS` din `config.ts`) trimite valuri mai rar, nu primește eroul
+  și nu vinde nimic: se poate doar reclădi, scump și în timp, chiar și cu inamici lângă ea. Cine ajunge pe culoarul ei de pe
+  altul rămâne pe el (`stayOnRuinedLane()` din `sim.ts`).
 - **Tier-ul și Conscription sunt ale fiecărei barăci** (`player.barracks[].levels`) și contează doar pe culoarul ei;
   restul upgrade-urilor sunt ale castelului (`player.levels`). În comenzi, `lane` e baza spre care duce culoarul, nu 0–2.
 - **Mai mulți jucători pot alege aceeași civilizație** în multiplayer.

@@ -38,7 +38,6 @@ import {
   dist,
   distToSegment,
   laneRoute,
-  laneTargets,
   onWalkableGround,
   pathLength,
   ringRoute,
@@ -78,7 +77,7 @@ export interface Tower extends Building {
   gate: number;
 }
 
-/** O baracă: din ea ies valurile de pe culoarul ei. Distrusă, nu mai trimite nimic până nu e reclădită. */
+/** O baracă: din ea ies valurile de pe culoarul ei. Distrusă, ele vin mai rar, din castel, până când e reclădită. */
 export interface Barracks extends Building {
   type: 'barracks';
   /** Indicele porții în care stă, între cele două turnuri (în `PlayerState.gates`). */
@@ -87,6 +86,10 @@ export interface Barracks extends Building {
   lane: number;
   /** Upgrade-urile cumpărate la ea, doar pentru culoarul ei. Se păstrează și dacă e distrusă și reclădită. */
   levels: BarracksLevels;
+  /** Momentul (timpul jocului) în care se termină reclădirea; null cât nu se reclădește. */
+  rebuiltAt: number | null;
+  /** Cât e distrusă: câte valuri la rând n-au mai plecat pe culoarul ei (vezi BARRACKS.ruinedWaveEvery). */
+  wavesMissed: number;
 }
 
 export interface Unit {
@@ -318,6 +321,8 @@ export type SimEvent =
   | { type: 'towerDestroyed'; slot: number; lane: number; by: number }
   /** Baraca de pe culoarul spre baza `lane` a fost distrusă. */
   | { type: 'barracksDestroyed'; slot: number; lane: number; by: number }
+  /** Baraca de pe culoarul spre baza `lane` a început să fie reclădită; `barracksRebuilt` = e gata. */
+  | { type: 'rebuildStarted'; slot: number; lane: number }
   | { type: 'barracksRebuilt'; slot: number; lane: number }
   /** `lane`: culoarul barăcii la care s-a cumpărat; lipsește la upgrade-urile castelului. */
   | { type: 'upgrade'; slot: number; id: UpgradeId; level: number; lane?: number }
@@ -370,6 +375,8 @@ const CASTLE_DOOR = CASTLE.radius + 6;
 const COURTYARD_ROWS = 4;
 /** Cât de departe de drumul ei poate ajunge o unitate (urmărind inamici) până își alege alt culoar. */
 const OFF_ROUTE = 80;
+/** Cât de lată e o poartă a cetății, de la un turn la celălalt: de aici începe culoarul ei. */
+const GATE_WIDTH = 2 * (BARRACKS.radius + BASE.gatePassage);
 
 // Formații de luptă
 /** Dacă un soldat (nu mașinile de asediu) e mai departe de atât de locul lui, formația îl așteaptă... */
@@ -491,6 +498,8 @@ export class Simulation {
           gate,
           lane: g.lane,
           levels: emptyBarracksLevels(),
+          rebuiltAt: null,
+          wavesMissed: 0,
           owner: slot,
           x: g.barracks.x,
           y: g.barracks.y,
@@ -700,40 +709,44 @@ export class Simulation {
 
   // ---------------------------------------------------------------- reclădirea barăcilor
 
-  /** Costul reclădirii barăcii de pe culoarul `lane`, sau null dacă nu e nimic de reclădit (e în picioare, castelul a căzut). */
+  /**
+   * Costul reclădirii barăcii de pe culoarul `lane`, sau null dacă nu e nimic de plătit (e în picioare, se reclădește
+   * deja, castelul a căzut).
+   */
   rebuildCost(slot: number, lane: number): number | null {
     const b = this.barracksOf(slot, lane);
-    if (!b || b.alive || !this.players[slot].castle.alive || this.isOver) return null;
+    if (!b || b.alive || b.rebuiltAt !== null || !this.players[slot].castle.alive || this.isOver) return null;
     return BARRACKS.rebuildCost;
   }
 
-  /**
-   * True dacă baraca nu poate fi reclădită acum: un inamic e lângă ruine sau le are în raza lui de tragere. Altfel, o
-   * baracă dărâmată de departe (de mașini de asediu) ar apărea la loc imediat, iar și iar, iar castelul n-ar mai putea fi atacat.
-   */
-  rebuildBlocked(slot: number, lane: number): boolean {
-    const b = this.barracksOf(slot, lane);
-    return (
-      b !== undefined &&
-      this.units.some((u) => u.alive && u.owner !== slot && (dist(u, b) <= BARRACKS.rebuildClear || this.gap(u, b) <= u.stats.range))
-    );
+  /** Secundele rămase până când e gata baraca de pe culoarul `lane`, sau null dacă nu se reclădește acum. */
+  rebuildLeft(slot: number, lane: number): number | null {
+    const at = this.barracksOf(slot, lane)?.rebuiltAt ?? null;
+    return at === null ? null : Math.max(0, at - this.time);
   }
 
   /**
-   * Reclădește o baracă distrusă, cu toată viața și cu ce s-a cumpărat la ea înainte: de la valul următor, culoarul ei
-   * trimite iar unități. Întoarce false dacă nu se poate (aur insuficient, inamici prea aproape, baraca e în picioare).
+   * Începe reclădirea unei barăci distruse, chiar și cu inamici lângă ruine; e gata peste BARRACKS.rebuildTime secunde.
+   * Întoarce false dacă nu se poate (aur insuficient, baraca e în picioare sau se reclădește deja).
    */
   rebuild(slot: number, lane: number): boolean {
     const cost = this.rebuildCost(slot, lane);
     const p = this.players[slot];
-    if (cost === null || p.gold < cost || this.rebuildBlocked(slot, lane)) return false;
-    const b = this.barracksOf(slot, lane)!;
+    if (cost === null || p.gold < cost) return false;
     p.gold -= cost;
     p.stats.goldOnUpgrades += cost;
-    b.alive = true;
-    b.hp = b.maxHp;
-    this.events.push({ type: 'barracksRebuilt', slot, lane });
+    this.barracksOf(slot, lane)!.rebuiltAt = this.time + BARRACKS.rebuildTime;
+    this.events.push({ type: 'rebuildStarted', slot, lane });
     return true;
+  }
+
+  /** Ridică barăcile a căror reclădire s-a terminat, cu toată viața și cu ce s-a cumpărat la ele înainte. */
+  private finishRebuilds(p: PlayerState): void {
+    for (const b of p.barracks) {
+      if (b.rebuiltAt === null || this.time < b.rebuiltAt) continue;
+      Object.assign(b, { alive: true, hp: b.maxHp, rebuiltAt: null, wavesMissed: 0 });
+      this.events.push({ type: 'barracksRebuilt', slot: p.slot, lane: b.lane });
+    }
   }
 
   // ---------------------------------------------------------------- abilitatea „Reinforcements”
@@ -746,16 +759,15 @@ export class Simulation {
   }
 
   /**
-   * Trimite imediat un val în plus, gratuit, cu aceleași unități ca ultimul val normal, pe toate culoarele: și pe cele cu
-   * baraca distrusă (din castel), ca jucătorul s-o poată elibera de inamici și reclădi. Apoi abilitatea se reîncarcă.
-   * Valurile normale nu se schimbă. Întoarce false dacă nu e gata.
+   * Trimite imediat un val în plus, gratuit, cu aceleași unități ca ultimul val normal, pe toate culoarele (unde baraca
+   * e distrusă, din castel). Apoi abilitatea se reîncarcă. Valurile normale nu se schimbă. Întoarce false dacă nu e gata.
    */
   callReinforcements(slot: number): boolean {
     if (this.reinforceCooldown(slot) !== 0) return false;
     const p = this.players[slot];
     p.reinforceReadyAt = this.time + REINFORCEMENTS.cooldown;
     p.reinforcements++;
-    this.spawnPlayerWave(p, waveComposition(Math.max(0, this.wave - 1)), true);
+    for (const b of p.barracks) this.spawnLaneWave(p, b, waveComposition(Math.max(0, this.wave - 1)));
     this.events.push({ type: 'reinforcements', slot });
     return true;
   }
@@ -783,11 +795,11 @@ export class Simulation {
     return HERO.cost;
   }
 
-  /** Cumpără eroul și îl trimite pe culoarul spre baza `lane` (una din laneTargets), chiar dacă baraca lui e distrusă. */
+  /** Cumpără eroul și îl trimite pe culoarul spre baza `lane` (una din laneTargets), dacă baraca de pe el e în picioare. */
   buyHero(slot: number, lane: number): boolean {
     const cost = this.heroCost(slot);
     const p = this.players[slot];
-    if (cost === null || p.gold < cost || !laneTargets(slot).includes(lane)) return false;
+    if (cost === null || p.gold < cost || !this.barracksOf(slot, lane)?.alive) return false;
     const route = this.laneFor(slot, lane);
     if (!route) return false;
     p.gold -= cost;
@@ -1104,7 +1116,11 @@ export class Simulation {
     }
     this.time += dt;
 
-    for (const p of this.players) if (p.castle.alive) this.earn(p, this.income(p.slot) * dt);
+    for (const p of this.players) {
+      if (!p.castle.alive) continue;
+      this.earn(p, this.income(p.slot) * dt);
+      this.finishRebuilds(p);
+    }
     if (this.time >= this.nextMonumentCheck) {
       this.nextMonumentCheck += MONUMENT.checkEvery;
       this.updateMonuments();
@@ -1185,21 +1201,35 @@ export class Simulation {
 
   // ---------------------------------------------------------------- valuri
 
+  /** Un val: fiecare baracă își trimite grupul pe culoarul ei; pe al uneia distruse, doar când îi vine rândul. */
   private spawnWave(): void {
     const comp = waveComposition(this.wave);
-    for (const player of this.players) if (player.castle.alive) this.spawnPlayerWave(player, comp);
+    for (const player of this.players) {
+      if (!player.castle.alive) continue;
+      for (const b of player.barracks) {
+        if (this.wavesToMiss(b) > 0) {
+          b.wavesMissed++;
+          continue;
+        }
+        b.wavesMissed = 0;
+        this.spawnLaneWave(player, b, comp);
+      }
+    }
+  }
+
+  private spawnLaneWave(player: PlayerState, b: Barracks, comp: WaveComposition): void {
+    const lane = this.laneFor(player.slot, b.lane);
+    if (lane) this.spawnGroup(player, lane.route, lane.targetBase, this.waveKinds(b, comp), b.lane);
   }
 
   /**
-   * Un val: fiecare baracă în picioare își trimite grupul pe culoarul ei. De la una distrusă nu pleacă nimeni, în afară de
-   * valul în plus (`everyLane`), care vine atunci din castel.
+   * Câte dintre valurile următoare nu mai pleacă pe culoarul unei barăci: niciunul dacă e în picioare; dacă e distrusă,
+   * cele până îi vine rândul (unul din BARRACKS.ruinedWaveEvery) sau până e reclădită.
    */
-  private spawnPlayerWave(player: PlayerState, comp: WaveComposition, everyLane = false): void {
-    for (const b of player.barracks) {
-      if (!b.alive && !everyLane) continue;
-      const lane = this.laneFor(player.slot, b.lane);
-      if (lane) this.spawnGroup(player, lane.route, lane.targetBase, this.waveKinds(b, comp), b.lane);
-    }
+  private wavesToMiss(b: Barracks): number {
+    if (b.alive) return 0;
+    const turn = BARRACKS.ruinedWaveEvery - 1 - b.wavesMissed;
+    return b.rebuiltAt === null ? turn : Math.min(turn, Math.max(0, Math.ceil((b.rebuiltAt - this.nextWaveAt) / WAVE_INTERVAL)));
   }
 
   /** True cât timp un inamic e pe terenul cetății sau chiar lângă el (BASE.siegeRadius). */
@@ -1223,20 +1253,28 @@ export class Simulation {
     return taken ? CASTLE_DOOR : BARRACKS_DOOR;
   }
 
-  /** Unitățile pe care le va trimite baraca de pe culoarul `lane` la valul următor (goală dacă e distrusă). */
+  /** Unitățile din următorul val care pleacă pe culoarul `lane` (goală dacă nu mai vine niciunul). */
   nextWaveKinds(slot: number, lane: number): UnitKind[] {
     const b = this.barracksOf(slot, lane);
-    return b?.alive ? this.waveKinds(b, waveComposition(this.wave)) : [];
+    return b && this.players[slot].castle.alive ? this.waveKinds(b, waveComposition(this.wave + this.wavesToMiss(b))) : [];
   }
 
-  /** Drumul pe care pleacă un grup nou pe culoarul spre `laneTarget`. */
-  private laneFor(slot: number, laneTarget: number): { route: number[]; targetBase: number } | null {
+  /** Peste câte secunde pleacă următorul val pe culoarul `lane`: cel mai apropiat, sau mai târziu dacă baraca e distrusă. */
+  nextWaveIn(slot: number, lane: number): number {
+    return this.nextWaveAt + this.wavesToMiss(this.barracksOf(slot, lane)!) * WAVE_INTERVAL - this.time;
+  }
+
+  /**
+   * Drumul pe care se merge pe culoarul spre `laneTarget`, din castel. `turn`: rândul, când culoarul din mijloc se desparte
+   * la stânga și la dreapta; dacă lipsește, grupul îl ia pe următorul.
+   */
+  private laneFor(slot: number, laneTarget: number, turn?: number): { route: number[]; targetBase: number } | null {
     if (this.players[laneTarget].castle.alive) return { route: laneRoute(slot, laneTarget), targetBase: laneTarget };
     if (laneTarget === (slot + 2) % 4) {
       // Culoarul din mijloc, cu baza opusă distrusă: din centru, valurile o iau pe rând la stânga și la dreapta.
       const sides = [(slot + 1) % 4, (slot + 3) % 4].filter((s) => this.players[s].castle.alive);
       if (sides.length > 0) {
-        const side = sides[this.middleTurn[slot]++ % sides.length];
+        const side = sides[(turn ?? this.middleTurn[slot]++) % sides.length];
         return { route: [slot, CENTER_NODE, side], targetBase: side };
       }
     }
@@ -1396,6 +1434,7 @@ export class Simulation {
     }
     const spell = u.stats.spell;
     if (spell?.type === 'heal' && u.cooldown <= 0) this.castHeal(u, spell);
+    this.stayOnRuinedLane(u);
 
     const aggro = isRangedKind(u.kind) ? u.stats.range + RANGED_AGGRO_EXTRA : MELEE_AGGRO;
 
@@ -1757,6 +1796,27 @@ export class Simulation {
   private walkTo(u: Vec & { radius: number }, tx: number, ty: number, speed: number, dt: number): void {
     const via = u.radius > 0 ? this.aroundGates(u, tx, ty) : null;
     this.moveToward(u, via?.x ?? tx, via?.y ?? ty, speed, dt);
+  }
+
+  /**
+   * O unitate care a ajuns, urmărind inamici, pe alt culoar al cetății ei, unde baraca e distrusă, rămâne acolo: iese din
+   * formație, dacă e într-una, și merge până la capătul culoarului, în loc să se întoarcă pe drumul ei. Altfel, culoarul
+   * rămas cu valuri rare ar fi gol și după ce a fost apărat de ceilalți.
+   */
+  private stayOnRuinedLane(u: Unit): void {
+    const { slot, castle, barracks } = this.players[u.owner];
+    if (!castle.alive) return;
+    const b = barracks.find((x) => !x.alive && distToSegment(u, x, NODES[laneRoute(slot, x.lane)[1]]) <= GATE_WIDTH / 2);
+    if (!b || !(u.formation ? this.offFormationRoute(u, u.formation) : this.isOffRoute(u))) return;
+    const to = this.laneFor(slot, b.lane, u.id);
+    if (!to) return;
+    if (u.formation) u.laneOffset = 0;
+    u.formation = null;
+    this.rankStuck.delete(u);
+    u.targetBase = to.targetBase;
+    u.path = to.route.slice(1).map((n) => NODES[n]);
+    u.waypoint = 0;
+    u.segmentStart = CASTLE_POS[slot];
   }
 
   /** True dacă unitatea a ajuns departe de drumul ei (de exemplu, urmărind un inamic pe alt culoar). */
@@ -2129,10 +2189,7 @@ export class Simulation {
     player.eliminatedAt = this.time;
     player.place = remaining + 1;
     // Barăcile cad odată cu castelul (nu mai are cine trimite valuri), fără aur pentru nimeni.
-    for (const b of player.barracks) {
-      b.alive = false;
-      b.hp = 0;
-    }
+    for (const b of player.barracks) Object.assign(b, { alive: false, hp: 0, rebuiltAt: null });
     // Unitățile jucătorului eliminat (și eroul lui) rămân pe hartă și luptă mai departe până mor; la fel turnurile
     // cetății care mai stau în picioare: trag în continuare, iar ceilalți le pot dărâma pentru aur.
     // Doar că nu mai vin valuri noi și jucătorul eliminat nu mai primește aur.

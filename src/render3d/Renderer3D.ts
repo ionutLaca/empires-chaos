@@ -52,6 +52,8 @@ export class Renderer3D {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    // Zidurile unei barăci care se reclădește sunt tăiate la înălțimea la care s-a ajuns (BuildingSite din castles.ts).
+    this.renderer.localClippingEnabled = true;
     this.renderer.domElement.classList.add('game-canvas');
     container.appendChild(this.renderer.domElement);
 
@@ -208,7 +210,7 @@ export class Renderer3D {
     const animDt = this.match.sim.isOver ? realDt : simDt;
 
     this.rts.update(realDt);
-    for (const c of this.castles) c.update(animDt);
+    for (const c of this.castles) c.update(animDt, this.match.sim.time);
     this.units.update(animDt, this.rts.camera);
     for (const w of this.wrath) w.update(realDt);
     this.picker?.update(realDt);

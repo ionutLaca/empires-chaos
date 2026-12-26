@@ -5,6 +5,7 @@
 import { CASTLE_WRATH, WAVE_INTERVAL } from './config';
 import type { FormationPick } from './formations';
 import { UPGRADE_BY_ID, isBarracksUpgrade, type BarracksUpgradeId, type UpgradeId } from './economy';
+import { HERO } from './heroes';
 import { CASTLE_POS, NODES, laneRoute, laneTargets } from './map';
 import type { Rng } from './rng';
 import type { Simulation } from './sim';
@@ -139,8 +140,8 @@ export class AiPlayer {
     this.useReinforcements(sim, danger.enemiesNear);
     this.defending = danger.underAttack && sim.time >= this.defenseReadyAt;
 
-    // O baracă distrusă înseamnă un culoar fără valuri: o reclădește înaintea oricărei alte cumpărături, când e loc liber.
-    const ruined = laneTargets(this.slot).find((l) => sim.rebuildCost(this.slot, l) !== null && !sim.rebuildBlocked(this.slot, l));
+    // O baracă distrusă înseamnă un culoar cu valuri rare și un castel descoperit: o reclădește înaintea oricărei alte cumpărături.
+    const ruined = laneTargets(this.slot).find((l) => sim.rebuildCost(this.slot, l) !== null);
     if (ruined !== undefined) {
       this.goal = 'rebuild';
       this.goalLane = ruined;
@@ -248,8 +249,7 @@ export class AiPlayer {
    * Culoarul cel mai important acum (pe el trimite eroul și la baraca lui cumpără întâi): dacă baza e asediată, cel de unde
    * vin cei mai mulți inamici; altfel, cel spre inamicul cu cetatea cea mai slăbită (acolo e mai ușor de dărâmat ceva).
    */
-  chooseLane(sim: Simulation): number {
-    const lanes = laneTargets(this.slot);
+  chooseLane(sim: Simulation, lanes = laneTargets(this.slot)): number {
     const home = CASTLE_POS[this.slot];
     const near = lanes.map(() => 0);
     for (const u of sim.units) {
@@ -284,6 +284,12 @@ export class AiPlayer {
     return pick;
   }
 
+  /** Pe ce culoar trimite eroul: cel mai important dintre cele cu baraca în picioare; null dacă nu mai e niciuna. */
+  heroLane(sim: Simulation): number | null {
+    const lanes = laneTargets(this.slot).filter((l) => sim.barracksOf(this.slot, l)!.alive);
+    return lanes.length > 0 ? this.chooseLane(sim, lanes) : null;
+  }
+
   /** Câți inamici sunt lângă castel și câtă viață (din viața maximă) a pierdut castelul în ultimele secunde. */
   private assessDanger(sim: Simulation): { underAttack: boolean; enemiesNear: number; hpLost: number } {
     const c = sim.players[this.slot].castle;
@@ -306,8 +312,7 @@ export class AiPlayer {
   private defenseAction(sim: Simulation, enemiesNear: number, hpLost: number): PlanAction | null {
     const c = sim.players[this.slot].castle;
     // Un atac mare: eroul iese din castel și se bate întâi cu cei care asediază cetatea.
-    const hero = sim.heroCost(this.slot);
-    if (enemiesNear >= DANGER_REINFORCE && hero !== null && sim.players[this.slot].gold >= hero) return 'hero';
+    if (enemiesNear >= DANGER_REINFORCE && this.available(sim, 'hero') && sim.players[this.slot].gold >= HERO.cost) return 'hero';
     if ((c.hp / c.maxHp < 0.85 || hpLost >= HP_LOSS_ALARM) && this.available(sim, 'fortify')) return 'fortify';
     if (this.available(sim, 'armor')) return 'armor';
     if (this.available(sim, 'levy')) return 'levy';
@@ -335,13 +340,13 @@ export class AiPlayer {
   }
 
   private available(sim: Simulation, a: PlanAction): boolean {
-    if (a === 'hero') return sim.heroCost(this.slot) !== null;
+    if (a === 'hero') return sim.heroCost(this.slot) !== null && sim.barracksAlive(this.slot) > 0;
     return isBarracksUpgrade(a) ? this.upgradeLane(sim, a) !== null : sim.upgradeCost(this.slot, a) !== null;
   }
 
   private tryBuy(sim: Simulation, a: PlanAction): boolean {
     this.goalLane = a !== 'hero' && isBarracksUpgrade(a) ? this.upgradeLane(sim, a) : null;
-    if (a === 'hero') return sim.buyHero(this.slot, this.chooseLane(sim));
+    if (a === 'hero') return sim.buyHero(this.slot, this.heroLane(sim)!);
     return sim.buy(this.slot, a, this.goalLane ?? undefined);
   }
 

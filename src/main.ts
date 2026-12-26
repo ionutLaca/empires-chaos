@@ -1,7 +1,7 @@
 import './style.css';
 import { ACTION_NAMES } from './game/ai';
 import { CIVS, MAX_UNIT_HP, PLAYABLE_CIVS, describeSpell, type CivDef, type CivId } from './game/civs';
-import { HUMAN_SLOT, MONUMENT } from './game/config';
+import { BARRACKS, HUMAN_SLOT, MONUMENT } from './game/config';
 import { CLASS_NAMES, COUNTER_RULES } from './game/counters';
 import { HERO, HERO_LEVELS, heroDamageFactor, heroHpFactor, heroPower, heroRespawnTime, heroXpToNext } from './game/heroes';
 import { infoBody, infoIcon, initInfoTips, refreshInfoTip } from './infoTip';
@@ -543,7 +543,7 @@ function buildHero(): void {
   $('hud-hero-name').textContent = `Hero: ${hero.name}`;
   const ability = (name: string, text: string) => `<br><b>${escHtml(name)}</b>: ${escHtml(text)}`;
   $('hud-hero-desc').innerHTML =
-    `${escHtml(hero.title)}. Send him from any barracks (${HERO.cost} gold): he fights on that lane and uses his abilities on his own.` +
+    `${escHtml(hero.title)}. Send him from any barracks that stands (${HERO.cost} gold): he fights on that lane and uses his abilities on his own.` +
     ability(`${hero.aura.name} (aura)`, hero.aura.description) +
     hero.abilities.map((a) => ability(a.name, `${a.description} (every ${a.cooldown} s)`)).join('') +
     '<br><span id="hud-hero-power"></span>';
@@ -564,6 +564,7 @@ function updateHero(): void {
   if (alive) status.push(xp, `${Math.ceil(alive.hp)} HP`);
   else if (!mine.castle.alive) status.push('gone with your castle');
   else if (cd) status.push(`back in ${Math.ceil(cd)}s`);
+  else if (cd === 0 && sim.barracksAlive(mine.slot) === 0) status.push('rebuild a barracks first');
   else if (cd === 0) status.push(mine.gold >= HERO.cost ? 'ready at a barracks' : `${HERO.cost} g at a barracks`);
   setText($('hud-hero-status'), status.join(' · '));
   $('hud-hero').classList.toggle('away', !alive);
@@ -632,18 +633,21 @@ function handleEvents(events: SimEvent[]): void {
       // Castelul rămâne fără apărare la prima baracă pierdută; la următoarele n-o mai spunem.
       const opened = sim.castleExposed(e.slot) && sim.barracksAlive(e.slot) === sim.players[e.slot].barracks.length - 1;
       const next = mine
-        ? ` Until you rebuild it, that lane sends no waves${opened ? ' and your castle can be attacked' : ''}.`
+        ? ` Until you rebuild it, that lane gets fewer waves and no hero${opened ? ', and your castle can be attacked' : ''}.`
         : opened
           ? ' Their castle can be attacked now!'
           : '';
       const text = `The ${sim.players[e.by].name} destroyed ${what}.${next}`;
       pushLog(`${fmtTime(sim.time)} – ${text}`);
       if (mine) mapNote(text);
+    } else if (e.type === 'rebuildStarted') {
+      if (e.slot === match.localSlot)
+        pushLog(`${fmtTime(sim.time)} – Your ${laneName(e.slot, e.lane).toLowerCase()} barracks is being rebuilt: ready in ${BARRACKS.rebuildTime}s.`);
     } else if (e.type === 'barracksRebuilt') {
       const safe = !sim.castleExposed(e.slot);
       if (e.slot === match.localSlot) {
         const lane = laneName(e.slot, e.lane).toLowerCase();
-        pushLog(`${fmtTime(sim.time)} – You rebuilt your ${lane} barracks. Its waves march again${safe ? ' and your castle is protected' : ''}.`);
+        pushLog(`${fmtTime(sim.time)} – Your ${lane} barracks stands again: all its waves march${safe ? ' and your castle is protected' : ''}.`);
       } else if (safe) {
         pushLog(`${fmtTime(sim.time)} – The ${sim.players[e.slot].name} rebuilt a barracks: their castle is protected again.`);
       }

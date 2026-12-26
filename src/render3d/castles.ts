@@ -1,14 +1,16 @@
 import * as THREE from 'three';
 import { BARRACKS, CASTLE, TOWER } from '../game/config';
 import { BACK_WALL, backOf, CENTER, laneName } from '../game/map';
-import type { Building, PlayerState } from '../game/sim';
+import type { Barracks, Building, PlayerState } from '../game/sim';
 import { ARCHITECTURE } from './architecture';
 import { wx, wz } from './coords';
 import { merge, paint, place } from './materials';
 import { MonumentView } from './monument';
 
 const HP_COLORS = { good: 0x4cd137, mid: 0xfbc531, low: 0xe84118 };
-/** Cât ține prăbușirea unei clădiri, și ridicarea unei barăci reclădite (secunde). */
+/** Bara unei barăci care se reclădește: cât e gata din ea (la fel în panou: --rebuild din style.css). */
+const REBUILD_COLOR = 0x74b9ff;
+/** Cât ține prăbușirea unei clădiri (secunde). */
 const COLLAPSE_TIME = 1.5;
 
 /**
@@ -58,7 +60,7 @@ export class CastleView {
         add(b, style.barracks(player.color), player.gates[i].dir, BARRACKS.radius / 26, {
           barW: 56,
           // Barăcile tale au numele din panou; pe ruine scrie ce poți face cu ele.
-          ...(mine ? { name: laneName(player.slot, b.lane), nameH: 22, ruinsName: 'Rebuild' } : {}),
+          ...(mine ? { name: laneName(player.slot, b.lane), nameH: 22, ruinsName: 'Rebuild', siteName: 'Rebuilding' } : {}),
         }),
       ),
     ];
@@ -78,8 +80,13 @@ export class CastleView {
     }
   }
 
-  update(dt: number): void {
-    for (const b of this.buildings) b.update(dt, this.player.castle.alive);
+  /** `time`: timpul jocului (pentru barăcile care se reclădesc). */
+  update(dt: number, time: number): void {
+    for (const view of this.buildings) {
+      const { b } = view;
+      const at = b.type === 'barracks' ? (b as Barracks).rebuiltAt : null;
+      view.update(dt, this.player.castle.alive, at === null ? null : THREE.MathUtils.clamp(1 - (at - time) / BARRACKS.rebuildTime, 0, 1));
+    }
     this.monument.update(dt);
   }
 
@@ -89,6 +96,7 @@ export class CastleView {
   }
 
   dispose(): void {
+    for (const view of this.buildings) view.dispose();
     this.group.traverse((o) => {
       if (o instanceof THREE.Mesh || o instanceof THREE.Sprite) {
         o.geometry.dispose();
@@ -117,11 +125,13 @@ interface BuildingLook {
   nameH?: number;
   /** Ce scrie pe ruine, în locul numelui (cât timp castelul e în picioare, deci se mai poate face ceva cu ele). */
   ruinsName?: string;
+  /** Și ce scrie cât se reclădește. */
+  siteName?: string;
 }
 
 /**
  * O clădire care se poate dărâma (castelul, un turn sau o baracă): modelul, ruinele, bara de viață și (opțional) numele.
- * O baracă reclădită se ridică la loc din ruine.
+ * O baracă reclădită crește la loc din ruine, între schele (BuildingSite).
  */
 class BuildingView {
   readonly group = new THREE.Group();
@@ -134,8 +144,11 @@ class BuildingView {
   private readonly hpFillMat: THREE.SpriteMaterial;
   private readonly label: THREE.Sprite | null;
   private readonly ruinsLabel: THREE.Sprite | null;
+  private readonly siteLabel: THREE.Sprite | null;
   /** 0 = în picioare, 1 = dărâmată de tot. */
   private collapse: number;
+  /** Șantierul, cât se reclădește. */
+  private site: BuildingSite | null = null;
 
   constructor(
     readonly b: Building,
@@ -179,33 +192,120 @@ class BuildingView {
     };
     this.label = label(look.name, barY + this.barH + (look.nameH ?? 0) * 0.85);
     this.ruinsLabel = label(look.ruinsName, 34);
-    this.update(0, true);
+    this.siteLabel = label(look.siteName, barY + this.barH + (look.nameH ?? 0) * 0.85);
+    this.update(0, true, null);
   }
 
-  update(dt: number, castleAlive: boolean): void {
+  /** `rebuilt`: cât e gata dintr-o baracă pe care o reclădește jucătorul (0–1); null dacă nu se lucrează la ea. */
+  update(dt: number, castleAlive: boolean, rebuilt: number | null): void {
     const { b, look } = this;
-    this.collapse = THREE.MathUtils.clamp(this.collapse + (b.alive ? -dt : dt) / COLLAPSE_TIME, 0, 1);
-    // Clădirea se prăbușește în pământ, apoi rămân doar ruinele; reclădită, iese la loc din ele.
-    const down = this.collapse ** 2;
-    this.model.visible = this.collapse < 1;
-    this.model.position.y = -this.height * 1.05 * down;
-    this.model.rotation.z = b.alive ? 0 : 0.12 * this.collapse;
+    if (rebuilt !== null) {
+      this.site ??= new BuildingSite(this.model, this.group);
+      this.site.update(this.height, rebuilt);
+    } else if (this.site) {
+      // Gata: zidurile sunt deja sus. (Dacă între timp a căzut castelul, rămân doar ruinele.)
+      this.dispose();
+      this.collapse = b.alive ? 0 : 1;
+    }
+    this.collapse = b.alive ? 0 : Math.min(1, this.collapse + dt / COLLAPSE_TIME);
+    // Clădirea se prăbușește în pământ, apoi rămân doar ruinele.
+    this.model.visible = this.collapse < 1 || rebuilt !== null;
+    this.model.position.y = rebuilt !== null ? 0 : -this.height * 1.05 * this.collapse ** 2;
+    this.model.rotation.z = rebuilt !== null ? 0 : 0.12 * this.collapse;
     this.rubble.visible = this.collapse > 0;
 
-    const frac = Math.max(0, b.hp / b.maxHp);
+    const frac = rebuilt ?? Math.max(0, b.hp / b.maxHp);
     // Turnurile și barăcile neatinse nu-și arată bara, ca să nu încarce imaginea.
-    const show = b.alive && (b.type === 'castle' || frac < 0.999);
+    const show = rebuilt !== null || (b.alive && (b.type === 'castle' || frac < 0.999));
     this.hpBg.visible = show;
     // Ancora sprite-ului e la marginea din stânga, ca bara să scadă spre stânga.
     this.hpFill.visible = show && frac > 0.005;
     this.hpFill.scale.set(look.barW * frac, this.barH, 1);
     this.hpFill.center.set(0.5 / Math.max(frac, 0.005), 0.5);
-    this.hpFillMat.color.setHex(frac > 0.6 ? HP_COLORS.good : frac > 0.3 ? HP_COLORS.mid : HP_COLORS.low);
-    if (this.ruinsLabel) this.ruinsLabel.visible = !b.alive && castleAlive;
+    this.hpFillMat.color.setHex(rebuilt !== null ? REBUILD_COLOR : frac > 0.6 ? HP_COLORS.good : frac > 0.3 ? HP_COLORS.mid : HP_COLORS.low);
+    if (this.siteLabel) this.siteLabel.visible = rebuilt !== null;
+    if (this.ruinsLabel) this.ruinsLabel.visible = !b.alive && castleAlive && rebuilt === null;
     if (!this.label) return;
     this.label.visible = b.alive || !this.ruinsLabel;
     this.label.material.opacity = b.alive ? 1 : 0.55;
   }
+
+  /** Strânge șantierul, dacă e unul (restul îl eliberează CastleView). */
+  dispose(): void {
+    this.site?.dispose();
+    this.site = null;
+  }
+}
+
+/**
+ * Șantierul unei barăci care se reclădește: zidurile cresc de jos în sus, între schele de lemn care urcă puțin înaintea
+ * lor. Amândouă sunt tăiate cu câte un plan orizontal, la înălțimea la care s-a ajuns, deci merge cu orice model de baracă.
+ */
+class BuildingSite {
+  private readonly finished: THREE.Material | THREE.Material[];
+  private readonly wallsCut = new THREE.Plane(new THREE.Vector3(0, -1, 0));
+  private readonly polesCut = new THREE.Plane(new THREE.Vector3(0, -1, 0));
+  private readonly walls: THREE.Material;
+  private readonly poles: THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
+
+  constructor(
+    private readonly model: THREE.Mesh,
+    parent: THREE.Group,
+  ) {
+    this.finished = model.material;
+    const cutAt = (m: THREE.Material, plane: THREE.Plane) =>
+      Object.assign(m, { clippingPlanes: [plane], clipShadows: true, side: THREE.DoubleSide });
+    this.walls = cutAt((this.finished as THREE.Material).clone(), this.wallsCut);
+    model.material = this.walls;
+    this.poles = new THREE.Mesh(
+      buildScaffold(model.geometry.boundingBox!),
+      cutAt(new THREE.MeshLambertMaterial({ vertexColors: true }), this.polesCut),
+    );
+    this.poles.castShadow = true;
+    parent.add(this.poles);
+  }
+
+  /** `height`: cât de înaltă e baraca întreagă; `done`: cât e gata din ea (0–1). */
+  update(height: number, done: number): void {
+    this.wallsCut.constant = height * done;
+    this.polesCut.constant = height * Math.min(1, done + 0.35);
+  }
+
+  dispose(): void {
+    this.model.material = this.finished;
+    this.walls.dispose();
+    this.poles.removeFromParent();
+    this.poles.geometry.dispose();
+    this.poles.material.dispose();
+  }
+}
+
+/** Schele de lemn în jurul unei clădiri cu mărimile `box`: stâlpi, podine pe două rânduri și câte o contravântuire pe fiecare latură. */
+function buildScaffold(box: THREE.Box3): THREE.BufferGeometry {
+  const [WOOD, PLANK] = [0x7a5430, 0xa98252];
+  const parts: THREE.BufferGeometry[] = [];
+  const [w, h, d] = [box.max.x - box.min.x + 6, box.max.y * 0.92, box.max.z - box.min.z + 6];
+  const [cx, cz] = [(box.max.x + box.min.x) / 2, (box.max.z + box.min.z) / 2];
+  const add = (geo: THREE.BufferGeometry, color: number, along: boolean, u: number, y: number, side: number, tilt = 0) => {
+    // `along`: latura merge pe z (altfel pe x); `u` = cât de departe pe ea față de mijloc.
+    if (tilt) geo.rotateX(tilt);
+    if (!along) geo.rotateY(Math.PI / 2);
+    geo.translate(cx + (along ? (side * w) / 2 : u), y, cz + (along ? u : (side * d) / 2));
+    parts.push(paint(geo, color));
+  };
+  for (const along of [true, false]) {
+    const len = along ? d : w;
+    const bays = Math.max(2, Math.round(len / 16));
+    for (const side of [-1, 1]) {
+      for (let i = 0; i <= bays; i++) add(new THREE.CylinderGeometry(0.9, 0.9, h, 6), WOOD, along, (i / bays - 0.5) * len, h / 2, side);
+      for (const level of [0.45, 0.9]) add(new THREE.BoxGeometry(4, 1, len), PLANK, along, 0, h * level, side);
+      const rise = h * 0.45;
+      const bay = len / bays;
+      add(new THREE.BoxGeometry(1, 1, Math.hypot(rise, bay)), WOOD, along, -len / 2 + bay / 2, rise / 2, side, -Math.atan2(rise, bay));
+      add(new THREE.BoxGeometry(1, 1, Math.hypot(rise, bay)), WOOD, along, len / 2 - bay / 2, rise * 1.5, side, Math.atan2(rise, bay));
+    }
+  }
+  return merge(parts);
 }
 
 /** Ruinele: bolovani și grinzi, în culorile clădirii. */

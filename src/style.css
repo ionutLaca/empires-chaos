@@ -8,6 +8,8 @@
   --accent-text: #1b1406;
   --border: #3a414b;
   --gold: #f5c542;
+  /* Bara unei barăci care se reclădește: cât e gata (la fel pe hartă, în castles.ts). */
+  --rebuild: #74b9ff;
 }
 
 * {
@@ -579,7 +581,7 @@ button.active {
   margin-top: 5px;
 }
 
-/* O clădire distrusă: roșie, cu ✖ în locul vieții. */
+/* O clădire distrusă: roșie, cu ✖ în locul vieții (cât se reclădește, bara arată cât e gata). */
 .fort-tabs .down {
   border-color: #e17055;
   color: #ffb199;
