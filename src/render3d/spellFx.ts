@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { CAST_SECONDS, type Simulation, type SpellCast } from '../game/sim';
+import { CAST_SECONDS, type Simulation, type SpellCast, type Target } from '../game/sim';
 import type { Vec } from '../game/map';
+import { ROOF_TOP } from './castles';
 import { wx, wz } from './coords';
 import { merge } from './materials';
 
@@ -12,10 +13,13 @@ const HAIL = 0xe4f5ff;
 const FROST = 0x4fb3ff;
 const HEAL = 0x2fe06a;
 
-/** De la ce înălțime cad fulgerul și grindina și la ce înălțime e capul unui soldat. */
-const SKY = 130;
+/** Cât de sus deasupra țintei pornesc fulgerul și grindina. */
+const SKY = 115;
 const HAIL_SKY = 65;
+/** La ce înălțime e capul unui soldat. */
 const HEAD = 15;
+/** Inelele stau puțin deasupra drumului; mai jos, de la distanța din care se vede toată harta, le-ar acoperi drumul. */
+const RING_Y = 4;
 
 const HAIL_STONES = 24;
 /** Cât durează căderea unei pietre de grindină (parte din efect); pietrele nu cad toate deodată. */
@@ -28,6 +32,9 @@ const FLICKER = 0.08;
 
 const X_AXIS = new THREE.Vector3(1, 0, 0);
 const UPRIGHT = new THREE.Quaternion();
+
+/** La ce înălțime e lovită o țintă: capul unui soldat sau acoperișul unei clădiri. */
+const topOf = (t: Target): number => (t.isBuilding ? ROOF_TOP[t.type] : HEAD);
 
 /** Un număr între 0 și 1 care pare la întâmplare, dar e mereu același pentru aceleași valori (piesele nu tremură de la un cadru la altul). */
 function scatter(a: number, b: number): number {
@@ -101,30 +108,30 @@ export class SpellFx {
   }
 
   private draw(cast: SpellCast, age: number, toCamera: THREE.Quaternion): void {
-    const spell = this.sim.players[cast.owner].civ.units.priest.spell;
-    const [priest, ...hit] = cast.points;
-    if (!spell || !priest || hit.length === 0) return;
+    const { priest, targets } = cast;
+    const spell = priest.stats.spell;
+    if (!spell || targets.length === 0) return;
     // Cât din efect a trecut (0..1) și sămânța formei, alta la fiecare vrajă.
     const k = age / CAST_SECONDS;
-    const seed = cast.time * 7 + priest.x + priest.y * 3;
+    const seed = cast.time * 7 + priest.id * 3;
     // O scânteie deasupra preotului, ca să se vadă cine a făcut vraja.
     const color = spell.type === 'heal' ? HEAL : spell.type === 'chain' ? LIGHTNING : FROST;
     this.put(this.stones, this.at(this.p, priest, HEAD + 9), UPRIGHT, 2.4 * (1 - k), color);
-    if (spell.type === 'chain') this.lightning(hit, age, seed);
-    else if (spell.type === 'area') this.hail(hit[0], spell.radius, k, seed);
-    else hit.forEach((ally, n) => this.healing(ally, k, seed + n, toCamera));
+    if (spell.type === 'chain') this.lightning(targets, age, seed);
+    else if (spell.type === 'area') this.hail(targets[0], spell.radius, k, seed);
+    else targets.forEach((ally, n) => this.healing(ally, k, seed + n, toCamera));
   }
 
   /** Fulgerul: din cer în primul inamic, apoi pe rând, peste capete, la fiecare dintre ceilalți. */
-  private lightning(hit: Vec[], age: number, seed: number): void {
-    hit.forEach((target, i) => {
+  private lightning(targets: Target[], age: number, seed: number): void {
+    targets.forEach((target, i) => {
       const t = age - i * JUMP_DELAY;
       if (t < 0 || t > BOLT_SECONDS) return;
       const fade = 1 - t / BOLT_SECONDS;
       const shape = seed + i * 17 + Math.floor(t / FLICKER) * 5;
-      this.at(this.to, target, HEAD);
-      if (i === 0) this.bolt(this.at(this.from, target, SKY), this.to, shape, 9, 1.6 * fade + 0.4, 0);
-      else this.bolt(this.at(this.from, hit[i - 1], HEAD), this.to, shape, 5, 1.2 * fade + 0.3, 7);
+      this.at(this.to, target, topOf(target));
+      if (i === 0) this.bolt(this.at(this.from, target, topOf(target) + SKY), this.to, shape, 9, 1.6 * fade + 0.4, 0);
+      else this.bolt(this.at(this.from, targets[i - 1], topOf(targets[i - 1])), this.to, shape, 5, 1.2 * fade + 0.3, 7);
       this.put(this.stones, this.to, UPRIGHT, 3.2 * fade, LIGHTNING);
     });
   }
@@ -150,15 +157,17 @@ export class SpellFx {
     }
   }
 
-  /** Grindina: un inel cât zona lovită și pietre care cad pieziș în el, una după alta. */
-  private hail(center: Vec, radius: number, k: number, seed: number): void {
-    if (k < 0.85) this.put(this.rings, this.at(this.p, center, 1.4), UPRIGHT, radius * Math.min(1, 0.4 + k * 3), FROST);
+  /** Grindina: un inel cât zona lovită (în jurul unei clădiri, cât să iasă de sub ea) și pietre care cad pieziș, una după alta. */
+  private hail(center: Target, radius: number, k: number, seed: number): void {
+    const floor = center.isBuilding ? topOf(center) : 0;
+    const ring = Math.max(radius, center.radius + 12);
+    if (k < 0.85) this.put(this.rings, this.at(this.p, center, RING_Y), UPRIGHT, ring * Math.min(1, 0.4 + k * 3), FROST);
     for (let i = 0; i < HAIL_STONES; i++) {
       const fall = (k - scatter(seed, i) * (1 - HAIL_FALL)) / HAIL_FALL;
       if (fall < 0 || fall > 1) continue;
       const angle = scatter(seed + 1, i) * Math.PI * 2;
       const r = Math.sqrt(scatter(seed + 2, i)) * radius;
-      this.p.set(wx(center.x) + Math.cos(angle) * r - (1 - fall) * 14, (1 - fall) * HAIL_SKY + 1, wz(center.y) + Math.sin(angle) * r);
+      this.p.set(wx(center.x) + Math.cos(angle) * r - (1 - fall) * 14, floor + (1 - fall) * HAIL_SKY + 1, wz(center.y) + Math.sin(angle) * r);
       const size = 1.3 + scatter(seed + 3, i) * 0.7;
       // Alungite, ca să se vadă că vin de sus cu viteză.
       this.s.set(size, size * 1.8, size);
@@ -167,8 +176,8 @@ export class SpellFx {
   }
 
   /** Vindecarea: un inel verde la picioarele aliatului și trei semne „+” care urcă deasupra lui, tot mai mici. */
-  private healing(ally: Vec, k: number, seed: number, toCamera: THREE.Quaternion): void {
-    if (k < 0.7) this.put(this.rings, this.at(this.p, ally, 1.4), UPRIGHT, 9 * Math.min(1, 0.4 + k * 3), HEAL);
+  private healing(ally: Target, k: number, seed: number, toCamera: THREE.Quaternion): void {
+    if (k < 0.7) this.put(this.rings, this.at(this.p, ally, RING_Y), UPRIGHT, 9 * Math.min(1, 0.4 + k * 3), HEAL);
     for (let i = 0; i < 3; i++) {
       const rise = k * 1.3 - i * 0.15;
       if (rise < 0 || rise > 1) continue;

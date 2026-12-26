@@ -115,6 +115,9 @@ function showMatch(m: MatchLike): void {
   // Textele din ajutor despre cameră: în multiplayer „acasă” e castelul tău.
   document.querySelectorAll('.mp-only').forEach((el) => el.classList.toggle('hidden', !net));
   document.querySelectorAll('.solo-only').forEach((el) => el.classList.toggle('hidden', !!net));
+  // Tot acolo, ce face preotul tău: în multiplayer nu ai trecut prin meniul în care scrie asta.
+  const priest = me()?.civ.units.priest;
+  $('hud-priest').innerHTML = priest ? `<br /><b>Your ${escHtml(priest.name)}:</b> ${escHtml(describeSpell(priest))}.` : '';
 
   // În multiplayer fiecare are altă poziție pe hartă, deci camera îi arată castelul lui în prim plan. La începutul
   // meciului coboară acolo de la toată harta, ca să vadă și unde sunt ceilalți. Pornește direct pe castel cine reintră

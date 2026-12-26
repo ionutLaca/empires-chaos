@@ -4,7 +4,7 @@
 import { CIV_BY_ID, UNIT_KINDS, type CivId } from '../game/civs';
 import { UPGRADE_BY_ID, type UpgradeId, type UpgradeLevels } from '../game/economy';
 import { FORMATION_PICKS, type FormationId, type FormationPick } from '../game/formations';
-import type { FormationChoice, PlayerStats, SimEvent, Simulation, SpellCast, StatsSample } from '../game/sim';
+import type { Building, FormationChoice, PlayerStats, SimEvent, Simulation, SpellCast, StatsSample } from '../game/sim';
 
 /** Câți jucători are un meci. */
 export const ROOM_SIZE = 4;
@@ -113,8 +113,8 @@ export interface Snapshot {
   /** Proiectilele, câte PROJ_FIELDS numere la rând. */
   proj: number[];
   /**
-   * Vrăjile folosite de preoți de la starea trimisă înainte: [al cui e preotul, x, y, x, y, ...] (vezi SpellCast),
-   * în unități întregi, că sunt doar pentru grafică. Lipsește dacă nu e niciuna (cele mai multe stări).
+   * Vrăjile folosite de preoți de la starea trimisă înainte: [preotul, ținta, ținta, ...] (vezi SpellCast).
+   * O unitate e id-ul ei, o clădire un număr negativ (vezi buildingAt). Lipsește dacă nu e nicio vrajă.
    */
   casts?: number[][];
   /** Evenimentele noi de la starea trimisă înainte. */
@@ -130,6 +130,12 @@ export const PROJ_FIELDS = 10;
 const r1 = (n: number) => Math.round(n * 10) / 10;
 /** Timpii (cooldown-uri) cu două zecimale, nu „243.39999999999216”. */
 const r2 = (n: number) => Math.round(n * 100) / 100;
+
+/** Toate clădirile meciului, mereu în aceeași ordine (și cele căzute rămân în listă). */
+const buildings = (sim: Simulation): Building[] => sim.players.flatMap((p) => [p.castle, ...p.towers]);
+
+/** Clădirea trimisă ca -1 (prima din listă), -2 (a doua) și așa mai departe. */
+export const buildingAt = (sim: Simulation, ref: number): Building => buildings(sim)[-1 - ref];
 
 /**
  * `withStats`: false lasă statisticile afară (sunt cea mai mare parte din datele jucătorilor și se schimbă rar).
@@ -150,6 +156,7 @@ export function encodeSnapshot(
     // id, owner, tip, x, y, viață, atacă acum (1/0), ținta x, ținta y (NaN nu există în JSON, deci -1 = fără țintă)
     units.push(u.id, u.owner, UNIT_KINDS.indexOf(u.kind), r1(u.x), r1(u.y), r1(u.hp), u.attackFlash > 0 ? 1 : 0, t ? r1(t.x) : -1, t ? r1(t.y) : -1);
   }
+  const castRefs = casts.map((c) => [c.priest.id, ...c.targets.map((t) => (t.isBuilding ? -1 - buildings(sim).indexOf(t) : t.id))]);
   const proj: number[] = [];
   for (const p of sim.projectiles) {
     if (!p.alive) continue;
@@ -189,19 +196,10 @@ export function encodeSnapshot(
     })),
     units,
     proj,
-    ...(casts.length > 0 ? { casts: casts.map((c) => [c.owner, ...c.points.flatMap((p) => [Math.round(p.x), Math.round(p.y)])]) } : {}),
+    ...(castRefs.length > 0 ? { casts: castRefs } : {}),
     events,
     history,
   };
-}
-
-/** Vrăjile dintr-o stare primită, cum le ține simularea: toate au fost folosite cel mult un pas-doi înainte de ea. */
-export function decodeCasts(snap: Snapshot): SpellCast[] {
-  return (snap.casts ?? []).map(([owner, ...xy]) => ({
-    owner,
-    time: snap.time,
-    points: Array.from({ length: xy.length / 2 }, (_, i) => ({ x: xy[i * 2], y: xy[i * 2 + 1] })),
-  }));
 }
 
 /**

@@ -51,9 +51,11 @@ function priestGeometries(civ: CivId): { team: THREE.BufferGeometry; neutral: TH
       paint(onStaff(new THREE.DodecahedronGeometry(2.3, 0), 23), 0x4f9d3a),
       paint(onStaff(new THREE.DodecahedronGeometry(1.6, 0), 20.4, 1.1, 0.8), 0x6cbf4b),
     ],
-    // Preotul lui Sekhmet: ras în cap, cu blana de leopard peste umăr și discul de aur al zeiței pe toiag.
+    // Preotul lui Sekhmet: ras în cap, în in alb (altfel de departe seamănă cu arcașii), cu blana de leopard peste
+    // umăr și discul de aur al zeiței pe toiag.
     egipteni: () => [
-      paint(place(new THREE.TorusGeometry(3.6, 1.1, 6, 12), 0, 10.6, 0, Math.PI / 2 - 0.5, 0, 0), 0x9c6a2c),
+      paint(new THREE.CylinderGeometry(3.1, 5, 4.6, 10).translate(0, 11.6, 0), WOOL),
+      paint(place(new THREE.TorusGeometry(4, 1.2, 6, 12), 0, 11.4, 0, Math.PI / 2 - 0.5, 0, 0), 0x9c6a2c),
       paint(onStaff(new THREE.CylinderGeometry(2.8, 2.8, 0.8, 14).rotateZ(Math.PI / 2), 23.6), GOLD),
     ],
     // Gothi: guler de blană, barbă albă și ciocanul lui Thor în vârful toiagului.

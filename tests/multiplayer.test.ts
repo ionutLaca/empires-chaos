@@ -205,7 +205,7 @@ describe('multiplayer rooms', { timeout: 15_000 }, () => {
 
     const healedAt: number[] = [];
     await a.next('snap', (m) => {
-      for (const [owner, , , x, y] of m.casts ?? []) if (owner === 0 && x === 930 && y === 900) healedAt.push(m.time);
+      for (const [caster, ...healed] of m.casts ?? []) if (caster === priest.id && healed.includes(wounded.id)) healedAt.push(m.time);
       return m.time > 1.5;
     });
     expect(wounded.hp).toBe(wounded.maxHp);

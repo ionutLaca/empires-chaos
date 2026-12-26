@@ -210,7 +210,8 @@ la fiecare imperiu, după ce făceau preoții lui în istorie: unii vindecă pu�
 - Preoții care vindecă nu atacă. Aleg întâi pe cel mai rănit (cât la sută din viață i-a rămas) și nu irosesc vraja pe o
   rană mai mică decât ea. Pot vindeca și eroul, dar nu mașinile de asediu și nici pe ei înșiși.
 - Vrăjile de atac devin mai puternice cu Forged Weapons, ca orice atac, și abia zgârie clădirile, ca săgețile.
-- Cifrele sunt în `src/game/civs.ts`; textele din joc („i” din meniu și din magazin) se scriu singure din ele.
+- Cifrele sunt în `src/game/civs.ts`; textele din joc („i” din meniu, din magazin și de la „Controls and counters”, în
+  timpul meciului) se scriu singure din ele.
 
 ### Economia
 

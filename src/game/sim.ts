@@ -176,12 +176,12 @@ export interface Projectile {
 
 /** O vrajă folosită chiar acum de un preot. E doar pentru grafică: ce face vraja s-a întâmplat deja. */
 export interface SpellCast {
-  /** Al cui e preotul; vraja e cea din civilizația lui (`units.priest.spell`). */
-  owner: number;
+  /** Cine a făcut-o; vraja e cea din statisticile lui (`stats.spell`). */
+  priest: Unit;
   /** Momentul (timpul jocului) în care a fost folosită; efectul se vede CAST_SECONDS secunde. */
   time: number;
-  /** Întâi preotul, apoi pe rând cei vindecați sau loviți de fulger; la grindină, doar centrul ei. */
-  points: Vec[];
+  /** Pe rând, cei vindecați sau loviți de fulger; la grindină, doar cel din mijlocul ei. Efectul merge odată cu ei. */
+  targets: Target[];
 }
 
 /** Cât se vede pe hartă efectul unei vrăji (secunde de joc). */
@@ -884,8 +884,8 @@ export class Simulation {
     hit.forEach((o, i) => this.dealDamage(o, damage * falloff ** i, u.owner, buildingMult, u.stats.unitClass, false, u));
   }
 
-  private showCast(u: Unit, at: Vec[]): void {
-    this.casts.push({ owner: u.owner, time: this.time, points: [u, ...at].map(({ x, y }) => ({ x, y })) });
+  private showCast(priest: Unit, targets: Target[]): void {
+    this.casts.push({ priest, time: this.time, targets });
   }
 
   // ---------------------------------------------------------------- abilitatea castelului

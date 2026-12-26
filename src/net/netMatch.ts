@@ -1,9 +1,9 @@
 import { CIV_BY_ID, UNIT_KINDS, type CivId } from '../game/civs';
 import { heroHpFactor } from '../game/heroes';
-import type { Projectile, SimEvent, Unit } from '../game/sim';
+import type { Projectile, SimEvent, SpellCast, Target, Unit } from '../game/sim';
 import { CAST_SECONDS, Simulation } from '../game/sim';
 import type { MatchLike } from '../match';
-import { PROJ_FIELDS, UNIT_FIELDS, applyPlayers, decodeCasts, type ServerMsg, type Snapshot } from './protocol';
+import { PROJ_FIELDS, UNIT_FIELDS, applyPlayers, buildingAt, type ServerMsg, type Snapshot } from './protocol';
 
 /**
  * Cu cât rămânem în urma serverului: desenăm mereu între două stări deja primite,
@@ -49,9 +49,30 @@ export class NetMatch implements MatchLike {
     this.online = snap.players.map((p) => p.online);
     this.events.push(...snap.events);
     // Desenul e cu RENDER_DELAY în urma serverului, deci vrăjile rămân în listă cu atât mai mult.
-    this.sim.casts = [...this.sim.casts.filter((c) => snap.time - c.time <= CAST_SECONDS + RENDER_DELAY), ...decodeCasts(snap)];
+    this.sim.casts = [...this.sim.casts.filter((c) => snap.time - c.time <= CAST_SECONDS + RENDER_DELAY), ...this.newCasts(snap)];
     this.snaps.push(snap);
     if (this.snaps.length > 8) this.snaps.shift();
+  }
+
+  /**
+   * Vrăjile dintr-o stare primită, pe unitățile desenate aici, ca efectul să meargă odată cu ele. Cine a murit de
+   * vrajă nu mai e în stare, dar e încă desenat; cine abia a apărut nu e încă desenat, dar e în stare.
+   */
+  private newCasts(snap: Snapshot): SpellCast[] {
+    if (!snap.casts) return [];
+    const inSnap = indexById(snap.units, UNIT_FIELDS);
+    const find = (ref: number): Target | undefined => {
+      if (ref < 0) return buildingAt(this.sim, ref);
+      const i = inSnap.get(ref);
+      if (this.unitCache.has(ref) || i === undefined) return this.unitCache.get(ref);
+      const [id, owner, kindIdx, x, y] = snap.units.slice(i, i + UNIT_FIELDS);
+      return Object.assign(this.unitFor(id, owner, kindIdx), { x, y });
+    };
+    return snap.casts.flatMap(([priestId, ...refs]) => {
+      const priest = find(priestId);
+      if (!priest || priest.isBuilding) return [];
+      return [{ priest, time: snap.time, targets: refs.map(find).filter((t) => t !== undefined) }];
+    });
   }
 
   takeEvents(): SimEvent[] {

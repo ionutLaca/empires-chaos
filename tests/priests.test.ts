@@ -5,7 +5,7 @@ import { PLAYABLE_CIVS, describeSpell, type CivId } from '../src/game/civs';
 import { FIRST_WAVE_DELAY, REINFORCEMENTS, SIM_DT, WAVE_INTERVAL } from '../src/game/config';
 import { LEVY_ORDER, UPGRADE_BY_ID } from '../src/game/economy';
 import { formationRanks } from '../src/game/formations';
-import { Simulation, type Unit } from '../src/game/sim';
+import { Simulation, type SpellCast, type Unit } from '../src/game/sim';
 import { NetMatch } from '../src/net/netMatch';
 import { encodeSnapshot, packSnapshot, unpackSnapshot } from '../src/net/protocol';
 
@@ -276,16 +276,31 @@ describe('ce află jucătorul despre preoți', () => {
   });
 });
 
+/** Un browser intrat în meciul dat. `sync` îi trimite starea de acum, cu vrăjile date, cum o trimite serverul. */
+function browserIn(sim: Simulation): { net: NetMatch; sync: (casts?: SpellCast[]) => void } {
+  const online = [true, true, true, true];
+  const net = new NetMatch({
+    t: 'start',
+    room: 'test',
+    you: 0,
+    civs: sim.players.map((p) => p.civ.id),
+    humans: [0, 1, 2, 3],
+    names: ['A', 'B', 'C', 'D'],
+    history: [],
+    snap: encodeSnapshot(sim, online, [], []),
+  });
+  const sync = (casts: SpellCast[] = []) => net.receive(unpackSnapshot(packSnapshot(encodeSnapshot(sim, online, [], [], true, casts))));
+  return { net, sync };
+}
+
 describe('vrăjile se văd pe hartă', () => {
-  it('fiecare vrajă pornește de la preot și arată pe cine a atins, apoi dispare', () => {
+  it('fiecare vrajă ține minte preotul și, pe rând, pe cine a atins, apoi dispare', () => {
     const { sim, priest } = priestIn('romani');
     const foes = [820, 780, 740].map((y) => dummy(sim, 1, 900, y));
     sim.step(SIM_DT);
     expect(sim.casts).toHaveLength(1);
-    const [from, ...hit] = sim.casts[0].points;
-    expect(sim.casts[0].owner).toBe(0);
-    expect(Math.hypot(from.x - priest.x, from.y - priest.y)).toBeLessThan(5);
-    expect(hit.map((p) => Math.round(p.y))).toEqual(foes.map((f) => Math.round(f.y)));
+    expect(sim.casts[0].priest).toBe(priest);
+    expect(sim.casts[0].targets.map((t) => foes.indexOf(t as Unit))).toEqual([0, 1, 2]);
     run(sim, 1);
     expect(sim.casts).toHaveLength(0);
   });
@@ -297,38 +312,54 @@ describe('vrăjile se văd pe hartă', () => {
     expect(sim.casts).toHaveLength(0);
   });
 
-  it('în multiplayer, preoții și vrăjile lor ajung în browser, la momentul lor', () => {
+  it('în multiplayer, vraja ajunge în browser pe unitățile desenate acolo, deci merge odată cu ele', () => {
     const { sim } = priestIn('daci');
     const ally = dummy(sim, 0, 930, 900);
     ally.hp = 50;
-    const online = [true, true, true, true];
-    const start = encodeSnapshot(sim, online, [], []);
-    const net = new NetMatch({
-      t: 'start',
-      room: 'test',
-      you: 0,
-      civs: sim.players.map((p) => p.civ.id),
-      humans: [0, 1, 2, 3],
-      names: ['A', 'B', 'C', 'D'],
-      history: [],
-      snap: start,
-    });
+    const { net, sync } = browserIn(sim);
     expect(net.sim.units.map((u) => u.stats.name)).toEqual(['Priest of Zalmoxis', 'Falx Warrior']);
 
     sim.step(SIM_DT);
-    const cast = sim.casts[0];
-    net.receive(unpackSnapshot(packSnapshot(encodeSnapshot(sim, online, [], [], true, sim.casts))));
+    const { time } = sim.casts[0];
+    sync(sim.casts);
     expect(net.sim.casts).toHaveLength(1);
-    expect(net.sim.casts[0].owner).toBe(0);
-    expect(net.sim.casts[0].time).toBeCloseTo(cast.time, 1);
-    net.sim.casts[0].points.forEach((p, i) => {
-      expect(Math.abs(p.x - cast.points[i].x)).toBeLessThanOrEqual(1);
-      expect(Math.abs(p.y - cast.points[i].y)).toBeLessThanOrEqual(1);
-    });
+    expect(net.sim.casts[0].time).toBeCloseTo(time, 1);
+    expect(net.sim.casts[0].priest).toBe(net.sim.units[0]);
+    expect(net.sim.casts[0].targets).toHaveLength(1);
+    expect(net.sim.casts[0].targets[0]).toBe(net.sim.units[1]);
 
     // Vrăjile vechi nu se adună în browser, nici dacă fila stă în fundal (primește stări, dar nu desenează).
     run(sim, 2);
-    net.receive(unpackSnapshot(packSnapshot(encodeSnapshot(sim, online, [], []))));
+    sync();
     expect(net.sim.casts).toHaveLength(0);
+  });
+
+  it('în multiplayer se vede și fulgerul care lovește un turn sau castelul', () => {
+    const { sim, priest } = priestIn('romani');
+    const { net, sync } = browserIn(sim);
+    const enemy = sim.players[2];
+    const targets = [enemy.castle, ...enemy.towers];
+    sync(targets.map((t) => ({ priest, time: sim.time, targets: [t] })));
+    const copy = net.sim.players[2];
+    expect(net.sim.casts.map((c) => c.targets[0])).toEqual([copy.castle, ...copy.towers]);
+    net.sim.casts.forEach((c, i) => expect(c.targets[0]).toBe([copy.castle, ...copy.towers][i]));
+  });
+
+  it('în multiplayer, vraja se vede și pe cine tocmai a murit de ea, și pe cine abia a apărut', () => {
+    const { sim } = priestIn('romani');
+    const dying = dummy(sim, 1, 900, 820);
+    dying.hp = 1;
+    const { net, sync } = browserIn(sim);
+    const drawn = net.sim.units[1];
+    // A doua țintă apare după ultima stare primită de browser, deci n-a fost încă desenată.
+    const fresh = dummy(sim, 1, 900, 780);
+    sim.step(SIM_DT);
+    expect(dying.alive).toBe(false);
+    expect(sim.units.map((u) => u.id)).not.toContain(dying.id);
+    sync(sim.casts);
+    const [first, second] = net.sim.casts[0].targets;
+    expect(first).toBe(drawn);
+    expect(second.x).toBeCloseTo(fresh.x, 0);
+    expect(second.y).toBeCloseTo(fresh.y, 0);
   });
 });
