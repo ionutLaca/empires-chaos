@@ -180,6 +180,35 @@ describe('multiplayer rooms', { timeout: 15_000 }, () => {
     expect(snap.players[0].heroXp).toBe(heroXpToNext(1) - 1);
   });
 
+  it('sends every spell of the priests exactly once', async () => {
+    const url = await startServer();
+    const a = await client(url);
+    a.send({ t: 'create', name: 'Ana', token: 'token-ana-123' });
+    const { room } = await a.next('lobby');
+    a.send({ t: 'civ', civ: 'daci' });
+    a.send({ t: 'start' });
+    await a.next('start');
+
+    // Un preot și doi răniți, înainte de primul val: cinci vrăji, câte una la fiecare zecime de secundă.
+    const sim = rooms.rooms.get(room)!.sim!;
+    const priest = sim.spawnUnit(0, 'priest', 900, 900);
+    priest.stats = { ...priest.stats, speed: 0, attackCooldown: 0.1 };
+    priest.cooldown = 0;
+    const wounded = sim.spawnUnit(0, 'melee', 930, 900);
+    wounded.stats = { ...wounded.stats, speed: 0 };
+    const spell = priest.stats.spell!;
+    if (spell.type !== 'heal') throw new Error('the Dacian priest should heal');
+    wounded.hp = wounded.maxHp - 5 * spell.amount;
+
+    const healedAt: number[] = [];
+    await a.next('snap', (m) => {
+      for (const [owner, , , x, y] of m.casts ?? []) if (owner === 0 && x === 930 && y === 900) healedAt.push(m.time);
+      return m.time > 1.5;
+    });
+    expect(wounded.hp).toBe(wounded.maxHp);
+    expect(healedAt).toHaveLength(5);
+  });
+
   it('rejects unknown room codes', async () => {
     const url = await startServer();
     const a = await client(url);

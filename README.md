@@ -167,28 +167,49 @@ propriul joc. Dacă vom avea vreodată clasament, se numără doar meciurile rul
 - **Culoarul din mijloc după ce cade baza opusă:** din centru, valurile o iau pe rând, un val la stânga, următorul
   la dreapta. Regula cu cel mai apropiat inamic rămâne valabilă.
 - **Excepție:** mașinile de asediu trag întâi în clădiri (turnuri, apoi castelul), dacă au una în rază.
+- **Preoții care vindecă** (dacii și egiptenii) stau în spate, ca arcașii, dar nu atacă; vezi „Preoții”.
 - **Zidul:** o unitate ajunsă lângă o cetate inamică ocolește zidul spre cea mai apropiată poartă (una deschisă, dacă există).
 
 ### Counter-e (cine bate pe cine)
 
-Fiecare unitate are o clasă: infanterie, arcaș, cavalerie sau asediu. Daunele se înmulțesc după tabelul de mai jos
+Fiecare unitate are o clasă: infanterie, arcaș, preot, cavalerie sau asediu. Daunele se înmulțesc după tabelul de mai jos
 (rândul = cine atacă, coloana = cine e lovit):
 
-| Atacator \ Țintă | Infantry | Archer | Cavalry | Siege |
-|---|---|---|---|---|
-| **Infantry** | 1 | 0,75 | **1,5** | 1 |
-| **Archer** | **1,5** | 1 | 0,75 | 0,5 |
-| **Cavalry** | 0,75 | **1,5** | 1 | **1,5** |
-| **Siege** | 1,25 | 1,25 | 0,5 | 1 |
+| Atacator \ Țintă | Infantry | Archer | Priest | Cavalry | Siege |
+|---|---|---|---|---|---|
+| **Infantry** | 1 | 0,75 | 1 | **1,5** | 1 |
+| **Archer** | **1,5** | 1 | 1 | 0,75 | 0,5 |
+| **Priest** | 1 | 1 | 1 | 1 | 0,5 |
+| **Cavalry** | 0,75 | **1,5** | **1,5** | 1 | **1,5** |
+| **Siege** | 1,25 | 1,25 | 1,25 | 0,5 | 1 |
 
 Pe scurt: infanteria bate cavaleria, cavaleria bate arcașii, arcașii bat infanteria.
 Mașinile de asediu distrug castele (daune x5 clădirilor), dar cavaleria le prinde ușor, iar săgețile le fac puțin rău.
+Preoții nu bat pe nimeni anume, iar cavaleria îi prinde ușor, ca pe arcași.
 Deocamdată e o versiune de bază; mai târziu vom adăuga tipuri de armură (light / heavy) și sulițași / spadasini.
+
+### Preoții
+
+Fiecare imperiu are preotul lui: câte unul pe culoar, la fiecare val (deci și la Reinforcements), în spatele soldaților.
+Conscription mai aduce câte unul la fiecare nivel de Barracks. La fiecare 5 secunde, preotul își folosește vraja, alta
+la fiecare imperiu, după ce făceau preoții lui în istorie: unii vindecă puțin, alții atacă.
+
+| Preot | Vraja | Ce face | De unde vine |
+|---|---|---|---|
+| Haruspex (Romans) | Jupiter's Lightning | Fulger: 14 daune unui inamic, apoi **sare** la încă 2 din apropiere, de fiecare dată cu 30% mai slab | Haruspicii etrusci însoțeau armata și tălmăceau fulgerele ([Ammianus Marcellinus](https://cts.perseids.org/read/latinLit/stoa0023/stoa001/perseus-eng2/23.5.10-23.5.13)). Când Roma era asediată, în 408, niște etrusci au spus că pot alunga dușmanii cu tunete și fulgere ([Zosimus](https://www.livius.org/sources/content/zosimus/zosimus-new-history-5/zosimus-new-history-5.41/)) |
+| Gothi (Vikings) | Hailstorm | Grindină **peste un grup**: 8 daune pentru cel mult 4 inamici aflați aproape unul de altul | În saga, jertfa jarlului Haakon aduce o furtună cu grindină peste dușmani, la Hjörungavágr ([Þorgerðr Hölgabrúðr și Irpa](https://en.wikipedia.org/wiki/%C3%9Eorger%C3%B0r_H%C3%B6lgabr%C3%BA%C3%B0r_and_Irpa)). Preoții-căpetenii apar și pe pietrele cu rune ([Glavendrup](https://wikiwand.com/en/articles/Glavendrup_stone)) |
+| Priest of Zalmoxis (Dacians) | Healing Charm | **Vindecă** 25 de viață celui mai rănit aliat din apropiere | Vindecătorii lui Zalmoxis lecuiau cu o plantă și un descântec ([Platon, „Charmides”](https://atlas.perseus.tufts.edu/library/passage/urn:cts:greekLit:tlg0059.tlg018.perseus-eng2:153-157/text/)) |
+| Priest of Sekhmet (Egyptians) | Sekhmet's Mercy | **Vindecă** până la 4 aliați răniți din apropiere, pe fiecare câte 10 viață | Papirusurile medicale îi numesc printre vindecători pe preoții zeiței Sekhmet ([Edwin Smith, Ebers](https://press.rebus.community/historyoftech/chapter/ancient-egyptian-medicine/)) |
+
+- Preoții care vindecă nu atacă. Aleg întâi pe cel mai rănit (cât la sută din viață i-a rămas) și nu irosesc vraja pe o
+  rană mai mică decât ea. Pot vindeca și eroul, dar nu mașinile de asediu și nici pe ei înșiși.
+- Vrăjile de atac devin mai puternice cu Forged Weapons, ca orice atac, și abia zgârie clădirile, ca săgețile.
+- Cifrele sunt în `src/game/civs.ts`; textele din joc („i” din meniu și din magazin) se scriu singure din ele.
 
 ### Economia
 
 - Începi cu **200 de aur** și primești **3 aur pe secundă**.
-- Fiecare unitate inamică ucisă (de unitățile sau de castelul tău) aduce aur: 5–6 pentru soldați și arcași,
+- Fiecare unitate inamică ucisă (de unitățile sau de castelul tău) aduce aur: 5–6 pentru soldați, arcași și preoți,
   12 pentru unitățile grele, 15 pentru mașinile de asediu. Un turn distrus aduce 80, un castel 250.
 - Aurul se cheltuie în magazinul din panoul lateral:
 
@@ -197,7 +218,7 @@ Deocamdată e o versiune de bază; mai târziu vom adăuga tipuri de armură (li
 | Barracks | Tier 2: o unitate grea pe fiecare culoar la fiecare val. Tier 3: și o mașină de asediu, plus încă o unitate grea | 450, apoi 1000 | Tier 3 |
 | Forged Weapons | +10% daune pentru toate unitățile tale (și cele deja pe hartă) | 100 + 70 × nivel | 10 |
 | Tempered Armor | +1 armură pentru toate unitățile tale (și cele deja pe hartă) | 100 + 70 × nivel | 10 |
-| Conscription | +1 unitate pe fiecare culoar la fiecare val, într-o ordine fixă (vezi mai jos) | prețul unității + 100 × nivel | 13 |
+| Conscription | +1 unitate pe fiecare culoar la fiecare val, într-o ordine fixă (vezi mai jos) | prețul unității + 100 × nivel | 16 |
 | Fortify Castle | +25% viață pentru castel și turnuri (se și repară cu atât) și +20% daune pentru castel și turnuri | 200 + 120 × nivel | 5 |
 | Trade Routes | +1,5 aur pe secundă | 120 + 90 × nivel | 5 |
 
@@ -205,14 +226,14 @@ Deocamdată e o versiune de bază; mai târziu vom adăuga tipuri de armură (li
 
 **Conscription** nu te mai lasă să alegi: fiecare nivel aduce următoarea unitate din listă. După fiecare bloc
 se blochează până cumperi Barracks la tier-ul următor; atunci începe cu unitatea nou deblocată.
-Prețul = prețul unității (pedestraș sau arcaș 150, cavalerie 300, asediu 400) + 100 pentru fiecare nivel deja cumpărat,
+Prețul = prețul unității (pedestraș, arcaș sau preot 150, cavalerie 300, asediu 400) + 100 pentru fiecare nivel deja cumpărat,
 deci unitățile grele costă mai mult, iar același tip de unitate se scumpește de la un nivel la altul.
 
 | Nivel | Barracks necesar | Unitatea adăugată pe culoar | Preț |
 |---|---|---|---|
-| 1–4 | Tier 1 | pedestraș, arcaș, pedestraș, arcaș | 150, 250, 350, 450 |
-| 5–8 | Tier 2 | cavalerie, pedestraș, arcaș, cavalerie | 700, 650, 750, 1000 |
-| 9–13 | Tier 3 | asediu, pedestraș, arcaș, cavalerie, asediu | 1200, 1050, 1150, 1400, 1600 |
+| 1–5 | Tier 1 | pedestraș, arcaș, preot, pedestraș, arcaș | 150, 250, 350, 450, 550 |
+| 6–10 | Tier 2 | cavalerie, pedestraș, arcaș, preot, cavalerie | 800, 750, 850, 950, 1200 |
+| 11–16 | Tier 3 | asediu, pedestraș, arcaș, preot, cavalerie, asediu | 1400, 1250, 1350, 1450, 1700, 1900 |
 
 „Cavalerie” e unitatea grea a civilizației (la vikingi, Huscarl-ul, care e infanterie grea). Ordinea și prețurile
 sunt în `src/game/economy.ts` (`LEVY_BLOCKS`, `LEVY_UNIT_PRICE`, `LEVY_PRICE_STEP`).
@@ -283,8 +304,8 @@ Jocul se oprește și fiecare jucător alege, într-un pop-up, una din variantel
 | Alegere | Stil | Ce face |
 |---|---|---|
 | Wedge | Agresivă | Formă de V, cu grele și pedestrași în vârf; pasul mediu al grupului; +20% daune în primele 4 secunde ale fiecărei lupte; −1 armură |
-| Battle Line | Balansată | Rânduri de câte 3, pedestrașii în față, arcașii în spate; pasul celui mai lent soldat; +5% daune, +1 armură |
-| Shield Wall | Defensivă | Pedestrașii în formă de U (un rând în față, restul pe laturi), arcașii înăuntru, niciun pedestraș în spate; +3 armură; soldații nu urmăresc departe inamicii; merge cu 10% sub pasul celui mai lent, iar cât are mașini de asediu merge cu pasul lor (fără să le aștepte) |
+| Battle Line | Balansată | Rânduri de câte 3, pedestrașii în față, arcașii și preoții în spate; pasul celui mai lent soldat; +5% daune, +1 armură |
+| Shield Wall | Defensivă | Pedestrașii în formă de U (un rând în față, restul pe laturi), arcașii și preoții înăuntru, niciun pedestraș în spate; +3 armură; soldații nu urmăresc departe inamicii; merge cu 10% sub pasul celui mai lent, iar cât are mașini de asediu merge cu pasul lor (fără să le aștepte) |
 | War Chest | Fără formație | Aur în loc de formație: 150 + 40 × numărul valului |
 
 Când formația dă de inamici la care se poate ajunge pe jos, se sparge: toți soldații ei atacă inamicii cu care se luptă tovarășii lor.
@@ -324,8 +345,8 @@ La finalul meciului (și când ești eliminat) apare ecranul de statistici, pent
 deschide oricând în timpul meciului cu butonul **Statistics** sau tasta **T**; cât e deschis, jocul stă pe pauză (în multiplayer, nu).
 
 - **Summary:** un tabel cu locul și cât a rezistat fiecare; armata (unități trimise, pierdute, ucideri, raportul
-  ucideri / pierderi, cea mai mare armată); lupta (daune făcute unităților și clădirilor, turnuri și castele
-  distruse); economia (aur câștigat, cheltuit pe upgrade-uri și pe eroi, aur rămas, upgrade-uri). Cel mai
+  ucideri / pierderi, cea mai mare armată); lupta (daune făcute unităților și clădirilor, viață
+  refăcută de preoți și de abilitățile eroului, turnuri și castele distruse); economia (aur câștigat, cheltuit pe upgrade-uri și pe eroi, aur rămas, upgrade-uri). Cel mai
   bun la fiecare rând e marcat cu ★. Ținând mouse-ul pe „Units trained” vezi câte unități de fiecare tip.
 - **Over time:** grafic cu evoluția în timp (o „fotografie” la fiecare 5 secunde): mărimea armatei, ucideri,
   aur câștigat și cât a mai rămas din castel și turnuri. Cu mouse-ul pe grafic vezi valorile exacte.
@@ -363,13 +384,13 @@ abilități sunt mai înalte; pe telefonul ținut vertical stau una lângă alta
 
 ## Civilizații
 
-| Civilizație | Melee (infantry) | Ranged (archer) | Tier 2 | Tier 3 (siege) | Specific |
-|---|---|---|---|---|---|
-| Romans | Legionary | Sagittarius | Equites (cavalry) | Onager | Armură foarte mare |
-| Dacians | Falx Warrior | Dacian Archer | Dacian Rider (cavalry) | Wolf Catapult | Daune mari corp la corp |
-| Egyptians | Khopesh Warrior | Egyptian Archer | War Chariot (cavalry) | Sun Catapult | Arcași cu rază și daune mai mari |
-| Vikings | Berserker | Spear Thrower | Huscarl (infantry) | Stone Thrower | Viață mare, atac rapid |
-| Atlanteans *(TEST)* | Titan Guard | Storm Caller | Leviathan Knight (cavalry) | Tide Engine | Mult prea puternică, doar pentru testare |
+| Civilizație | Melee (infantry) | Ranged (archer) | Priest | Tier 2 | Tier 3 (siege) | Specific |
+|---|---|---|---|---|---|---|
+| Romans | Legionary | Sagittarius | Haruspex | Equites (cavalry) | Onager | Armură foarte mare |
+| Dacians | Falx Warrior | Dacian Archer | Priest of Zalmoxis | Dacian Rider (cavalry) | Wolf Catapult | Daune mari corp la corp |
+| Egyptians | Khopesh Warrior | Egyptian Archer | Priest of Sekhmet | War Chariot (cavalry) | Sun Catapult | Arcași cu rază și daune mai mari |
+| Vikings | Berserker | Spear Thrower | Gothi | Huscarl (infantry) | Stone Thrower | Viață mare, atac rapid |
+| Atlanteans *(TEST)* | Titan Guard | Storm Caller | Oracle of Poseidon | Leviathan Knight (cavalry) | Tide Engine | Mult prea puternică, doar pentru testare |
 
 **Viteze:** depind de cât de grea e echiparea, cât mai aproape de realitate.
 
@@ -382,7 +403,8 @@ abilități sunt mai înalte; pe telefonul ținut vertical stau una lângă alta
 | Pedestraș fără armură, aruncător de sulițe | 60 | Falx Warrior, Berserker, Spear Thrower |
 | Cavalerie / car de luptă / cavalerie ușoară | 85 / 90 / 95 | Equites / War Chariot / Dacian Rider |
 
-Unitățile merg fiecare cu viteza ei (în afară de cele aflate într-o formație, vezi „Battle Formations”).
+Preoții merg cu viteza pedestrașilor din imperiul lor. Unitățile merg fiecare cu viteza ei (în afară de cele aflate
+într-o formație, vezi „Battle Formations”).
 
 **Atlanteans** e o civilizație de test: câștigă un meci în aproximativ un minut (≈12 secunde la viteza 4x),
 ca să poți verifica rapid finalul meciului. Nu apare în meniu: se vede doar dacă adaugi `?test` la adresa jocului
@@ -394,7 +416,7 @@ ca să poți verifica rapid finalul meciului. Nu apare în meniu: se vede doar d
 src/
   game/        logica jocului, fără grafică (se poate testa și rula mai repede decât timpul real)
     config.ts  constante: dimensiunea hărții, valuri, castel, cetate (zid, porți) și turnuri
-    civs.ts    civilizațiile și statisticile unităților
+    civs.ts    civilizațiile, statisticile unităților și vrăjile preoților
     economy.ts aurul și upgrade-urile (costuri, efecte, texte din magazin)
     heroes.ts  eroii: statistici, aure, abilități, nivele
     formations.ts evenimentul „Battle Formations”: formele și bonusurile lor
@@ -412,6 +434,7 @@ src/
     castles.ts     cetățile: castelul, zidul cu porți, turnurile (cu ruine când cad), barele de viață și numele
     units.ts       unitățile, animațiile lor, barele de viață și proiectilele
     heroFx.ts      efectele abilităților eroilor
+    spellFx.ts     vrăjile preoților: fulgerul, grindina și vindecarea
     wrath.ts       efectul pentru Castle Wrath
     monument.ts    monumentul din spatele castelului (Victory Monument)
     prank.ts       textul de pe iarbă (oprit)
@@ -437,6 +460,7 @@ scripts/
   compress-dist.ts  comprimă dist/ la finalul build-ului
 tests/
   sim.test.ts          simularea: luptă, economie, eroi, formații, AI
+  priests.test.ts      preoții: valuri, vindecare, fulger, grindină, vrăjile trimise în multiplayer
   camera.test.ts       vederea de la începutul meciului, pentru fiecare poziție de pe hartă
   multiplayer.test.ts  camerele, cu clienți WebSocket adevărați
   security.test.ts     mesaje falsificate, limite, antete

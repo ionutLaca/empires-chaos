@@ -142,6 +142,8 @@ class Room {
   private sentHistory = 0;
   /** Timpul jocului la care s-au trimis ultima dată statisticile jucătorilor. */
   private statsSentAt = -Infinity;
+  /** Timpul jocului la ultima stare trimisă: vrăjile preoților de după ea sunt noi pentru browsere. */
+  private sentAt = 0;
   private pendingEvents: SimEvent[] = [];
   emptySince: number | null = null;
 
@@ -279,7 +281,9 @@ class Room {
     // Statisticile (pentru grafice și ecranul de final) doar o dată pe secundă și la final.
     const withStats = sim.time - this.statsSentAt >= STATS_EVERY || sim.isOver;
     if (withStats) this.statsSentAt = sim.time;
-    const snap = encodeSnapshot(sim, this.online(), this.pendingEvents, sim.history.slice(this.sentHistory), withStats);
+    const casts = sim.casts.filter((c) => c.time > this.sentAt);
+    this.sentAt = sim.time;
+    const snap = encodeSnapshot(sim, this.online(), this.pendingEvents, sim.history.slice(this.sentHistory), withStats, casts);
     this.pendingEvents = [];
     this.sentHistory = sim.history.length;
     const data = packSnapshot(snap);

@@ -99,12 +99,12 @@ export interface Rank {
   side: number;
 }
 
-/** Linia de luptă a unui tip de unitate: 0 = grele și pedestrași, 1 = arcași, 2 = mașini de asediu. */
+/** Linia de luptă a unui tip de unitate: 0 = grele și pedestrași, 1 = arcași și preoți, 2 = mașini de asediu. */
 const lineOf = (k: UnitKind) => (k === 'siege' ? 2 : isRangedKind(k) ? 1 : 0);
 
 /**
  * Locurile soldaților unui grup în formație, în ordinea în care vin (`kinds` e deja ordonat:
- * grele, pedestrași, arcași, asediu). Punctul de conducere e la mijlocul primului rând.
+ * grele, pedestrași, arcași, preoți, asediu). Punctul de conducere e la mijlocul primului rând.
  */
 export function formationRanks(id: FormationId, kinds: UnitKind[]): Rank[] {
   const s = FORMATIONS[id].spacing;

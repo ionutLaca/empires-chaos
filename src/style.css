@@ -167,6 +167,18 @@ button.active {
   white-space: nowrap;
 }
 
+/* Iconița „i” cu ce face preotul stă pe rândul cu numele lui, în marginea din dreapta a cardului. */
+.civ-card .priest {
+  position: relative;
+  padding-right: 22px;
+}
+
+.civ-card .priest .info {
+  position: absolute;
+  top: 1px;
+  right: 0;
+}
+
 #btn-start {
   font-size: 1.15rem;
   padding: 0.7rem 2rem;

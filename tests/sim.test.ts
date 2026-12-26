@@ -82,9 +82,10 @@ describe('simularea', () => {
       expect([...targets].sort()).toEqual(laneTargets(slot).sort());
       // Calculatorul poate cumpăra „Conscription” înainte de primul val (un soldat în plus pe culoar).
       const l = sim.players[slot].levels;
-      expect(sim.unitCount(slot)).toBe(3 * (5 + l.levy) + 3 * 5 * sim.players[slot].reinforcements);
+      expect(sim.unitCount(slot)).toBe(3 * (6 + l.levy) + 3 * 6 * sim.players[slot].reinforcements);
     }
-    expect(sim.unitCount(3)).toBe(3 * 5);
+    // Pe fiecare culoar: trei pedestrași, doi arcași și un preot.
+    expect(sim.unitCount(3)).toBe(3 * 6);
   });
 
   it('un meci se termină cu un câștigător și cu locurile 1-4 împărțite corect', () => {
@@ -203,9 +204,9 @@ describe('economia', () => {
 
   it('Conscription: ordinea e fixă, iar după fiecare bloc așteaptă Barracks (cavaleria la Tier 2, asediul la Tier 3)', () => {
     expect(LEVY_ORDER).toEqual([
-      'melee', 'ranged', 'melee', 'ranged',
-      'heavy', 'melee', 'ranged', 'heavy',
-      'siege', 'melee', 'ranged', 'heavy', 'siege',
+      'melee', 'ranged', 'priest', 'melee', 'ranged',
+      'heavy', 'melee', 'ranged', 'priest', 'heavy',
+      'siege', 'melee', 'ranged', 'priest', 'heavy', 'siege',
     ]);
     const sim = newSim();
     const me = sim.players[HUMAN];
@@ -225,35 +226,41 @@ describe('economia', () => {
       while (sim.wave === wave) sim.step(SIM_DT);
       const mine = sim.units.filter((u) => u.owner === HUMAN && !before.has(u.id));
       const perLane = (kind: UnitKind) => mine.filter((u) => u.kind === kind).length / 3;
-      return { melee: perLane('melee') - base.melee, ranged: perLane('ranged') - base.ranged, heavy: perLane('heavy'), siege: perLane('siege') };
+      return {
+        melee: perLane('melee') - base.melee,
+        ranged: perLane('ranged') - base.ranged,
+        priest: perLane('priest') - base.priest,
+        heavy: perLane('heavy'),
+        siege: perLane('siege'),
+      };
     };
 
-    // Tier 1: pedestraș, arcaș, pedestraș, arcaș; apoi e blocat până la Barracks Tier 2.
-    buyLevy(4);
+    // Tier 1: pedestraș, arcaș, preot, pedestraș, arcaș; apoi e blocat până la Barracks Tier 2.
+    buyLevy(5);
     expect(sim.upgradeCost(HUMAN, 'levy')).toBeNull();
     expect(sim.upgradeLocked(HUMAN, 'levy')).toBe(1);
     expect(sim.buy(HUMAN, 'levy')).toBe(false);
-    expect(extraPerLane()).toEqual({ melee: 2, ranged: 2, heavy: 0, siege: 0 });
+    expect(extraPerLane()).toEqual({ melee: 2, ranged: 2, priest: 1, heavy: 0, siege: 0 });
 
-    // Tier 2: cavalerie, pedestraș, arcaș, cavalerie; apoi blocat până la Tier 3.
+    // Tier 2: cavalerie, pedestraș, arcaș, preot, cavalerie; apoi blocat până la Tier 3.
     expect(sim.buy(HUMAN, 'tier')).toBe(true);
     expect(sim.upgradeLocked(HUMAN, 'levy')).toBeNull();
-    buyLevy(4);
+    buyLevy(5);
     expect(sim.upgradeLocked(HUMAN, 'levy')).toBe(2);
     // Unitățile grele: una de la Barracks, două de la Conscription.
-    expect(extraPerLane()).toEqual({ melee: 3, ranged: 3, heavy: 1 + 2, siege: 0 });
+    expect(extraPerLane()).toEqual({ melee: 3, ranged: 3, priest: 2, heavy: 1 + 2, siege: 0 });
 
-    // Tier 3: asediu, pedestraș, arcaș, cavalerie, asediu; apoi nivel maxim.
+    // Tier 3: asediu, pedestraș, arcaș, preot, cavalerie, asediu; apoi nivel maxim.
     expect(sim.buy(HUMAN, 'tier')).toBe(true);
-    buyLevy(5);
+    buyLevy(6);
     expect(me.levels.levy).toBe(UPGRADE_BY_ID.levy.maxLevel);
     expect(sim.upgradeCost(HUMAN, 'levy')).toBeNull();
     expect(sim.upgradeLocked(HUMAN, 'levy')).toBeNull();
     // Barracks Tier 3: două unități grele și o mașină de asediu; Conscription: încă trei grele și două mașini.
-    expect(extraPerLane()).toEqual({ melee: 4, ranged: 4, heavy: 2 + 3, siege: 1 + 2 });
+    expect(extraPerLane()).toEqual({ melee: 4, ranged: 4, priest: 3, heavy: 2 + 3, siege: 1 + 2 });
 
-    // Prețul = prețul unității (soldat 150, cavalerie 300, asediu 400) + 100 pentru fiecare nivel deja cumpărat.
-    expect(costs).toEqual([150, 250, 350, 450, 700, 650, 750, 1000, 1200, 1050, 1150, 1400, 1600]);
+    // Prețul = prețul unității (soldat sau preot 150, cavalerie 300, asediu 400) + 100 pentru fiecare nivel deja cumpărat.
+    expect(costs).toEqual([150, 250, 350, 450, 550, 800, 750, 850, 950, 1200, 1400, 1250, 1350, 1450, 1700, 1900]);
   });
 
   it('Reinforcements e o abilitate gratuită: un val în plus, apoi se reîncarcă', () => {
@@ -266,7 +273,7 @@ describe('economia', () => {
     expect(sim.callReinforcements(HUMAN)).toBe(true);
     expect(me.gold).toBe(gold);
     expect(me.reinforcements).toBe(1);
-    expect(sim.unitCount(HUMAN)).toBe(3 * 5);
+    expect(sim.unitCount(HUMAN)).toBe(3 * 6);
     expect(sim.takeEvents()).toContainEqual({ type: 'reinforcements', slot: HUMAN });
     expect(sim.reinforceCooldown(HUMAN)).toBe(REINFORCEMENTS.cooldown);
     expect(sim.callReinforcements(HUMAN)).toBe(false);
@@ -311,12 +318,13 @@ describe('counter-e', () => {
   it('mașinile de asediu sunt slabe în fața cavaleriei, iar săgețile le fac puțin rău', () => {
     expect(weakAgainst('siege')).toContain('cavalry');
     expect(counterMultiplier('archer', 'siege')).toBeLessThan(1);
-    expect(strongAgainst('cavalry')).toEqual(['archer', 'siege']);
+    expect(strongAgainst('cavalry')).toEqual(['archer', 'priest', 'siege']);
   });
 
-  it('fiecare clasă bate ceva și e bătută de ceva', () => {
+  it('fiecare clasă bate ceva și e bătută de ceva; preoții doar ajută armata, deci nu bat pe nimeni', () => {
     for (const cls of Object.keys(COUNTERS) as (keyof typeof COUNTERS)[]) {
-      expect(strongAgainst(cls).length, cls).toBeGreaterThan(0);
+      if (cls === 'priest') expect(strongAgainst(cls)).toEqual([]);
+      else expect(strongAgainst(cls).length, cls).toBeGreaterThan(0);
       expect(weakAgainst(cls).length, cls).toBeGreaterThan(0);
     }
   });
@@ -1310,7 +1318,7 @@ describe('statisticile meciului', () => {
     expect(sim.isOver).toBe(true);
     for (const p of sim.players) {
       const st = p.stats;
-      const trained = st.unitsTrained.melee + st.unitsTrained.ranged + st.unitsTrained.heavy + st.unitsTrained.siege + st.unitsTrained.hero;
+      const trained = Object.values(st.unitsTrained).reduce((a, b) => a + b, 0);
       expect(trained).toBeGreaterThan(0);
       expect(p.unitsLost).toBeLessThanOrEqual(trained);
       // Aurul de acum = aurul de start + ce a câștigat - ce a cheltuit.

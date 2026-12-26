@@ -51,7 +51,7 @@ care rulează testele ar ascunde exact detaliile de care ai nevoie când pică c
 | Vreau să schimb... | Fișierul |
 |---|---|
 | Valuri, castel, turnuri, Castle Wrath, Reinforcements, Victory Monument (cifre) | `src/game/config.ts` (Wrath contra eroilor: `MAX_UNIT_HP` în `civs.ts`) |
-| Civilizații și statisticile unităților | `src/game/civs.ts` |
+| Civilizații, statisticile unităților, vrăjile preoților (cifre) | `src/game/civs.ts` |
 | Aur, prețuri, upgrade-uri, ordinea Conscription | `src/game/economy.ts` |
 | Eroi: aure, abilități, nivele | `src/game/heroes.ts` |
 | Battle Formations | `src/game/formations.ts` |
@@ -65,7 +65,7 @@ care rulează testele ar ascunde exact detaliile de care ai nevoie când pică c
 | Ecranul de statistici / iconițele „i” | `src/stats.ts`, `src/infoTip.ts` |
 | Scena 3D și camera | `src/render3d/Renderer3D.ts`, `src/render3d/camera.ts` |
 | Cum arată terenul, cetățile, unitățile, monumentul | `src/render3d/terrain.ts`, `castles.ts`, `units.ts`, `monument.ts` |
-| Efectele abilităților / textul de pe iarbă (oprit) | `src/render3d/heroFx.ts`, `wrath.ts`, `prank.ts` |
+| Efectele abilităților / ale vrăjilor preoților / textul de pe iarbă (oprit) | `src/render3d/heroFx.ts`, `wrath.ts` / `spellFx.ts` / `prank.ts` |
 | Ajutoare 3D: culori, geometrii, coordonate | `src/render3d/materials.ts`, `coords.ts` |
 | Mesajele dintre browser și server | `src/net/protocol.ts` |
 | Multiplayer în browser | `src/net/client.ts`, `src/net/netMatch.ts` |
@@ -74,7 +74,7 @@ care rulează testele ar ascunde exact detaliile de care ai nevoie când pică c
 | Încărcarea serverului / comprimarea fișierelor | `server/load.ts`, `server/compress.ts`, `scripts/compress-dist.ts` |
 | Publicarea: GitHub Pages / Render | `.github/workflows/deploy.yml`, `render.yaml` |
 | Agenții Claude Code (`explorer`, `reviewer`, `balance`, `ux`) | `.claude/agents/` (câte un fișier `.md` pe agent) |
-| Teste: simulare / vederea de la început / multiplayer / securitate / echilibru | `tests/sim.test.ts`, `camera.test.ts`, `multiplayer.test.ts`, `security.test.ts`, `balance.ts` |
+| Teste: simulare / preoți / vederea de la început / multiplayer / securitate / echilibru | `tests/sim.test.ts`, `priests.test.ts`, `camera.test.ts`, `multiplayer.test.ts`, `security.test.ts`, `balance.ts` |
 | Verificările de pe PR (teste, typecheck, build) | `.github/workflows/ci.yml` |
 
 ## Reguli care nu se văd ușor din cod

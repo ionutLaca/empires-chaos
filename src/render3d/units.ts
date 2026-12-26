@@ -1,10 +1,12 @@
 import * as THREE from 'three';
-import { isRangedKind, type UnitModel } from '../game/civs';
+import { isRangedKind, type CivId, type UnitModel } from '../game/civs';
 import type { Simulation, Unit } from '../game/sim';
 import { wx, wz } from './coords';
 import { merge, paint, place } from './materials';
 
 const MAX_UNITS = 2500;
+/** Preoții sunt puțini: câte unul pe culoar la un val, cel mult patru cu toată Conscription. */
+const MAX_PRIESTS = 500;
 const VISUAL_SCALE = 1.3;
 const MAX_PROJECTILES = 1500;
 /** Cel mult un erou pe jucător, deci câteva inele aurii sunt de ajuns. */
@@ -17,22 +19,74 @@ const HORSE = 0x7a5230;
 const WOOD = 0x8a6a42;
 const DARK_WOOD = 0x5a4128;
 const BONE = 0xe8dcc0;
+const GOLD = 0xf0c040;
+const WOOL = 0xefe9da;
 
-const MODELS: UnitModel[] = ['infantry', 'archer', 'rider', 'brute', 'catapult'];
+/** Ce desenăm: modelul unității sau, la preoți, civilizația (fiecare imperiu are preotul lui, cu alt port). */
+type LookId = Exclude<UnitModel, 'priest'> | CivId;
+const LOOKS: LookId[] = ['infantry', 'archer', 'rider', 'brute', 'catapult'];
 
 /** Raza din simulare pentru care e făcut fiecare model (o unitate mai mare e desenată proporțional mai mare). */
-const MODEL_RADIUS: Record<UnitModel, number> = { infantry: 7, archer: 6, rider: 9, brute: 9, catapult: 10 };
+const MODEL_RADIUS: Record<UnitModel, number> = { infantry: 7, archer: 6, priest: 6, rider: 9, brute: 9, catapult: 10 };
 
 /** Înălțimea barei de viață deasupra fiecărui model. */
-const BAR_HEIGHT: Record<UnitModel, number> = { infantry: 33, archer: 33, rider: 42, brute: 40, catapult: 30 };
+const BAR_HEIGHT: Record<UnitModel, number> = { infantry: 33, archer: 33, priest: 37, rider: 42, brute: 40, catapult: 30 };
+
+/** Preotul fiecărui imperiu are aceeași robă lungă (în culoarea jucătorului) și un toiag; diferă ce poartă și ce are toiagul în vârf. */
+function priestGeometries(civ: CivId): { team: THREE.BufferGeometry; neutral: THREE.BufferGeometry } {
+  /** O piesă din vârful toiagului, ținut drept, în mâna dreaptă. */
+  const onStaff = (geo: THREE.BufferGeometry, y: number, x = 0, z = 0) => geo.translate(4.2 + x, y, 4.4 + z);
+  const beard = (color: number, x: number) => paint(new THREE.ConeGeometry(2, 6.5, 7).rotateX(Math.PI).translate(x, 12, 0), color);
+  const gear: Record<CivId, () => THREE.BufferGeometry[]> = {
+    // Haruspexul: căciula înaltă și ascuțită a preoților etrusci și toiagul lor cu vârful răsucit (lituus).
+    romani: () => [
+      paint(new THREE.CylinderGeometry(3.6, 3.6, 0.7, 10).translate(0, 17.4, 0), WOOL),
+      paint(new THREE.ConeGeometry(2.6, 8, 10).translate(0, 21.4, 0), WOOL),
+      paint(onStaff(new THREE.TorusGeometry(2, 0.55, 5, 12, Math.PI * 1.5).rotateZ(-Math.PI / 2), 23.5, 2), GOLD),
+    ],
+    // Preotul lui Zalmoxis: căciula de pâslă a nobililor daci, barbă și un toiag înverzit, cu plante de leac.
+    daci: () => [
+      paint(place(new THREE.SphereGeometry(3, 10, 8).scale(1, 1.25, 1), 0, 18.6, 0), WOOL),
+      beard(0x6d4a2c, 2.5),
+      paint(onStaff(new THREE.DodecahedronGeometry(2.3, 0), 23), 0x4f9d3a),
+      paint(onStaff(new THREE.DodecahedronGeometry(1.6, 0), 20.4, 1.1, 0.8), 0x6cbf4b),
+    ],
+    // Preotul lui Sekhmet: ras în cap, cu blana de leopard peste umăr și discul de aur al zeiței pe toiag.
+    egipteni: () => [
+      paint(place(new THREE.TorusGeometry(3.6, 1.1, 6, 12), 0, 10.6, 0, Math.PI / 2 - 0.5, 0, 0), 0x9c6a2c),
+      paint(onStaff(new THREE.CylinderGeometry(2.8, 2.8, 0.8, 14).rotateZ(Math.PI / 2), 23.6), GOLD),
+    ],
+    // Gothi: guler de blană, barbă albă și ciocanul lui Thor în vârful toiagului.
+    vikingi: () => [
+      paint(place(new THREE.TorusGeometry(3, 1.5, 6, 10), 0, 13, 0, Math.PI / 2, 0, 0), 0x5d4a3a),
+      paint(new THREE.SphereGeometry(3.1, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2).translate(-0.3, 16.4, 0), 0xe4e4e0),
+      beard(0xe4e4e0, 3.7),
+      paint(onStaff(new THREE.BoxGeometry(2.4, 3, 6.4), 22.5), STEEL),
+    ],
+    // Oracolul lui Poseidon (doar pentru teste): tridentul.
+    atlanti: () => [-2, 0, 2].map((z) => paint(onStaff(new THREE.ConeGeometry(0.7, 5, 6), 23, 0, z), GOLD)),
+  };
+  return {
+    // Roba până în pământ, cu mâneci largi (fără picioare la vedere).
+    team: merge([
+      new THREE.CylinderGeometry(2.7, 5.8, 13.5, 9).translate(0, 6.75, 0),
+      place(new THREE.CylinderGeometry(0.9, 1.6, 5.5, 6), 2.6, 10.6, 3.6, 0, 0, Math.PI / 2 - 0.35),
+    ]),
+    neutral: merge([
+      paint(new THREE.SphereGeometry(2.8, 10, 8).translate(0, 15.8, 0), SKIN),
+      paint(onStaff(new THREE.CylinderGeometry(0.5, 0.5, 21, 6), 10.5), DARK_WOOD),
+      ...gear[civ](),
+    ]),
+  };
+}
 
 /**
  * Modelele unităților, construite din forme simple. Fiecare model are două părți:
  * „team” (colorată în culoarea civilizației, per unitate) și „neutral” (cap, armă, cu culorile lor).
  * Modelul privește spre +X; partea stângă e spre -Z.
  */
-function unitGeometries(model: UnitModel): { team: THREE.BufferGeometry; neutral: THREE.BufferGeometry } {
-  switch (model) {
+function unitGeometries(look: LookId): { team: THREE.BufferGeometry; neutral: THREE.BufferGeometry } {
+  switch (look) {
     case 'infantry':
       return {
         team: merge([
@@ -159,6 +213,8 @@ function unitGeometries(model: UnitModel): { team: THREE.BufferGeometry; neutral
           paint(new THREE.BoxGeometry(0.5, 11, 0.5).translate(-7.3, 10.5, -4.8), DARK_WOOD),
         ]),
       };
+    default:
+      return priestGeometries(look);
   }
 }
 
@@ -183,8 +239,8 @@ interface Dying {
 /** Desenează toate unitățile, barele lor de viață și proiectilele, cu instancing (un singur apel per tip). */
 export class UnitsView {
   readonly group = new THREE.Group();
-  private readonly team = {} as Record<UnitModel, THREE.InstancedMesh>;
-  private readonly neutral = {} as Record<UnitModel, THREE.InstancedMesh>;
+  /** Modelele din meciul acesta, fiecare cu cele două părți ale lui și câte unități încap cel mult. */
+  private readonly looks = new Map<LookId, { team: THREE.InstancedMesh; neutral: THREE.InstancedMesh; max: number; count: number }>();
   private readonly hpBg: THREE.InstancedMesh;
   private readonly hpFill: THREE.InstancedMesh;
   private readonly arrows: THREE.InstancedMesh;
@@ -221,13 +277,15 @@ export class UnitsView {
     };
     const teamMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
     const neutralMat = new THREE.MeshLambertMaterial({ vertexColors: true });
-    for (const model of MODELS) {
-      const geo = unitGeometries(model);
-      this.team[model] = make(geo.team, teamMat, MAX_UNITS);
-      this.neutral[model] = make(geo.neutral, neutralMat, MAX_UNITS);
+    const addLook = (look: LookId, max: number) => {
+      const geo = unitGeometries(look);
+      const team = make(geo.team, teamMat, max);
       // inițializăm culorile per instanță
-      this.team[model].setColorAt(0, this.white);
-    }
+      team.setColorAt(0, this.white);
+      this.looks.set(look, { team, neutral: make(geo.neutral, neutralMat, max), max, count: 0 });
+    };
+    for (const look of LOOKS) addLook(look, MAX_UNITS);
+    for (const civ of new Set(sim.players.map((p) => p.civ.id))) addLook(civ, MAX_PRIESTS);
 
     const bar = new THREE.PlaneGeometry(1, 1);
     this.hpBg = make(bar, new THREE.MeshBasicMaterial({ color: 0x151515, depthWrite: false }), MAX_UNITS, false);
@@ -252,10 +310,20 @@ export class UnitsView {
     this.heroRings.renderOrder = 4;
   }
 
+  /** Pune o unitate de desenat în cadrul acesta, cu matricea din `this.m` și culoarea dată. */
+  private draw(model: UnitModel, owner: number, color: THREE.Color): void {
+    const look = this.looks.get(model === 'priest' ? this.sim.players[owner].civ.id : model)!;
+    if (look.count >= look.max) return;
+    const i = look.count++;
+    look.team.setMatrixAt(i, this.m);
+    look.neutral.setMatrixAt(i, this.m);
+    look.team.setColorAt(i, color);
+  }
+
   /** dt = timpul de joc scurs (secunde), pentru animații; camera e folosită pentru barele de viață. */
   update(dt: number, camera: THREE.Camera): void {
     this.right.set(1, 0, 0).applyQuaternion(camera.quaternion);
-    const counts: Record<UnitModel, number> = { infantry: 0, archer: 0, rider: 0, brute: 0, catapult: 0 };
+    for (const look of this.looks.values()) look.count = 0;
     let bars = 0;
     let rings = 0;
     for (const l of this.levelLabels.values()) l.sprite.visible = false;
@@ -301,13 +369,9 @@ export class UnitsView {
       this.q.setFromAxisAngle(Y_AXIS, -t.heading);
       this.s.setScalar(scale);
       this.m.compose(this.p, this.q, this.s);
-      const i = counts[model]++;
-      if (i >= MAX_UNITS) continue;
-      this.team[model].setMatrixAt(i, this.m);
-      this.neutral[model].setMatrixAt(i, this.m);
       this.c.copy(this.civColors[u.owner]);
       if (u.attackFlash > 0) this.c.lerp(this.white, 0.55);
-      this.team[model].setColorAt(i, this.c);
+      this.draw(model, u.owner, this.c);
 
       if (u.kind === 'hero') {
         // Eroul: inel auriu pe sol și bara de viață mereu vizibilă, mai lată.
@@ -330,8 +394,6 @@ export class UnitsView {
     // Căderea unităților moarte: se răstoarnă pe spate, apoi intră în pământ.
     this.dying = this.dying.filter((d) => (d.t += dt) < 1.4);
     for (const d of this.dying) {
-      const i = counts[d.model]++;
-      if (i >= MAX_UNITS) continue;
       const fall = Math.min(1, d.t / 0.35);
       const sink = Math.max(0, d.t - 0.7) * 30 * d.scale;
       // Catapulta doar se înclină și se scufundă; restul se răstoarnă pe spate.
@@ -341,19 +403,15 @@ export class UnitsView {
       this.p.set(wx(d.x), -sink, wz(d.y));
       this.s.setScalar(d.scale);
       this.m.compose(this.p, this.q, this.s);
-      this.team[d.model].setMatrixAt(i, this.m);
-      this.neutral[d.model].setMatrixAt(i, this.m);
-      this.c.copy(this.civColors[d.owner]).multiplyScalar(0.6);
-      this.team[d.model].setColorAt(i, this.c);
+      this.draw(d.model, d.owner, this.c.copy(this.civColors[d.owner]).multiplyScalar(0.6));
     }
 
-    for (const k of MODELS) {
-      const n = Math.min(counts[k], MAX_UNITS);
-      for (const mesh of [this.team[k], this.neutral[k]]) {
-        mesh.count = n;
+    for (const { team, neutral, count } of this.looks.values()) {
+      for (const mesh of [team, neutral]) {
+        mesh.count = count;
         mesh.instanceMatrix.needsUpdate = true;
       }
-      if (this.team[k].instanceColor) this.team[k].instanceColor.needsUpdate = true;
+      if (team.instanceColor) team.instanceColor.needsUpdate = true;
     }
     this.heroRings.count = rings;
     this.heroRings.instanceMatrix.needsUpdate = true;

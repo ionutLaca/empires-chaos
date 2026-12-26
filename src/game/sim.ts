@@ -1,6 +1,6 @@
 import { AiPlayer, PERSONALITIES, type Personality } from './ai';
-import { BASE, BUILDING_DAMAGE_BY_CLASS, CASTLE, CASTLE_WRATH, FIRST_WAVE_DELAY, LANE_WIDTH, MONUMENT, PROJECTILE_SPEED, REINFORCEMENTS, TOWER, WAVE_INTERVAL, WORLD_SIZE, waveComposition } from './config';
-import { CIV_BY_ID, MAX_UNIT_HP, PLAYABLE_CIVS, isRangedKind, type CivDef, type CivId, type UnitClass, type UnitKind, type UnitStats } from './civs';
+import { BASE, BUILDING_DAMAGE_BY_CLASS, CASTLE, CASTLE_WRATH, FIRST_WAVE_DELAY, LANE_WIDTH, MONUMENT, PROJECTILE_SPEED, REINFORCEMENTS, TOWER, WAVE_INTERVAL, WORLD_SIZE, waveComposition, type WaveComposition } from './config';
+import { CIV_BY_ID, MAX_UNIT_HP, PLAYABLE_CIVS, isRangedKind, type CivDef, type CivId, type PriestSpell, type UnitClass, type UnitKind, type UnitStats } from './civs';
 import { counterMultiplier } from './counters';
 import {
   HERO,
@@ -174,6 +174,19 @@ export interface Projectile {
   alive: boolean;
 }
 
+/** O vrajă folosită chiar acum de un preot. E doar pentru grafică: ce face vraja s-a întâmplat deja. */
+export interface SpellCast {
+  /** Al cui e preotul; vraja e cea din civilizația lui (`units.priest.spell`). */
+  owner: number;
+  /** Momentul (timpul jocului) în care a fost folosită; efectul se vede CAST_SECONDS secunde. */
+  time: number;
+  /** Întâi preotul, apoi pe rând cei vindecați sau loviți de fulger; la grindină, doar centrul ei. */
+  points: Vec[];
+}
+
+/** Cât se vede pe hartă efectul unei vrăji (secunde de joc). */
+export const CAST_SECONDS = 0.6;
+
 export interface PlayerState {
   slot: number;
   civ: CivDef;
@@ -228,6 +241,8 @@ export interface PlayerStats {
   damageToUnits: number;
   /** Daune făcute turnurilor și castelelor inamice. */
   damageToBuildings: number;
+  /** Viață refăcută unităților proprii, de preoți și de abilitățile eroului. */
+  healing: number;
   towersDestroyed: number;
   castlesDestroyed: number;
   /** Tot aurul primit: venitul pe secundă și recompensele pentru ucideri și clădiri. */
@@ -254,9 +269,10 @@ export interface StatsSample {
 export const STATS_SAMPLE_INTERVAL = 5;
 
 const emptyStats = (): PlayerStats => ({
-  unitsTrained: { melee: 0, ranged: 0, heavy: 0, siege: 0, hero: 0 },
+  unitsTrained: { melee: 0, ranged: 0, priest: 0, heavy: 0, siege: 0, hero: 0 },
   damageToUnits: 0,
   damageToBuildings: 0,
+  healing: 0,
   towersDestroyed: 0,
   castlesDestroyed: 0,
   goldEarned: 0,
@@ -308,6 +324,8 @@ const MELEE_AGGRO = 150;
 const RANGED_AGGRO_EXTRA = 60;
 const LEASH_FACTOR = 1.6;
 const RETARGET_INTERVAL = 0.4;
+/** Un preot care n-are pe cine vindeca se uită din nou după răniți abia peste atâtea secunde. */
+const HEAL_RECHECK = 0.3;
 const WAYPOINT_REACHED = 14;
 const SPAWN_SPACING = 11;
 /** Cât de departe de drumul ei poate ajunge o unitate (urmărind inamici) până își alege alt culoar. */
@@ -344,6 +362,8 @@ export class Simulation {
   private nextMonumentCheck = MONUMENT.startAfter;
   units: Unit[] = [];
   projectiles: Projectile[] = [];
+  /** Vrăjile preoților care se văd acum pe hartă, de la cea mai veche la cea mai nouă. */
+  casts: SpellCast[] = [];
   formations: Formation[] = [];
   /** La ce val apare evenimentul formațiilor (null = nu apare în meciul ăsta). */
   readonly formationWave: number | null;
@@ -806,10 +826,66 @@ export class Simulation {
         const missing = allies.reduce((s, o) => s + o.maxHp - o.hp, 0);
         if (missing < a.minMissing) return null;
         const fraction = Math.min(1, a.fraction * power);
-        for (const o of allies) o.hp = Math.min(o.maxHp, o.hp + o.maxHp * fraction);
+        for (const o of allies) this.heal(o, o.maxHp * fraction);
         return h;
       }
     }
+  }
+
+  /** Reface viața unei unități, cel mult până la maxim, și o numără la statisticile jucătorului ei. */
+  private heal(u: Unit, amount: number): void {
+    const before = u.hp;
+    u.hp = Math.min(u.maxHp, u.hp + amount);
+    this.players[u.owner].stats.healing += u.hp - before;
+  }
+
+  // ---------------------------------------------------------------- preoții
+
+  /**
+   * Vraja unui preot care vindecă, pe cei mai răniți aliați din jur (după cât la sută din viață le-a rămas).
+   * Mașinile de asediu nu sunt oameni, deci nu le poate vindeca, iar pe el însuși nu se vindecă.
+   * O rană mai mică decât vraja nu merită: preotul o păstrează pentru cineva care are nevoie de ea.
+   */
+  private castHeal(u: Unit, spell: Extract<PriestSpell, { type: 'heal' }>): void {
+    const hurt = this.unitsNear(
+      u.x,
+      u.y,
+      spell.radius,
+      (o) => o.owner === u.owner && o !== u && o.kind !== 'siege' && o.maxHp - o.hp >= spell.amount,
+    );
+    if (hurt.length === 0) {
+      u.cooldown = HEAL_RECHECK;
+      return;
+    }
+    const healed = hurt.sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp).slice(0, spell.targets);
+    for (const o of healed) this.heal(o, spell.amount);
+    this.startCooldown(u);
+    this.showCast(u, healed);
+  }
+
+  /** Vraja unui preot care atacă: fulgerul (sare de la un inamic la altul) sau grindina (lovește o zonă). */
+  private castAttackSpell(u: Unit, t: Target, spell: Exclude<PriestSpell, { type: 'heal' }>, buildingMult: number): void {
+    const hit: Target[] = [t];
+    const enemyNear = (at: Target, radius: number) =>
+      this.unitsNear(at.x, at.y, radius, (o) => o.owner !== u.owner && !hit.includes(o)).sort((a, b) => dist(a, at) - dist(b, at));
+    if (spell.type === 'chain') {
+      for (let i = 0; i < spell.jumps; i++) {
+        const from = hit[hit.length - 1];
+        const next = enemyNear(from, from.radius + spell.jumpRange)[0];
+        if (!next) break;
+        hit.push(next);
+      }
+    } else {
+      hit.push(...enemyNear(t, spell.radius).slice(0, spell.targets - 1));
+    }
+    this.showCast(u, spell.type === 'chain' ? hit : [t]);
+    const damage = this.unitDamage(u);
+    const falloff = spell.type === 'chain' ? spell.falloff : 1;
+    hit.forEach((o, i) => this.dealDamage(o, damage * falloff ** i, u.owner, buildingMult, u.stats.unitClass, false, u));
+  }
+
+  private showCast(u: Unit, at: Vec[]): void {
+    this.casts.push({ owner: u.owner, time: this.time, points: [u, ...at].map(({ x, y }) => ({ x, y })) });
   }
 
   // ---------------------------------------------------------------- abilitatea castelului
@@ -933,6 +1009,7 @@ export class Simulation {
     this.units = this.units.filter((u) => u.alive);
     this.projectiles = this.projectiles.filter((p) => p.alive);
     this.formations = this.formations.filter((f) => f.alive);
+    while (this.casts.length > 0 && this.time - this.casts[0].time > CAST_SECONDS) this.casts.shift();
 
     const army = this.armySizes();
     for (const p of this.players) p.stats.peakArmy = Math.max(p.stats.peakArmy, army[p.slot]);
@@ -981,7 +1058,7 @@ export class Simulation {
     for (const player of this.players) if (player.castle.alive) this.spawnPlayerWave(player, comp);
   }
 
-  private spawnPlayerWave(player: PlayerState, comp: { melee: number; ranged: number }): void {
+  private spawnPlayerWave(player: PlayerState, comp: WaveComposition): void {
     for (const laneTarget of laneTargets(player.slot)) {
       const lane = this.laneFor(player.slot, laneTarget);
       if (lane) this.spawnGroup(player, lane.route, lane.targetBase, this.waveKinds(player, comp));
@@ -1010,7 +1087,7 @@ export class Simulation {
   }
 
   /** Unitățile unui grup de pe un culoar, de la cele din față la cele din spate. */
-  private waveKinds(player: PlayerState, comp: { melee: number; ranged: number }): UnitKind[] {
+  private waveKinds(player: PlayerState, comp: WaveComposition): UnitKind[] {
     const { tier, levy } = player.levels;
     return [
       // Tier 2 aduce o unitate grea pe culoar; Tier 3 încă una (pe lângă mașina de asediu).
@@ -1018,6 +1095,7 @@ export class Simulation {
       ...Array<UnitKind>((tier >= 2 ? 2 : tier >= 1 ? 1 : 0) + levyCount(levy, 'heavy')).fill('heavy'),
       ...Array<UnitKind>(comp.melee + levyCount(levy, 'melee')).fill('melee'),
       ...Array<UnitKind>(comp.ranged + levyCount(levy, 'ranged')).fill('ranged'),
+      ...Array<UnitKind>(comp.priest + levyCount(levy, 'priest')).fill('priest'),
       ...Array<UnitKind>((tier >= 2 ? 1 : 0) + levyCount(levy, 'siege')).fill('siege'),
     ];
   }
@@ -1033,7 +1111,7 @@ export class Simulation {
       return;
     }
     kinds.forEach((kind, i) => {
-      // Unitățile grele și cei de corp la corp merg în față, arcașii și mașinile de asediu în spate.
+      // Unitățile grele și cei de corp la corp merg în față, arcașii, preoții și mașinile de asediu în spate.
       const row = Math.floor(i / 2);
       const ahead = start + (kinds.length / 2 - row) * SPAWN_SPACING;
       const offset = (i % 2 === 0 ? -1 : 1) * this.rng.range(3, 16);
@@ -1147,6 +1225,8 @@ export class Simulation {
       if (u.retargetIn <= 0) this.updateHeroAbilities(u);
       if (!u.alive) return;
     }
+    const spell = u.stats.spell;
+    if (spell?.type === 'heal' && u.cooldown <= 0) this.castHeal(u, spell);
 
     const aggro = isRangedKind(u.kind) ? u.stats.range + RANGED_AGGRO_EXTRA : MELEE_AGGRO;
 
@@ -1713,11 +1793,21 @@ export class Simulation {
     u.y += (dy / d) * stepLen;
   }
 
-  private attack(u: Unit, t: Target): void {
+  /** După un atac sau o vrajă: așteptarea până la următoarea și, pentru grafică, gestul unității. */
+  private startCooldown(u: Unit): void {
     u.cooldown = u.stats.attackCooldown / this.mods(u).attackSpeed;
     u.attackFlash = 0.12;
+  }
+
+  private attack(u: Unit, t: Target): void {
+    const spell = u.stats.spell;
+    // Preoții care vindecă stau în spatele armatei, ca arcașii, dar nu atacă (vezi castHeal).
+    if (spell?.type === 'heal') return;
+    this.startCooldown(u);
     const buildingMult = u.stats.buildingMult ?? BUILDING_DAMAGE_BY_CLASS[u.stats.unitClass];
-    if (!isRangedKind(u.kind)) {
+    if (spell) {
+      this.castAttackSpell(u, t, spell, buildingMult);
+    } else if (!isRangedKind(u.kind)) {
       this.dealDamage(t, this.unitDamage(u), u.owner, buildingMult, u.stats.unitClass, false, u);
     } else {
       this.projectiles.push({

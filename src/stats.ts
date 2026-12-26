@@ -1,10 +1,8 @@
-import type { UnitKind } from './game/civs';
+import { UNIT_KINDS } from './game/civs';
 import { Simulation, type PlayerState, type StatsSample } from './game/sim';
 
 // Ecranul de statistici: un tabel cu rezumatul fiecărui jucător și un grafic cu evoluția meciului în timp.
 // Se construiește din `sim.players[].stats` și `sim.history`; nu modifică simularea.
-
-const UNIT_KINDS: UnitKind[] = ['melee', 'ranged', 'heavy', 'siege', 'hero'];
 
 type Metric = keyof StatsSample['players'][number];
 
@@ -83,6 +81,7 @@ function rowGroups(sim: Simulation): { title: string; rows: Row[] }[] {
       rows: [
         { label: 'Damage to units', value: (p) => p.stats.damageToUnits, best: 'high' },
         { label: 'Damage to buildings', value: (p) => p.stats.damageToBuildings, best: 'high' },
+        { label: 'Health restored', hint: 'By priests and hero abilities', value: (p) => p.stats.healing, best: 'high' },
         { label: 'Towers destroyed', value: (p) => p.stats.towersDestroyed, best: 'high' },
         { label: 'Castles destroyed', value: (p) => p.stats.castlesDestroyed, best: 'high' },
       ],

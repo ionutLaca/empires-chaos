@@ -4,7 +4,7 @@
 import { CIV_BY_ID, UNIT_KINDS, type CivId } from '../game/civs';
 import { UPGRADE_BY_ID, type UpgradeId, type UpgradeLevels } from '../game/economy';
 import { FORMATION_PICKS, type FormationId, type FormationPick } from '../game/formations';
-import type { FormationChoice, PlayerStats, SimEvent, Simulation, StatsSample } from '../game/sim';
+import type { FormationChoice, PlayerStats, SimEvent, Simulation, SpellCast, StatsSample } from '../game/sim';
 
 /** Câți jucători are un meci. */
 export const ROOM_SIZE = 4;
@@ -112,6 +112,11 @@ export interface Snapshot {
   units: number[];
   /** Proiectilele, câte PROJ_FIELDS numere la rând. */
   proj: number[];
+  /**
+   * Vrăjile folosite de preoți de la starea trimisă înainte: [al cui e preotul, x, y, x, y, ...] (vezi SpellCast),
+   * în unități întregi, că sunt doar pentru grafică. Lipsește dacă nu e niciuna (cele mai multe stări).
+   */
+  casts?: number[][];
   /** Evenimentele noi de la starea trimisă înainte. */
   events: SimEvent[];
   /** „Fotografiile” noi pentru grafice (`sim.history`) de la starea trimisă înainte. */
@@ -126,8 +131,18 @@ const r1 = (n: number) => Math.round(n * 10) / 10;
 /** Timpii (cooldown-uri) cu două zecimale, nu „243.39999999999216”. */
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
-/** `withStats`: false lasă statisticile afară (sunt cea mai mare parte din datele jucătorilor și se schimbă rar). */
-export function encodeSnapshot(sim: Simulation, online: boolean[], events: SimEvent[], history: StatsSample[], withStats = true): Snapshot {
+/**
+ * `withStats`: false lasă statisticile afară (sunt cea mai mare parte din datele jucătorilor și se schimbă rar).
+ * `casts`: vrăjile preoților de la starea trimisă înainte (cineva care abia intră în meci nu are nevoie de ele).
+ */
+export function encodeSnapshot(
+  sim: Simulation,
+  online: boolean[],
+  events: SimEvent[],
+  history: StatsSample[],
+  withStats = true,
+  casts: SpellCast[] = [],
+): Snapshot {
   const units: number[] = [];
   for (const u of sim.units) {
     if (!u.alive) continue;
@@ -174,9 +189,19 @@ export function encodeSnapshot(sim: Simulation, online: boolean[], events: SimEv
     })),
     units,
     proj,
+    ...(casts.length > 0 ? { casts: casts.map((c) => [c.owner, ...c.points.flatMap((p) => [Math.round(p.x), Math.round(p.y)])]) } : {}),
     events,
     history,
   };
+}
+
+/** Vrăjile dintr-o stare primită, cum le ține simularea: toate au fost folosite cel mult un pas-doi înainte de ea. */
+export function decodeCasts(snap: Snapshot): SpellCast[] {
+  return (snap.casts ?? []).map(([owner, ...xy]) => ({
+    owner,
+    time: snap.time,
+    points: Array.from({ length: xy.length / 2 }, (_, i) => ({ x: xy[i * 2], y: xy[i * 2 + 1] })),
+  }));
 }
 
 /**

@@ -1,9 +1,9 @@
 import { CIV_BY_ID, UNIT_KINDS, type CivId } from '../game/civs';
 import { heroHpFactor } from '../game/heroes';
 import type { Projectile, SimEvent, Unit } from '../game/sim';
-import { Simulation } from '../game/sim';
+import { CAST_SECONDS, Simulation } from '../game/sim';
 import type { MatchLike } from '../match';
-import { PROJ_FIELDS, UNIT_FIELDS, applyPlayers, type ServerMsg, type Snapshot } from './protocol';
+import { PROJ_FIELDS, UNIT_FIELDS, applyPlayers, decodeCasts, type ServerMsg, type Snapshot } from './protocol';
 
 /**
  * Cu cât rămânem în urma serverului: desenăm mereu între două stări deja primite,
@@ -48,6 +48,8 @@ export class NetMatch implements MatchLike {
     applyPlayers(this.sim, snap);
     this.online = snap.players.map((p) => p.online);
     this.events.push(...snap.events);
+    // Desenul e cu RENDER_DELAY în urma serverului, deci vrăjile rămân în listă cu atât mai mult.
+    this.sim.casts = [...this.sim.casts.filter((c) => snap.time - c.time <= CAST_SECONDS + RENDER_DELAY), ...decodeCasts(snap)];
     this.snaps.push(snap);
     if (this.snaps.length > 8) this.snaps.shift();
   }
