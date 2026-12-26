@@ -3,6 +3,7 @@ import { CAST_SECONDS, areaReach, type Simulation, type SpellCast, type Target }
 import type { Vec } from '../game/map';
 import { ROOF_TOP } from './castles';
 import { wx, wz } from './coords';
+import { glowColor } from './effects';
 import { merge } from './materials';
 
 /** Câte piese de fiecare fel se pot vedea deodată (ce trece peste nu se mai desenează). */
@@ -95,6 +96,8 @@ export class SpellFx {
     const now = this.sim.time + this.afterEnd;
     const meshes = [this.bolts, this.stones, this.crosses, this.rings];
     for (const mesh of meshes) mesh.count = 0;
+    // Fulgerul strălucește, ca abilitățile eroilor, cât timp efectele vizuale sunt pornite (gheața și semnele „+”, nu).
+    (this.bolts.material as THREE.MeshBasicMaterial).color.copy(glowColor(0xffffff));
     for (const cast of this.sim.casts) {
       const age = now - cast.time;
       // În multiplayer desenul e puțin în urma serverului: o vrajă primită deja poate fi încă „în viitor”.

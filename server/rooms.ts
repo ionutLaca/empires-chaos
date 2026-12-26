@@ -434,7 +434,8 @@ export class RoomServer {
     const fromIp = this.connectionsPerIp.get(ip) ?? 0;
     // Conexiunea e deja deschisă, dar o închidem imediat cu un motiv pe care browserul îl poate arăta.
     if (!req.url?.endsWith(MP_VERSION)) {
-      ws.close(CLOSE_OUTDATED, 'The game was just updated. Reload the page. If you still see this, try again in a few minutes.');
+      // WebSocket acceptă cel mult 123 de octeți pentru motiv, iar acesta are 122.
+      ws.close(CLOSE_OUTDATED, 'The game was just updated. Reload the page or close and reopen the app. If you still see this, try again in a few minutes.');
       return;
     }
     if (this.wss.clients.size > this.limits.maxConnections) {

@@ -65,6 +65,8 @@ describe('multiplayer rooms', { timeout: 15_000 }, () => {
         setTimeout(() => reject(new Error('the server kept the old page connected')), 1500);
       });
       expect(reason).toMatch(/updated.*Reload the page/);
+      // Aplicația instalată pe telefon n-are buton de reîncărcare: mesajul spune ce faci acolo.
+      expect(reason).toMatch(/close and reopen the app/);
     }
   });
 

@@ -85,7 +85,8 @@ Pe planul gratuit serverul „adoarme” după 15 minute fără jucători; primu
 direct la adresa lui de pe Render.
 
 Dacă o publicare schimbă mesajele dintre pagină și server, cine avea jocul deschis dinainte vede la multiplayer „The
-game was just updated. Reload the page.” și reîncarcă pagina (versiunea e `MP_VERSION` din `src/net/protocol.ts`).
+game was just updated. Reload the page or close and reopen the app.” (aplicația de pe telefon n-are buton de
+reîncărcare). Versiunea mesajelor e `MP_VERSION` din `src/net/protocol.ts`.
 
 Local, `npm run dev` pornește și camerele, în același proces cu Vite, ca să poți testa multiplayer-ul cu două
 ferestre de browser.
@@ -205,10 +206,10 @@ la fiecare imperiu, după ce făceau preoții lui în istorie: unii vindecă pu�
 
 | Preot | Vraja | Ce face | De unde vine |
 |---|---|---|---|
-| Haruspex (Romans) | Jupiter's Lightning | Fulger: 14 daune unui inamic, apoi **sare** la încă 2 din apropiere, de fiecare dată cu 30% mai slab | Haruspicii etrusci însoțeau armata și tălmăceau fulgerele ([Ammianus Marcellinus](https://cts.perseids.org/read/latinLit/stoa0023/stoa001/perseus-eng2/23.5.10-23.5.13)). Când Roma era asediată, în 408, niște etrusci au spus că pot alunga dușmanii cu tunete și fulgere ([Zosimus](https://www.livius.org/sources/content/zosimus/zosimus-new-history-5/zosimus-new-history-5.41/)) |
+| Haruspex (Romans) | Jupiter's Lightning | Fulger: 17 daune unui inamic, apoi **sare** la încă 2 din apropiere, de fiecare dată cu 30% mai slab | Haruspicii etrusci însoțeau armata și tălmăceau fulgerele ([Ammianus Marcellinus](https://cts.perseids.org/read/latinLit/stoa0023/stoa001/perseus-eng2/23.5.10-23.5.13)). Când Roma era asediată, în 408, niște etrusci au spus că pot alunga dușmanii cu tunete și fulgere ([Zosimus](https://www.livius.org/sources/content/zosimus/zosimus-new-history-5/zosimus-new-history-5.41/)) |
 | Gothi (Vikings) | Hailstorm | Grindină **peste un grup**: 8 daune pentru cel mult 4 inamici aflați aproape unul de altul | În saga, jertfa jarlului Haakon aduce o furtună cu grindină peste dușmani, la Hjörungavágr ([Þorgerðr Hölgabrúðr și Irpa](https://en.wikipedia.org/wiki/%C3%9Eorger%C3%B0r_H%C3%B6lgabr%C3%BA%C3%B0r_and_Irpa)). Preoții-căpetenii apar și pe pietrele cu rune ([Glavendrup](https://wikiwand.com/en/articles/Glavendrup_stone)) |
-| Priest of Zalmoxis (Dacians) | Healing Charm | **Vindecă** 25 de viață celui mai rănit aliat din apropiere | Vindecătorii lui Zalmoxis lecuiau cu o plantă și un descântec ([Platon, „Charmides”](https://atlas.perseus.tufts.edu/library/passage/urn:cts:greekLit:tlg0059.tlg018.perseus-eng2:153-157/text/)) |
-| Priest of Sekhmet (Egyptians) | Sekhmet's Mercy | **Vindecă** până la 4 aliați răniți din apropiere, pe fiecare câte 10 viață | Papirusurile medicale îi numesc printre vindecători pe preoții zeiței Sekhmet ([Edwin Smith, Ebers](https://press.rebus.community/historyoftech/chapter/ancient-egyptian-medicine/)) |
+| Priest of Zalmoxis (Dacians) | Healing Charm | **Vindecă** 16 viață celui mai rănit aliat din apropiere | Vindecătorii lui Zalmoxis lecuiau cu o plantă și un descântec ([Platon, „Charmides”](https://atlas.perseus.tufts.edu/library/passage/urn:cts:greekLit:tlg0059.tlg018.perseus-eng2:153-157/text/)) |
+| Priest of Sekhmet (Egyptians) | Sekhmet's Mercy | **Vindecă** până la 4 aliați răniți din apropiere, pe fiecare câte 11 viață | Papirusurile medicale îi numesc printre vindecători pe preoții zeiței Sekhmet ([Edwin Smith, Ebers](https://press.rebus.community/historyoftech/chapter/ancient-egyptian-medicine/)) |
 
 - Preoții care vindecă nu atacă. Aleg întâi pe cel mai rănit (cât la sută din viață i-a rămas) și nu irosesc vraja pe o
   rană mai mică decât ea. Pot vindeca și eroul, dar nu mașinile de asediu și nici pe ei înșiși.
@@ -374,9 +375,9 @@ Settings. Setările rămân salvate în browser.
 
 ### Efecte vizuale
 
-Focul din Castle Wrath și abilitățile eroilor strălucesc (bloom), culorile sunt puțin mai vii, colțurile ecranului
-puțin mai întunecate, iar camera se cutremură când cade un castel sau când îți folosești Castle Wrath. Se pot opri din
-**Settings → Visual effects**, dacă jocul merge greu pe un telefon slab.
+Focul din Castle Wrath, abilitățile eroilor și fulgerul preoților romani strălucesc (bloom), culorile sunt puțin mai
+vii, colțurile ecranului puțin mai întunecate, iar camera se cutremură când cade un castel sau când îți folosești
+Castle Wrath. Se pot opri din **Settings → Visual effects**, dacă jocul merge greu pe un telefon slab.
 
 ### Offline și aplicație pe telefon
 

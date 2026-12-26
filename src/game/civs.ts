@@ -131,6 +131,8 @@ const heavy = (s: Base): UnitStats => ({ ...s, kind: 'heavy', unitClass: CLASS_O
 /**
  * Preot: `damage` e lovitura vrăjii (0 la cei care vindecă), iar `range` cât de departe stă de inamici.
  * Merge în pas cu pedestrașii imperiului lui, ca să fie lângă ei când începe lupta.
+ * Puterea vrăjilor ține imperiile în echilibru: dacii, cu cei mai tari soldați, vindecă cel mai puțin, iar fulgerul
+ * romanilor lovește cel mai tare. Dacă o schimbi, rulează tests/balance.ts cu câteva sute de meciuri.
  */
 const priest = (s: Omit<Base, 'model'> & { spell: PriestSpell }): UnitStats => ({
   ...s,
@@ -176,7 +178,7 @@ const CIV_INPUTS: CivInput[] = [
       priest: priest({
         name: 'Haruspex',
         hp: 130,
-        damage: 14,
+        damage: 17,
         armor: 1,
         attackCooldown: 5,
         range: 140,
@@ -206,7 +208,7 @@ const CIV_INPUTS: CivInput[] = [
         attackCooldown: 5,
         range: 110,
         speed: SPEED.lightInfantry,
-        spell: { type: 'heal', name: 'Healing Charm', amount: 25, radius: 130, targets: 1 },
+        spell: { type: 'heal', name: 'Healing Charm', amount: 16, radius: 130, targets: 1 },
       }),
       heavy: heavy({ name: 'Dacian Rider', model: 'rider', hp: 380, damage: 30, armor: 2, attackCooldown: 1.1, range: 6, speed: SPEED.lightCavalry }),
       siege: siege('Wolf Catapult'),
@@ -231,7 +233,7 @@ const CIV_INPUTS: CivInput[] = [
         attackCooldown: 5,
         range: 110,
         speed: SPEED.infantry,
-        spell: { type: 'heal', name: "Sekhmet's Mercy", amount: 10, radius: 130, targets: 4 },
+        spell: { type: 'heal', name: "Sekhmet's Mercy", amount: 11, radius: 130, targets: 4 },
       }),
       heavy: heavy({ name: 'War Chariot', model: 'rider', hp: 400, damage: 24, armor: 3, attackCooldown: 1.0, range: 6, speed: SPEED.chariot }),
       siege: siege('Sun Catapult', { range: 290 }),
