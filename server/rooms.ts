@@ -339,6 +339,8 @@ export class RoomServer {
       const path = (req.url ?? '').split('?')[0];
       if (path !== MP_PATH) return;
       if (!originAllowed(req, this.limits.allowedOrigins)) {
+        // O conexiune ruptă chiar acum dă o eroare, iar o eroare pe care n-o ascultă nimeni oprește tot serverul.
+        socket.on('error', () => {});
         socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
         return;
       }
@@ -419,6 +421,9 @@ export class RoomServer {
   private warnedNoProxyIp = false;
 
   private onConnection(ws: WebSocket, req: IncomingMessage): void {
+    // Un mesaj prea lung sau stricat închide doar conexiunea lui (o face biblioteca `ws`). Fără ascultătorul ăsta,
+    // eroarea ar opri tot serverul, cu toate meciurile.
+    ws.on('error', () => {});
     const ip = clientIp(req);
     // Pe Render adresa reală vine în X-Forwarded-For; fără ea, toți jucătorii ar părea să vină de la proxy
     // și ar împărți aceeași limită pe IP. Ar trebui să nu se întâmple; dacă totuși da, se vede în jurnal.

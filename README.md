@@ -99,9 +99,9 @@ exact ce ar trimite cineva rău-intenționat și verifică că serverul rămâne
 - **Trișatul în multiplayer**: serverul rulează meciul și verifică fiecare comandă (aur, cooldown, nivel maxim).
   Mesajele cu civilizații, upgrade-uri sau culoare inventate sunt ignorate. Numele jucătorilor sunt curățate
   (fără `<`, `>`, caractere de control sau invizibile) și afișate ca text.
-- **O eroare nu oprește tot serverul**: un link stricat primește `400`, un mesaj neprevăzut e ignorat, iar dacă
-  simularea unei camere dă de o eroare, se închide doar camera aceea (jucătorii văd un mesaj), celelalte merg
-  mai departe.
+- **O eroare nu oprește tot serverul**: un link stricat primește `400`, un mesaj neprevăzut e ignorat, unul prea lung
+  sau stricat închide doar conexiunea lui, iar dacă simularea unei camere dă de o eroare, se închide doar camera aceea
+  (jucătorii văd un mesaj), celelalte merg mai departe.
 - **Limite** (în `server/rooms.ts`, se pot schimba din variabilele de mediu de pe Render):
 
   | Limită | Implicit | Variabila |
