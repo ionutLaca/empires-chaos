@@ -1192,3 +1192,87 @@ button.active {
 .formation-status .done {
   color: var(--text);
 }
+
+/* ------------------------------------------------------------------ setări */
+
+#settings-modal {
+  position: fixed;
+  inset: 0;
+  background: rgb(0 0 0 / 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 30;
+}
+
+#settings-modal.hidden {
+  display: none;
+}
+
+.settings-box {
+  max-width: 420px;
+  text-align: left;
+}
+
+.settings-box h2 {
+  text-align: center;
+}
+
+.setting {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 14px 0;
+}
+
+.setting > span:first-child {
+  min-width: 110px;
+}
+
+.setting input[type='range'] {
+  flex: 1;
+  accent-color: var(--accent);
+  min-height: 32px;
+}
+
+.setting.check {
+  gap: 10px;
+}
+
+.setting input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--accent);
+}
+
+.setting.check .info {
+  margin-left: auto;
+}
+
+/* ------------------------------------------------------------------ panoul de debug (?debug) */
+
+.debug-gui {
+  position: fixed !important;
+  top: 8px;
+  left: 8px;
+  z-index: 40;
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+}
+
+.debug-stats {
+  position: fixed !important;
+  left: 8px !important;
+  top: auto !important;
+  bottom: 8px;
+  z-index: 40 !important;
+}
+
+/* Butonul de setări din panoul meciului: doar rotița, ca „Statistics” și „Main menu” să încapă pe un rând. */
+.hud-buttons button.icon-btn {
+  flex: 0 0 auto;
+  min-width: 44px;
+  font-size: 1.2rem;
+  line-height: 1;
+}

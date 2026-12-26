@@ -61,6 +61,9 @@ export class RtsCamera {
   private pinchAngle = 0;
   /** Rotire din butoanele de pe ecran (telefon): -1, 0 sau 1. */
   private buttonSpin = 0;
+  /** Cutremurul camerei (castel prăbușit, Castle Wrath): cât de tare (unități de lume) și cât mai ține (secunde). */
+  private shakeAmount = 0;
+  private shakeLeft = 0;
   private readonly abort = new AbortController();
 
   /** `home`: vederea de la începutul meciului, la care revine tasta H. */
@@ -95,8 +98,19 @@ export class RtsCamera {
     this.yaw = this.home.yaw;
   }
 
+  /**
+   * Scutură puțin camera, `strength` = cât de tare (0..1), timp de `seconds`. Mai încet când camera e departe,
+   * ca un cutremur să se simtă, nu să amețească.
+   */
+  shake(strength: number, seconds = 0.6): void {
+    this.shakeAmount = Math.max(this.shakeAmount, strength * 9);
+    this.shakeLeft = Math.max(this.shakeLeft, seconds);
+  }
+
   /** dt în secunde reale (camera nu depinde de pauză sau de viteza jocului). */
   update(dt: number): void {
+    this.shakeLeft = Math.max(0, this.shakeLeft - dt);
+    if (this.shakeLeft === 0) this.shakeAmount = 0;
     const speed = this.distance * 0.9 * dt;
     let fwd = 0;
     let side = 0;
@@ -135,6 +149,13 @@ export class RtsCamera {
       this.tz + Math.cos(this.yaw) * horiz,
     );
     this.camera.lookAt(this.tx, 0, this.tz);
+    if (this.shakeAmount > 0) {
+      // Scade spre final (pătratul timpului rămas), cu o mișcare la întâmplare în fiecare cadru.
+      const k = this.shakeAmount * Math.min(1, this.shakeLeft / 0.4) ** 2 * Math.sqrt(this.distance / 1000);
+      this.camera.position.x += (Math.random() - 0.5) * 2 * k;
+      this.camera.position.y += (Math.random() - 0.5) * 2 * k;
+      this.camera.position.z += (Math.random() - 0.5) * 2 * k;
+    }
   }
 
   /** Câte unități de lume înseamnă un pixel pe ecran, la ținta camerei. */

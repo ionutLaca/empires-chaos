@@ -1874,6 +1874,30 @@ export class Simulation {
     }
   }
 
+  // ---------------------------------------------------------------- panoul de debug (doar singleplayer)
+
+  /** Debug: dărâmă pe loc o clădire, ca și cum ar fi distrus-o jucătorul `by` (cu aur, XP și evenimente). */
+  debugDestroy(b: Building, by: number): void {
+    this.dealDamage(b, b.hp, by, 1, null, true);
+  }
+
+  /** Debug: pornește acum evenimentul formațiilor (dacă nu e deja deschis). */
+  debugFormations(): void {
+    if (!this.isOver && !this.formationChoice) this.openFormationChoice();
+  }
+
+  /** Debug: eroul jucătorului trece la nivelul următor (dacă e pe hartă; altfel crește doar nivelul păstrat). */
+  debugHeroLevel(slot: number): void {
+    const p = this.players[slot];
+    const h = this.heroOf(slot);
+    if (h?.alive) this.giveHeroXp(h, heroXpToNext(p.heroLevel) - p.heroXp);
+    else {
+      p.heroLevel++;
+      p.heroXp = 0;
+      this.events.push({ type: 'heroLevel', slot, level: p.heroLevel });
+    }
+  }
+
   private destroyCastle(slot: number, by: number): void {
     const player = this.players[slot];
     const remaining = this.aliveSlots().length;

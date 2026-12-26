@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { HeroAbility } from '../game/heroes';
 import { wx, wz } from './coords';
+import { glowColor } from './effects';
 
 /** Cât durează pe ecran efectul unei abilități de erou (secunde reale). */
 const DURATION = 0.9;
@@ -24,7 +25,7 @@ export class HeroFx {
 
   play(ability: HeroAbility, x: number, y: number): void {
     const mat = () =>
-      new THREE.MeshBasicMaterial({ color: ability.color, transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending });
+      new THREE.MeshBasicMaterial({ color: glowColor(ability.color), transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending });
     const mesh = new THREE.Mesh(this.ringGeo, mat());
     const disc = new THREE.Mesh(this.discGeo, mat());
     for (const m of [mesh, disc]) {
