@@ -508,7 +508,7 @@ Preoții merg cu viteza pedestrașilor din imperiul lor. Unitățile merg fiecar
 | Egyptians | Templu fortificat din Regatul Nou (ca Medinet Habu): piloni cu catarge, obeliscuri, sală hipostilă | Joasă, cu acoperiș-terasă, umbrar de pânză și intrare între doi piloni mici | Ziduri înclinate de cărămidă nearsă tencuită, creneluri rotunjite |
 | Vikings | Sala mare a unui rege (ca la Lejre), pe o movilă cu palisadă | Casa lungă de la Trelleborg: pereți arcuiți ca o corabie, proptele înclinate, dragoni la frontoane | Val de pământ rotund cu fața din stejar și palisadă; turnuri de lemn cu scuturi |
 
-**Atlanteans** e o civilizație de test: câștigă un meci în aproximativ un minut (≈12 secunde la viteza 4x),
+**Atlanteans** e o civilizație de test: câștigă singură un meci în vreo două minute și jumătate (≈36 de secunde la viteza 4x),
 ca să poți verifica rapid finalul meciului. Nu apare în meniu: se vede doar dacă adaugi `?test` la adresa jocului
 (de ex. `http://localhost:5173/?test`). O poți alege doar tu; calculatorul nu o primește niciodată. Clădirile și le
 împrumută de la romani.
