@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="96" fill="#15181c"/>
+  <circle cx="256" cy="250" r="190" fill="#1f242a"/>
+  <!-- patru stindarde, câte unul pentru fiecare imperiu -->
+  <path d="M136 118v-50l44 14-44 14" fill="#c0392b"/>
+  <path d="M376 118v-50l44 14-44 14" fill="#2e86de"/>
+  <path d="M136 68v66M376 68v66" stroke="#a7a197" stroke-width="6"/>
+  <!-- castelul: două turnuri și poarta -->
+  <g fill="#d4a84b">
+    <path d="M110 134h52v28h-12v-14h-10v14h-12v-14h-10v14H110z"/>
+    <rect x="112" y="160" width="48" height="236"/>
+    <path d="M350 134h52v28h-12v-14h-10v14h-12v-14h-10v14h-8z"/>
+    <rect x="352" y="160" width="48" height="236"/>
+    <path d="M160 214h192v182H160z"/>
+    <path d="M160 186h20v28h-20zM200 186h20v28h-20zM240 186h32v28h-32zM292 186h20v28h-20zM332 186h20v28h-20z"/>
+    <path d="M226 132h60v86h-60z"/>
+    <path d="M222 112h14v20h-14zM249 112h14v20h-14zM276 112h14v20h-14z"/>
+  </g>
+  <path d="M214 396v-84a42 42 0 0 1 84 0v84z" fill="#15181c"/>
+  <rect x="246" y="150" width="20" height="34" rx="10" fill="#15181c"/>
+  <rect x="96" y="396" width="320" height="18" rx="4" fill="#8a6d2e"/>
+</svg>

@@ -65,6 +65,10 @@ care rulează testele ar ascunde exact detaliile de care ai nevoie când pică c
 | Pauza și viteza | `src/match.ts` |
 | Ecranul de statistici / iconițele „i” | `src/stats.ts`, `src/infoTip.ts` |
 | Scena 3D și camera | `src/render3d/Renderer3D.ts`, `src/render3d/camera.ts` |
+| Strălucire, culori, vignetă (postprocessing) | `src/render3d/effects.ts` (`glowColor` pentru efecte care strălucesc) |
+| Muzica (partitura / redarea) și efectele sonore | `src/audio/score.ts`, `music.ts`, `sfx.ts` (ce eveniment ce sunet), `synth.ts` (instrumentele), `audio.ts` (volume) |
+| Fereastra Settings / jocul offline și instalabil | `src/settings.ts`, `src/pwa.ts`, `offlineApp()` în `vite.config.ts`, iconițele în `public/icons/` |
+| Panoul de debug (`?debug`) | `src/debug/debugPanel.ts` (comenzile `debug*` din `sim.ts`) |
 | Cum arată terenul, cetățile, unitățile, monumentul | `src/render3d/terrain.ts`, `castles.ts`, `units.ts`, `monument.ts` |
 | Clădirile fiecărui imperiu (castel, turn, baracă, zid) | `src/render3d/architecture.ts` |
 | Clădirile care se apasă pe hartă și inelul lor | `src/render3d/buildingPicker.ts` |
@@ -77,7 +81,7 @@ care rulează testele ar ascunde exact detaliile de care ai nevoie când pică c
 | Încărcarea serverului / comprimarea fișierelor | `server/load.ts`, `server/compress.ts`, `scripts/compress-dist.ts` |
 | Publicarea: GitHub Pages / Render | `.github/workflows/deploy.yml`, `render.yaml` |
 | Agenții Claude Code (`explorer`, `reviewer`, `balance`, `ux`) | `.claude/agents/` (câte un fișier `.md` pe agent) |
-| Teste: simulare / camera / multiplayer / securitate / echilibru | `tests/sim.test.ts`, `camera.test.ts`, `multiplayer.test.ts`, `security.test.ts`, `balance.ts` |
+| Teste: simulare / camera / multiplayer / securitate / sunet și debug / echilibru | `tests/sim.test.ts`, `camera.test.ts`, `multiplayer.test.ts`, `security.test.ts`, `audio.test.ts`, `balance.ts` |
 | Verificările de pe PR (teste, typecheck, build) | `.github/workflows/ci.yml` |
 
 ## Reguli care nu se văd ușor din cod
@@ -93,6 +97,9 @@ care rulează testele ar ascunde exact detaliile de care ai nevoie când pică c
   restul upgrade-urilor sunt ale castelului (`player.levels`). În comenzi, `lane` e baza spre care duce culoarul, nu 0–2.
 - **Mai mulți jucători pot alege aceeași civilizație** în multiplayer.
 - **Atlanteans e doar pentru teste** (`?test` în adresă); nu apare în meniu.
+- **Sunetul e sintetizat, fără fișiere audio**, iar jocul e păstrat offline de service worker: orice fișier nou din
+  build intră în descărcarea tuturor jucătorilor (trafic pe planul gratuit Render). Ce nu trebuie la toți (ca panoul de
+  debug) se încarcă cu `import()` și are numele `debug-*`, pe care service worker-ul îl lasă deoparte.
 
 ## Limbă și stil
 

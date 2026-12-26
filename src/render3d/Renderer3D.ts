@@ -9,6 +9,7 @@ import { buildTerrain } from './terrain';
 import { UnitsView } from './units';
 import { WrathEffect } from './wrath';
 import { HeroFx } from './heroFx';
+import { PostEffects } from './effects';
 import type { HeroAbility } from '../game/heroes';
 
 /**
@@ -26,6 +27,8 @@ export class Renderer3D {
   private readonly picker: BuildingPicker | null;
   private readonly heroFx = new HeroFx();
   private readonly prank: PrankText | null = PRANK_TEXT ? new PrankText(PRANK_TEXT) : null;
+  /** Strălucirea, culorile și vigneta de după randare (se pot opri din setări). */
+  readonly effects: PostEffects;
   private readonly resizeObserver: ResizeObserver;
   private frameId = 0;
   private lastNow = performance.now();
@@ -80,6 +83,7 @@ export class Renderer3D {
     if (this.prank) this.scene.add(this.prank.mesh);
 
     this.rts = new RtsCamera(this.renderer.domElement, homeView, intro);
+    this.effects = new PostEffects(this.renderer, this.scene, this.rts.camera);
     this.picker = match.localSlot >= 0 ? new BuildingPicker(match.sim.players[match.localSlot]) : null;
     if (this.picker) this.listenForPicks(this.picker, onPick);
     this.lastSimTime = match.sim.time;
@@ -126,6 +130,31 @@ export class Renderer3D {
   /** Efectul abilității „Castle Wrath” a unui castel. */
   showWrath(slot: number): void {
     this.wrath[slot]?.play();
+    if (slot === this.match.localSlot) this.rts.shake(0.45, 0.5);
+  }
+
+  /** Scutură camera (de exemplu când cade un castel). */
+  shake(strength: number, seconds?: number): void {
+    this.rts.shake(strength, seconds);
+  }
+
+  /** WebGLRenderer-ul (pentru panoul de debug: statistici de randare). */
+  get gl(): THREE.WebGLRenderer {
+    return this.renderer;
+  }
+
+  /** Umbrele soarelui (panoul de debug le poate opri, ca să vezi cât costă). */
+  setShadows(on: boolean): void {
+    this.renderer.shadowMap.enabled = on;
+    this.scene.traverse((o) => {
+      if (o instanceof THREE.Mesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => (m.needsUpdate = true));
+    });
+  }
+
+  /** Rezoluția de randare: 1 = cea a ecranului (plafonată la 2), mai puțin = mai rapid și mai neclar. */
+  setResolution(scale: number): void {
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2) * scale);
+    this.resize();
   }
 
   /** Efectul unei abilități de erou, centrat în (x, y) (coordonatele simulării). */
@@ -135,6 +164,7 @@ export class Renderer3D {
 
   dispose(): void {
     cancelAnimationFrame(this.frameId);
+    this.effects.dispose();
     this.heroFx.dispose();
     this.prank?.dispose();
     for (const w of this.wrath) w.dispose();
@@ -156,6 +186,7 @@ export class Renderer3D {
     const w = this.container.clientWidth || 1;
     const h = this.container.clientHeight || 1;
     this.renderer.setSize(w, h);
+    this.effects.setSize(w, h);
     this.rts.setAspect(w / h);
   }
 
@@ -178,6 +209,10 @@ export class Renderer3D {
     this.picker?.update(realDt);
     this.heroFx.update(realDt);
     this.prank?.update(this.match.sim.time);
-    this.renderer.render(this.scene, this.rts.camera);
+    this.effects.render();
+    this.onFrame?.();
   };
+
+  /** Apelat după fiecare cadru desenat (panoul de debug numără cadrele pe secundă). */
+  onFrame: (() => void) | null = null;
 }
