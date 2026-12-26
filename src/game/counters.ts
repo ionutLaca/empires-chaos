@@ -46,4 +46,4 @@ export function weakAgainst(cls: UnitClass): UnitClass[] {
 
 /** Textul scurt cu regulile, pentru meniu și panoul lateral. */
 export const COUNTER_RULES =
-  'Infantry beats cavalry, cavalry beats archers, archers beat infantry. Siege engines wreck castles but, like priests, are easy prey for cavalry.';
+  'Infantry beats cavalry, cavalry beats archers and priests, archers beat infantry. Siege engines wreck castles but are easy prey for cavalry.';

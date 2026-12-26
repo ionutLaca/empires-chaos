@@ -84,6 +84,8 @@ care rulează testele ar ascunde exact detaliile de care ai nevoie când pică c
 - **Serverul are autoritatea în multiplayer.** Browserul trimite doar comenzi; tot ce vine de la el se verifică pe server.
 - **Stare nouă în simulare?** Dacă o vede jucătorul, trebuie trimisă și în `src/net/protocol.ts`, altfel merge doar în
   singleplayer.
+- **Ai schimbat mesajele sau `UNIT_KINDS`?** Crește `MP_VERSION` din `src/net/protocol.ts`: cine are pagina deschisă
+  dinainte de publicare e rugat s-o reîncarce, în loc să vadă alte unități decât cele trimise de server.
 - **Calculatorul nu trișează:** același aur, aceleași prețuri, aceleași unități ca jucătorul.
 - **Castle Wrath și Reinforcements sunt gratuite**, cu reîncărcare de 120 s și 60 s.
 - **Mai mulți jucători pot alege aceeași civilizație** în multiplayer.

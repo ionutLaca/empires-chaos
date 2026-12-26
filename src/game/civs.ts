@@ -84,9 +84,9 @@ export function describeSpell(priest: UnitStats): string {
   const every = `Every ${attackCooldown}\u00a0s, `;
   switch (spell.type) {
     case 'heal':
-      return `${every}heals ${spell.targets === 1 ? 'the most wounded ally nearby for' : `up to ${spell.targets} wounded allies nearby, each for`} ${spell.amount} health. Does not attack`;
+      return `${every}heals ${spell.targets === 1 ? 'your most wounded soldier nearby for' : `up to ${spell.targets} of your wounded soldiers nearby, each for`} ${spell.amount} health. Does not attack`;
     case 'chain':
-      return `${every}lightning strikes an enemy for ${damage} damage, then jumps to ${spell.jumps} more nearby, ${Math.round((1 - spell.falloff) * 100)}% weaker each time`;
+      return `${every}lightning strikes an enemy for ${damage} damage, then jumps to ${spell.jumps} more enemies nearby, ${Math.round((1 - spell.falloff) * 100)}% weaker each time`;
     case 'area':
       return `${every}hits up to ${spell.targets} enemies standing close together, each for ${damage} damage`;
   }

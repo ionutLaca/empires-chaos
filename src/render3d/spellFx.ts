@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CAST_SECONDS, type Simulation, type SpellCast, type Target } from '../game/sim';
+import { CAST_SECONDS, areaReach, type Simulation, type SpellCast, type Target } from '../game/sim';
 import type { Vec } from '../game/map';
 import { ROOF_TOP } from './castles';
 import { wx, wz } from './coords';
@@ -13,8 +13,8 @@ const HAIL = 0xe4f5ff;
 const FROST = 0x4fb3ff;
 const HEAL = 0x2fe06a;
 
-/** Cât de sus deasupra țintei pornesc fulgerul și grindina. */
-const SKY = 115;
+/** Cât de sus deasupra țintei pornesc fulgerul și grindina. Mai lung, fulgerul ar trece pe ecran peste alte armate. */
+const SKY = 60;
 const HAIL_SKY = 65;
 /** La ce înălțime e capul unui soldat. */
 const HEAD = 15;
@@ -29,6 +29,8 @@ const JUMP_DELAY = 0.07;
 const BOLT_SECONDS = 0.3;
 /** Fulgerul își schimbă forma de câteva ori cât se vede, ca să pâlpâie. */
 const FLICKER = 0.08;
+/** Câtă viață vindecată înseamnă un semn „+”: vindecarea mai puternică are mai multe. */
+const HP_PER_CROSS = 10;
 
 const X_AXIS = new THREE.Vector3(1, 0, 0);
 const UPRIGHT = new THREE.Quaternion();
@@ -69,8 +71,10 @@ export class SpellFx {
   private readonly dir = new THREE.Vector3();
 
   constructor(private readonly sim: Simulation) {
-    const make = (geo: THREE.BufferGeometry, mat = new THREE.MeshBasicMaterial()) => {
-      const mesh = new THREE.InstancedMesh(geo, mat, MAX_PIECES);
+    // Desenate după restul scenei și fără să ascundă ce e în spatele lor, ca barele de viață să rămână deasupra.
+    const make = (geo: THREE.BufferGeometry, look: THREE.MeshBasicMaterialParameters = {}) => {
+      const mesh = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ depthWrite: false, ...look }), MAX_PIECES);
+      mesh.renderOrder = 4;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       // inițializăm culorile per instanță
       mesh.setColorAt(0, this.c.setHex(0xffffff));
@@ -82,11 +86,7 @@ export class SpellFx {
     this.bolts = make(new THREE.BoxGeometry(1, 1, 1));
     this.stones = make(new THREE.IcosahedronGeometry(1, 0));
     this.crosses = make(merge([new THREE.BoxGeometry(3, 1, 0.6), new THREE.BoxGeometry(1, 3, 0.6)]));
-    this.rings = make(
-      new THREE.RingGeometry(0.84, 1, 32).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.7, depthWrite: false }),
-    );
-    this.rings.renderOrder = 4;
+    this.rings = make(new THREE.RingGeometry(0.84, 1, 32).rotateX(-Math.PI / 2), { transparent: true, opacity: 0.7 });
   }
 
   /** dt = secundele de animație; camera întoarce semnele „+” cu fața spre jucător. */
@@ -116,10 +116,10 @@ export class SpellFx {
     const seed = cast.time * 7 + priest.id * 3;
     // O scânteie deasupra preotului, ca să se vadă cine a făcut vraja.
     const color = spell.type === 'heal' ? HEAL : spell.type === 'chain' ? LIGHTNING : FROST;
-    this.put(this.stones, this.at(this.p, priest, HEAD + 9), UPRIGHT, 2.4 * (1 - k), color);
+    this.put(this.stones, this.at(this.p, priest, HEAD + 14), UPRIGHT, 3.4 * (1 - k), color);
     if (spell.type === 'chain') this.lightning(targets, age, seed);
     else if (spell.type === 'area') this.hail(targets[0], spell.radius, k, seed);
-    else targets.forEach((ally, n) => this.healing(ally, k, seed + n, toCamera));
+    else targets.forEach((ally, n) => this.healing(ally, Math.round(spell.amount / HP_PER_CROSS), k, seed + n, toCamera));
   }
 
   /** Fulgerul: din cer în primul inamic, apoi pe rând, peste capete, la fiecare dintre ceilalți. */
@@ -130,7 +130,7 @@ export class SpellFx {
       const fade = 1 - t / BOLT_SECONDS;
       const shape = seed + i * 17 + Math.floor(t / FLICKER) * 5;
       this.at(this.to, target, topOf(target));
-      if (i === 0) this.bolt(this.at(this.from, target, topOf(target) + SKY), this.to, shape, 9, 1.6 * fade + 0.4, 0);
+      if (i === 0) this.bolt(this.at(this.from, target, topOf(target) + SKY), this.to, shape, 6, 1.6 * fade + 0.4, 0);
       else this.bolt(this.at(this.from, targets[i - 1], topOf(targets[i - 1])), this.to, shape, 5, 1.2 * fade + 0.3, 7);
       this.put(this.stones, this.to, UPRIGHT, 3.2 * fade, LIGHTNING);
     });
@@ -157,17 +157,20 @@ export class SpellFx {
     }
   }
 
-  /** Grindina: un inel cât zona lovită (în jurul unei clădiri, cât să iasă de sub ea) și pietre care cad pieziș, una după alta. */
+  /** Grindina: un inel cât zona lovită și pietre care cad pieziș în el, una după alta. */
   private hail(center: Target, radius: number, k: number, seed: number): void {
-    const floor = center.isBuilding ? topOf(center) : 0;
-    const ring = Math.max(radius, center.radius + 12);
-    if (k < 0.85) this.put(this.rings, this.at(this.p, center, RING_Y), UPRIGHT, ring * Math.min(1, 0.4 + k * 3), FROST);
+    const reach = areaReach(center, radius);
+    const roof = center.isBuilding ? topOf(center) : 0;
+    if (k < 0.85) this.put(this.rings, this.at(this.p, center, RING_Y), UPRIGHT, reach * Math.min(1, 0.4 + k * 3), FROST);
     for (let i = 0; i < HAIL_STONES; i++) {
       const fall = (k - scatter(seed, i) * (1 - HAIL_FALL)) / HAIL_FALL;
       if (fall < 0 || fall > 1) continue;
       const angle = scatter(seed + 1, i) * Math.PI * 2;
-      const r = Math.sqrt(scatter(seed + 2, i)) * radius;
-      this.p.set(wx(center.x) + Math.cos(angle) * r - (1 - fall) * 14, floor + (1 - fall) * HAIL_SKY + 1, wz(center.y) + Math.sin(angle) * r);
+      const r = Math.sqrt(scatter(seed + 2, i)) * reach;
+      // Peste o clădire, pietrele din mijloc se opresc în acoperiș, iar celelalte cad până jos, în jurul ei.
+      const floor = r < center.radius ? roof : 0;
+      const y = floor + (1 - fall) * (roof + HAIL_SKY - floor) + 1;
+      this.p.set(wx(center.x) + Math.cos(angle) * r - (1 - fall) * 14, y, wz(center.y) + Math.sin(angle) * r);
       const size = 1.3 + scatter(seed + 3, i) * 0.7;
       // Alungite, ca să se vadă că vin de sus cu viteză.
       this.s.set(size, size * 1.8, size);
@@ -175,10 +178,10 @@ export class SpellFx {
     }
   }
 
-  /** Vindecarea: un inel verde la picioarele aliatului și trei semne „+” care urcă deasupra lui, tot mai mici. */
-  private healing(ally: Target, k: number, seed: number, toCamera: THREE.Quaternion): void {
+  /** Vindecarea: un inel verde la picioarele aliatului și semne „+” care urcă deasupra lui, tot mai mici. */
+  private healing(ally: Target, crosses: number, k: number, seed: number, toCamera: THREE.Quaternion): void {
     if (k < 0.7) this.put(this.rings, this.at(this.p, ally, RING_Y), UPRIGHT, 9 * Math.min(1, 0.4 + k * 3), HEAL);
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < crosses; i++) {
       const rise = k * 1.3 - i * 0.15;
       if (rise < 0 || rise > 1) continue;
       this.at(this.p, ally, HEAD + rise * 16);

@@ -19,8 +19,10 @@ import {
   CLOSE_BUSY,
   CLOSE_FLOOD,
   CLOSE_OTHER_TAB,
+  CLOSE_OUTDATED,
   CLOSE_ROOM_ERROR,
   MP_PATH,
+  MP_VERSION,
   ROOM_SIZE,
   SNAPSHOT_EVERY,
   STATS_EVERY,
@@ -426,6 +428,10 @@ export class RoomServer {
     }
     const fromIp = this.connectionsPerIp.get(ip) ?? 0;
     // Conexiunea e deja deschisă, dar o închidem imediat cu un motiv pe care browserul îl poate arăta.
+    if (!req.url?.endsWith(MP_VERSION)) {
+      ws.close(CLOSE_OUTDATED, 'The game was just updated. Reload the page. If you still see this, try again in a few minutes.');
+      return;
+    }
     if (this.wss.clients.size > this.limits.maxConnections) {
       ws.close(CLOSE_BUSY, 'The server is busy right now, try again in a few minutes.');
       return;

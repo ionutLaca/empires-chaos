@@ -84,6 +84,9 @@ Pe planul gratuit serverul „adoarme” după 15 minute fără jucători; primu
 (durează cam un minut, jocul arată „Waking up the multiplayer server…”). Serverul servește și jocul, deci merge și
 direct la adresa lui de pe Render.
 
+Dacă o publicare schimbă mesajele dintre pagină și server, cine avea jocul deschis dinainte vede la multiplayer „The
+game was just updated. Reload the page.” și reîncarcă pagina (versiunea e `MP_VERSION` din `src/net/protocol.ts`).
+
 Local, `npm run dev` pornește și camerele, în același proces cu Vite, ca să poți testa multiplayer-ul cu două
 ferestre de browser.
 
@@ -209,7 +212,8 @@ la fiecare imperiu, după ce făceau preoții lui în istorie: unii vindecă pu�
 
 - Preoții care vindecă nu atacă. Aleg întâi pe cel mai rănit (cât la sută din viață i-a rămas) și nu irosesc vraja pe o
   rană mai mică decât ea. Pot vindeca și eroul, dar nu mașinile de asediu și nici pe ei înșiși.
-- Vrăjile de atac devin mai puternice cu Forged Weapons, ca orice atac, și abia zgârie clădirile, ca săgețile.
+- Vrăjile de atac devin mai puternice cu Forged Weapons, ca orice atac. Clădirile abia le zgârie, ca săgețile, dar
+  aruncate peste un turn sau peste castel, îi ating și pe apărătorii de lângă el.
 - Cifrele sunt în `src/game/civs.ts`; textele din joc („i” din meniu, din magazin și de la „Controls and counters”, în
   timpul meciului) se scriu singure din ele.
 

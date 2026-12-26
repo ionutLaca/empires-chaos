@@ -236,6 +236,22 @@ describe('preoții care atacă (romanii și vikingii)', () => {
     expect(hit).toBeLessThan(7);
   });
 
+  it('grindina aruncată peste castel îi lovește și pe apărătorii de lângă el, dar nu și pe cei de mai departe', () => {
+    const { sim } = priestIn('vikingi');
+    const { castle, towers } = sim.players[1];
+    for (const t of towers) t.alive = false;
+    // Preotul e de partea cealaltă a castelului, deci castelul e cel mai aproape de el.
+    const priest = sim.spawnUnit(0, 'priest', castle.x - 140, castle.y);
+    priest.cooldown = 0;
+    priest.retargetIn = 0;
+    const beside = dummy(sim, 1, castle.x + castle.radius + 15, castle.y);
+    const apart = dummy(sim, 1, castle.x + castle.radius + 60, castle.y);
+    sim.step(SIM_DT);
+    expect(castle.maxHp - castle.hp).toBeGreaterThan(0);
+    expect(lost(beside)).toBeGreaterThan(0);
+    expect(lost(apart)).toBe(0);
+  });
+
   it('Forged Weapons întărește și vrăjile de atac', () => {
     const damage = (level: number) => {
       const { sim } = priestIn('romani');

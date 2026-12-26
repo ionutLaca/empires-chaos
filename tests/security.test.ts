@@ -11,7 +11,7 @@ import { createGameServer, type GameServer } from '../server/app';
 import { compressedCacheSize, pickEncoding, precompress } from '../server/compress';
 import { LoadMeter, gamesFor } from '../server/load';
 import { RoomServer, type RoomLimits } from '../server/rooms';
-import { CLOSE_BUSY, CLOSE_FLOOD, CLOSE_ROOM_ERROR, MP_PATH, readServerMsg, type ServerMsg } from '../src/net/protocol';
+import { CLOSE_BUSY, CLOSE_FLOOD, CLOSE_ROOM_ERROR, MP_PATH, MP_VERSION, readServerMsg, type ServerMsg } from '../src/net/protocol';
 
 let server: GameServer | null = null;
 let tmp = '';
@@ -72,7 +72,7 @@ interface TestClient {
 
 /** Un client WebSocket; `headers` simulează alt site (Origin) sau altă adresă IP (X-Forwarded-For). */
 async function client(port: number, headers: Record<string, string> = {}): Promise<TestClient> {
-  const ws = new WebSocket(`ws://127.0.0.1:${port}${MP_PATH}`, { headers });
+  const ws = new WebSocket(`ws://127.0.0.1:${port}${MP_PATH}${MP_VERSION}`, { headers });
   sockets.push(ws);
   const inbox: ServerMsg[] = [];
   const closed = new Promise<{ code: number; reason: string }>((r) => ws.on('close', (code, reason) => r({ code, reason: reason.toString() })));

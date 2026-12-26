@@ -184,6 +184,9 @@ export interface SpellCast {
   targets: Target[];
 }
 
+/** Până unde ajunge o vrajă care lovește o zonă, față de mijlocul țintei: la o clădire se măsoară de la marginea ei. */
+export const areaReach = (target: Target, radius: number): number => (target.isBuilding ? target.radius : 0) + radius;
+
 /** Cât se vede pe hartă efectul unei vrăji (secunde de joc). */
 export const CAST_SECONDS = 0.6;
 
@@ -876,7 +879,7 @@ export class Simulation {
         hit.push(next);
       }
     } else {
-      hit.push(...enemyNear(t, spell.radius).slice(0, spell.targets - 1));
+      hit.push(...enemyNear(t, areaReach(t, spell.radius)).slice(0, spell.targets - 1));
     }
     this.showCast(u, spell.type === 'chain' ? hit : [t]);
     const damage = this.unitDamage(u);

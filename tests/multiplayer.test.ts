@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { RoomServer } from '../server/rooms';
 import { heroXpToNext } from '../src/game/heroes';
-import { MP_PATH, readServerMsg, type ClientMsg, type ServerMsg } from '../src/net/protocol';
+import { MP_PATH, MP_VERSION, readServerMsg, type ClientMsg, type ServerMsg } from '../src/net/protocol';
 
 let http: Server;
 let rooms: RoomServer;
@@ -16,7 +16,7 @@ async function startServer(): Promise<string> {
   rooms = new RoomServer();
   rooms.attach(http);
   await new Promise<void>((r) => http.listen(0, r));
-  return `ws://127.0.0.1:${(http.address() as AddressInfo).port}${MP_PATH}`;
+  return `ws://127.0.0.1:${(http.address() as AddressInfo).port}${MP_PATH}${MP_VERSION}`;
 }
 
 afterEach(async () => {
@@ -55,6 +55,19 @@ async function client(url: string) {
 }
 
 describe('multiplayer rooms', { timeout: 15_000 }, () => {
+  it('asks a page that was open since before the last update to reload, instead of letting it draw the wrong units', async () => {
+    const url = await startServer();
+    for (const old of [url.split('?')[0], `${url.split('?')[0]}?v=1`]) {
+      const ws = new WebSocket(old);
+      sockets.push(ws);
+      const reason = await new Promise<string>((resolve, reject) => {
+        ws.on('close', (_code, why) => resolve(why.toString()));
+        setTimeout(() => reject(new Error('the server kept the old page connected')), 1500);
+      });
+      expect(reason).toMatch(/updated.*Reload the page/);
+    }
+  });
+
   it('creates a room with a UUID, others join with it, AI fills the empty places', async () => {
     const url = await startServer();
     const a = await client(url);

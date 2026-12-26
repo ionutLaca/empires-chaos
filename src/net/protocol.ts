@@ -10,6 +10,12 @@ import type { Building, FormationChoice, PlayerStats, SimEvent, Simulation, Spel
 export const ROOM_SIZE = 4;
 /** Calea pe care ascultă serverul conexiunile WebSocket. */
 export const MP_PATH = '/mp';
+/**
+ * Versiunea mesajelor, pusă de pagină la sfârșitul adresei. Crește numărul când schimbi mesajele sau UNIT_KINDS (tipul
+ * unei unități se trimite ca număr din listă): un tab deschis dinainte de publicare ar desena alte unități decât cele
+ * trimise, așa că serverul îl roagă să reîncarce pagina.
+ */
+export const MP_VERSION = '?v=2';
 /** La câți pași de simulare (1/30 s) trimite serverul o stare nouă: 2 = de 15 ori pe secundă. */
 export const SNAPSHOT_EVERY = 2;
 /** La câte secunde (din timpul jocului) se trimit și statisticile jucătorilor (folosite doar la grafice și la final). */
@@ -27,6 +33,8 @@ export const CLOSE_ROOM_ERROR = 4001;
 export const CLOSE_BUSY = 4002;
 /** Clientul a trimis mult prea multe mesaje. */
 export const CLOSE_FLOOD = 4003;
+/** Pagina și serverul au versiuni diferite ale mesajelor (vezi MP_VERSION). */
+export const CLOSE_OUTDATED = 4004;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isRoomId = (s: unknown): s is string => typeof s === 'string' && UUID_RE.test(s);

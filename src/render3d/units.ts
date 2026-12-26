@@ -290,8 +290,9 @@ export class UnitsView {
     for (const civ of new Set(sim.players.map((p) => p.civ.id))) addLook(civ, MAX_PRIESTS);
 
     const bar = new THREE.PlaneGeometry(1, 1);
-    this.hpBg = make(bar, new THREE.MeshBasicMaterial({ color: 0x151515, depthWrite: false }), MAX_UNITS, false);
-    this.hpFill = make(bar.clone(), new THREE.MeshBasicMaterial({ color: 0xffffff, depthWrite: false }), MAX_UNITS, false);
+    // „transparent” le trece după inelele transparente (ale eroilor și ale vrăjilor), care altfel le-ar colora.
+    this.hpBg = make(bar, new THREE.MeshBasicMaterial({ color: 0x151515, depthWrite: false, transparent: true }), MAX_UNITS, false);
+    this.hpFill = make(bar.clone(), new THREE.MeshBasicMaterial({ color: 0xffffff, depthWrite: false, transparent: true }), MAX_UNITS, false);
     this.hpFill.setColorAt(0, this.white);
     this.hpBg.renderOrder = 5;
     this.hpFill.renderOrder = 6;
