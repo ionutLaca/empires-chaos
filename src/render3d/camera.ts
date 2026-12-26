@@ -13,6 +13,27 @@ const ROTATE_SPEED = 1.6;
 const CASTLE_VIEW_DIST = 1150;
 /** Cât de mult în fața castelului, spre centru, e mijlocul ecranului (așa castelul stă jos, nu pe mijloc). */
 const CASTLE_VIEW_AHEAD = 205;
+/**
+ * Coborârea de la începutul meciului pornește puțin mai de sus decât MAP_VIEW, ca pe harta pătrată de pe telefon să
+ * încapă întregi și castelele din lateral.
+ */
+const INTRO_DIST = 2400;
+/** Pe o hartă mai îngustă de atât (lățime / înălțime; de ex. jocul pe jumătate de ecran) pornește de și mai sus... */
+const INTRO_ASPECT = 0.83;
+/** ...dar nu din ceață. Pe o tabletă ținută în picioare, castelele din lateral rămân deci în afara ecranului. */
+const INTRO_MAX_DIST = 3200;
+/**
+ * Cât stă camera sus, ca să vezi unde sunt ceilalți (secunde). Pe ecran se văd cam 0,5: primele două cadre, cât se
+ * construiește scena, consumă până la 0,2.
+ */
+const INTRO_HOLD = 0.7;
+/** Cât ține apoi coborârea până la castelul tău (secunde). */
+const INTRO_DESCENT = 1;
+
+/** Un castel desenat, nu un caracter ca ⟲: arată la fel pe orice telefon. (O casă ar părea butonul de meniu.) */
+const CASTLE_ICON =
+  '<svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor" aria-hidden="true">' +
+  '<path d="M3 21V4h4v3h3V4h4v3h3V4h4v17h-6.5v-4a2.5 2.5 0 0 0-5 0v4z"/></svg>';
 
 /** O vedere a camerei: punctul de pe sol din mijlocul ecranului, depărtarea față de el și rotirea hărții. */
 export interface CameraView {
@@ -47,7 +68,7 @@ export function castleView(slot: number): CameraView {
  * - zoom: rotița mouse-ului (pe telefon: ciupit cu două degete)
  * - rotire: Q / E, tragi cu click dreapta, iar pe telefon rotești două degete
  *   sau ții apăsat butoanele ⟲ / ⟳ de pe hartă
- * - H: revine la vederea de la începutul meciului
+ * - H: revine „acasă” (în multiplayer la castelul tău, unde te duce și butonul cu castelul, pe telefon)
  */
 export class RtsCamera {
   readonly camera = new THREE.PerspectiveCamera(40, 1, 5, 8000);
@@ -61,12 +82,18 @@ export class RtsCamera {
   private pinchAngle = 0;
   /** Rotire din butoanele de pe ecran (telefon): -1, 0 sau 1. */
   private buttonSpin = 0;
+  /** De câte secunde a început coborârea; null când camera nu mai coboară singură. */
+  private introTime: number | null = null;
   private readonly abort = new AbortController();
 
-  /** `home`: vederea de la începutul meciului, la care revine tasta H. */
+  /**
+   * `home`: vederea la care revine tasta H; tot aici pornește camera.
+   * `intro`: camera pornește în schimb de la toată harta (cu „acasă” jos) și coboară singură la `home`.
+   */
   constructor(
     private readonly dom: HTMLElement,
     private readonly home: CameraView = MAP_VIEW,
+    intro = false,
   ) {
     const opts = { signal: this.abort.signal };
     dom.addEventListener('wheel', this.onWheel, { ...opts, passive: false });
@@ -78,9 +105,10 @@ export class RtsCamera {
     window.addEventListener('keydown', this.onKeyDown, opts);
     window.addEventListener('keyup', (e) => this.keys.delete(e.code), opts);
     window.addEventListener('blur', () => this.keys.clear(), opts);
-    this.addRotateButtons(opts);
+    this.addButtons(opts);
     this.reset();
-    this.apply();
+    if (intro) this.introTime = 0;
+    this.update(0);
   }
 
   setAspect(aspect: number): void {
@@ -89,6 +117,7 @@ export class RtsCamera {
   }
 
   reset(): void {
+    this.introTime = null;
     this.tx = this.home.x;
     this.tz = this.home.z;
     this.distance = this.home.distance;
@@ -97,7 +126,6 @@ export class RtsCamera {
 
   /** dt în secunde reale (camera nu depinde de pauză sau de viteza jocului). */
   update(dt: number): void {
-    const speed = this.distance * 0.9 * dt;
     let fwd = 0;
     let side = 0;
     if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) fwd += 1;
@@ -107,6 +135,9 @@ export class RtsCamera {
     let spin = this.buttonSpin;
     if (this.keys.has('KeyQ')) spin += 1;
     if (this.keys.has('KeyE')) spin -= 1;
+    if (fwd || side || spin) this.skipIntro();
+    this.playIntro(dt);
+    const speed = this.distance * 0.9 * dt;
     this.yaw += spin * dt * ROTATE_SPEED;
     if (fwd || side) this.pan(side * speed, fwd * speed);
     this.apply();
@@ -114,6 +145,24 @@ export class RtsCamera {
 
   dispose(): void {
     this.abort.abort();
+  }
+
+  /** Coborârea de la începutul meciului: camera stă o clipă deasupra hărții, apoi coboară drept la `home`. */
+  private playIntro(dt: number): void {
+    if (this.introTime === null) return;
+    this.introTime += dt;
+    const { x, z, distance, yaw } = this.home;
+    const top = Math.min(INTRO_MAX_DIST, INTRO_DIST * Math.max(1, INTRO_ASPECT / this.camera.aspect));
+    const k = THREE.MathUtils.smoothstep(this.introTime, INTRO_HOLD, INTRO_HOLD + INTRO_DESCENT);
+    this.tx = THREE.MathUtils.lerp(Math.sin(yaw) * MAP_VIEW.z, x, k);
+    this.tz = THREE.MathUtils.lerp(Math.cos(yaw) * MAP_VIEW.z, z, k);
+    this.distance = THREE.MathUtils.lerp(top, distance, k);
+    if (k === 1) this.introTime = null;
+  }
+
+  /** Jucătorul mișcă el camera: sărim direct la `home`, ca să nu rămână agățată la jumătatea drumului. */
+  private skipIntro(): void {
+    if (this.introTime !== null) this.reset();
   }
 
   /** Mută ținta camerei: dx spre dreapta ecranului, dz spre „înainte” (în sus pe ecran). */
@@ -149,6 +198,7 @@ export class RtsCamera {
 
   private onWheel = (e: WheelEvent): void => {
     e.preventDefault();
+    this.skipIntro();
     this.zoom(Math.exp(e.deltaY * 0.0012));
   };
 
@@ -163,6 +213,7 @@ export class RtsCamera {
     if (!p) return;
     const dx = e.clientX - p.x;
     const dy = e.clientY - p.y;
+    if (dx || dy) this.skipIntro();
     p.x = e.clientX;
     p.y = e.clientY;
     if (this.pointers.size === 2) {
@@ -215,18 +266,33 @@ export class RtsCamera {
     return a && b ? Math.atan2(-(b.y - a.y), b.x - a.x) : 0;
   }
 
-  /** Butoane ⟲ / ⟳ peste hartă, afișate doar pe ecrane tactile (vezi CSS). */
-  private addRotateButtons(opts: AddEventListenerOptions): void {
+  /**
+   * Butoanele de peste hartă, afișate doar pe ecrane tactile (vezi CSS): ⟲ / ⟳ și, când „acasă” e castelul tău
+   * (în multiplayer), cel cu castelul, care ține loc de tasta H.
+   */
+  private addButtons(opts: AddEventListenerOptions): void {
     const host = this.dom.parentElement;
     if (!host) return;
-    const box = document.createElement('div');
-    box.className = 'cam-rotate';
-    const make = (label: string, title: string, dir: number): void => {
+    const button = (icon: string, title: string): HTMLButtonElement => {
       const b = document.createElement('button');
       b.type = 'button';
-      b.textContent = label;
+      b.innerHTML = icon;
       b.title = title;
       b.setAttribute('aria-label', title);
+      b.addEventListener('contextmenu', (e) => e.preventDefault(), opts);
+      return b;
+    };
+    const place = (className: string, ...buttons: HTMLButtonElement[]): void => {
+      const box = document.createElement('div');
+      box.className = className;
+      box.append(...buttons);
+      host.append(box);
+      this.abort.signal.addEventListener('abort', () => box.remove());
+    };
+
+    // Se țin apăsate cât vrei să se rotească harta.
+    const rotate = (icon: string, title: string, dir: number): HTMLButtonElement => {
+      const b = button(icon, title);
       const stop = (): void => {
         if (this.buttonSpin === dir) this.buttonSpin = 0;
       };
@@ -238,12 +304,17 @@ export class RtsCamera {
       b.addEventListener('pointerup', stop, opts);
       b.addEventListener('pointercancel', stop, opts);
       b.addEventListener('lostpointercapture', stop, opts);
-      b.addEventListener('contextmenu', (e) => e.preventDefault(), opts);
-      box.append(b);
+      return b;
     };
-    make('⟲', 'Rotate camera left', 1);
-    make('⟳', 'Rotate camera right', -1);
-    host.append(box);
-    this.abort.signal.addEventListener('abort', () => box.remove());
+    place('cam-rotate', rotate('⟲', 'Rotate camera left', 1), rotate('⟳', 'Rotate camera right', -1));
+
+    if (this.home === MAP_VIEW) return;
+    const castle = button(CASTLE_ICON, 'Move camera to your castle');
+    castle.addEventListener('click', () => this.reset(), opts);
+    // Cu alt deget deja pe hartă, sau când atingerea închide o explicație „i”, `click` nu mai ajunge la buton.
+    castle.addEventListener('pointerup', (e) => {
+      if (castle.contains(document.elementFromPoint(e.clientX, e.clientY))) this.reset();
+    }, opts);
+    place('cam-castle', castle);
   }
 }

@@ -844,16 +844,28 @@ button.active {
   font-variant-numeric: tabular-nums;
 }
 
-/* Butoane de rotire a camerei: doar pe ecrane tactile. */
-.cam-rotate {
+/*
+ * Butoanele camerei, peste hartă: doar pe ecrane tactile. Cel care te duce la castel (în multiplayer) stă în colțul
+ * celălalt: ⟲ / ⟳ se țin apăsate, iar atins din greșeală lângă ele ți-ar muta camera în plină luptă.
+ */
+.cam-rotate,
+.cam-castle {
   position: absolute;
-  right: 10px;
   bottom: 10px;
   display: none;
   gap: 8px;
 }
 
-.cam-rotate button {
+.cam-rotate {
+  right: 10px;
+}
+
+.cam-castle {
+  left: 10px;
+}
+
+.cam-rotate button,
+.cam-castle button {
   width: 48px;
   height: 48px;
   padding: 0;
@@ -867,10 +879,21 @@ button.active {
   -webkit-touch-callout: none;
 }
 
+/* Fără pătratul albastru pe care îl desenează Chrome peste ce atingi: butonul e rotund, iar răspunsul e harta mutată. */
+.cam-castle button {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.cam-castle svg {
+  display: block;
+  margin: auto;
+}
+
 /* ---------------- ecrane tactile (telefon, tabletă) */
 
 @media (pointer: coarse), (hover: none) {
-  .cam-rotate {
+  .cam-rotate,
+  .cam-castle {
     display: flex;
   }
 

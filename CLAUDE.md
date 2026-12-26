@@ -74,7 +74,7 @@ care rulează testele ar ascunde exact detaliile de care ai nevoie când pică c
 | Încărcarea serverului / comprimarea fișierelor | `server/load.ts`, `server/compress.ts`, `scripts/compress-dist.ts` |
 | Publicarea: GitHub Pages / Render | `.github/workflows/deploy.yml`, `render.yaml` |
 | Agenții Claude Code (`explorer`, `reviewer`, `balance`, `ux`) | `.claude/agents/` (câte un fișier `.md` pe agent) |
-| Teste: simulare / preoți / vederea de la început / multiplayer / securitate / echilibru | `tests/sim.test.ts`, `priests.test.ts`, `camera.test.ts`, `multiplayer.test.ts`, `security.test.ts`, `balance.ts` |
+| Teste: simulare / preoți / camera / multiplayer / securitate / echilibru | `tests/sim.test.ts`, `priests.test.ts`, `camera.test.ts`, `multiplayer.test.ts`, `security.test.ts`, `balance.ts` |
 | Verificările de pe PR (teste, typecheck, build) | `.github/workflows/ci.yml` |
 
 ## Reguli care nu se văd ușor din cod

@@ -41,9 +41,15 @@ forma `45c290f8-a055-4191-8a0b-c0f22148bca4`). Ceilalți îl lipesc la **Join ro
 (mai mulți jucători pot alege aceeași civilizație: primesc culori diferite și un număr, de ex. „Romans II”), iar cine a creat camera (★) pornește meciul. Locurile rămase goale le joacă
 calculatorul, cu civilizațiile pe care nu le-a ales nimeni.
 
-La începutul meciului, fiecare își vede castelul în prim plan, oriunde ar fi pe hartă: camera stă în spatele lui, cu
-fața spre centru. Restul hărții se vede cu zoom out, iar **H** readuce camera la castel. Harta fiind rotită altfel
-pentru fiecare, butoanele eroului spun **Left / Middle / Right**, cum se văd din castelul tău, nu direcțiile de pe busolă.
+La începutul meciului, camera arată o clipă toată harta, cu castelul tău jos, ca să vezi unde sunt ceilalți (pe o
+tabletă ținută în picioare încap doar castelul tău și cel din față), apoi coboară singură, într-o secundă, la castelul
+tău. Așa fiecare își vede castelul în prim plan, oriunde ar fi pe hartă: camera stă în spatele lui, cu fața spre centru.
+Dacă miști camera în timpul coborârii, sare direct la castel și te ascultă pe tine. Pornește direct pe castel cine
+reintră într-un meci început, are jocul în alt tab când pornește meciul sau și-a setat sistemul pe mișcare redusă.
+
+Restul hărții se vede cu zoom out, iar **H** (pe telefon și tabletă, butonul cu un castel din stânga jos a hărții)
+readuce camera la castel. Harta fiind rotită altfel pentru fiecare, butoanele eroului spun **Left / Middle / Right**,
+cum se văd din castelul tău, nu direcțiile de pe busolă.
 
 În timpul meciului nu există pauză și viteză (meciul e comun). Dacă cineva închide pagina sau pierde conexiunea,
 calculatorul îi preia imperiul până revine: intră din nou în aceeași cameră (același browser) și își primește
@@ -373,7 +379,7 @@ deci o unitate ≈ 12 cm.
 | Mutarea camerei | Tragi cu mouse-ul (click stânga) sau cu un deget, **WASD** / săgeți |
 | Zoom | Rotița mouse-ului (pe telefon: ciupit cu două degete) |
 | Rotirea camerei | **Q / E** sau tragi cu click dreapta; pe telefon rotești două degete sau ții apăsat butoanele ⟲ / ⟳ de pe hartă |
-| Vederea de la început (în multiplayer, castelul tău; în singleplayer, toată harta) | **H** |
+| Înapoi la castelul tău (în multiplayer) sau la toată harta (în singleplayer) | **H**; pe telefon, în multiplayer, butonul cu un castel din stânga jos a hărții |
 | Pauză / viteză | **Space** = pauză, **1 / 2 / 3** = viteză 1x / 2x / 4x |
 | Abilități | **F** = Castle Wrath, **R** = Reinforcements |
 | Statistici | **T** sau butonul **Statistics** (T / Escape le închid) |
@@ -429,7 +435,7 @@ src/
                statisticile meciului
   render3d/    desenarea 3D cu Three.js (nu conține logică de joc)
     Renderer3D.ts  scena, luminile, umbrele și bucla de desenare
-    camera.ts      camera de tip RTS (mutare, zoom, rotire) și vederea de la începutul meciului
+    camera.ts      camera de tip RTS (mutare, zoom, rotire), începutul meciului și butoanele de pe hartă
     terrain.ts     terenul, dealurile, culoarele, terenul cetăților, copacii și pietrele
     castles.ts     cetățile: castelul, zidul cu porți, turnurile (cu ruine când cad), barele de viață și numele
     units.ts       unitățile, animațiile lor, barele de viață și proiectilele
@@ -461,7 +467,7 @@ scripts/
 tests/
   sim.test.ts          simularea: luptă, economie, eroi, formații, AI
   priests.test.ts      preoții: valuri, vindecare, fulger, grindină, vrăjile trimise în multiplayer
-  camera.test.ts       vederea de la începutul meciului, pentru fiecare poziție de pe hartă
+  camera.test.ts       camera la începutul meciului, pentru fiecare poziție de pe hartă, și butonul cu castelul
   multiplayer.test.ts  camerele, cu clienți WebSocket adevărați
   security.test.ts     mesaje falsificate, limite, antete
   balance.ts           scriptul de echilibrare (nu rulează la npm test)
