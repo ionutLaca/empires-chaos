@@ -12,10 +12,10 @@ import { Simulation, type SimEvent } from './game/sim';
 import { MatchController, type MatchLike } from './match';
 import { MpClient, playerToken } from './net/client';
 import { NetMatch } from './net/netMatch';
-import { laneName } from './game/map';
+import { laneName, lanesLeftToRight } from './game/map';
 import { NAME_MAX, ROOM_SIZE, SLOT_NAMES, isRoomId, type ClientMsg, type LobbySlot, type ServerMsg } from './net/protocol';
 import { $, isOff, setOff, setText } from './dom';
-import { FORTRESS_KEYS, FortressPanel } from './fortress';
+import { FORTRESS_KEYS, FortressPanel, type FortressBuilding } from './fortress';
 import { fmtTime, renderStats } from './stats';
 import { MAP_VIEW, castleView } from './render3d/camera';
 import { Renderer3D } from './render3d/Renderer3D';
@@ -184,7 +184,7 @@ function showMatch(m: MatchLike): void {
     (slot) => (slot === m.localSlot ? 'You' : (net?.names[slot] ?? '')),
     net ? castleView(m.localSlot) : MAP_VIEW,
     intro,
-    (building) => fortress?.select(building),
+    pickBuilding,
   );
   renderer.effects.enabled = graphics.effects;
   audio.setBattle(true);
@@ -289,7 +289,7 @@ function updateHud(): void {
           <div class="top"><span>${p.name}${tag ? ` (${escHtml(tag)})` : ''}${p.heroesBought > 0 ? `<small class="hero-lv"> · Hero Lv ${p.heroLevel}</small>` : ''}</span><span>${c.alive ? hp + '%' : '✖'}</span></div>
           ${p.monument > 0 && c.alive ? `<div class="bounty">Victory Monument · units worth +${Math.round((sim.bountyMult(p.slot) - 1) * 100)}% gold</div>` : ''}
           <div class="hpbar"><i style="width:${hp}%"></i></div>
-          <div class="meta">Castle: ${status}${c.alive ? `<br>Towers: ${sim.towersAlive(p.slot)} / ${p.towers.length} · ${sim.castleExposed(p.slot) ? 'Gate breached' : 'Gates holding'}` : sim.towersAlive(p.slot) > 0 ? `<br>Towers still standing: ${sim.towersAlive(p.slot)} (${ECONOMY.towerBounty} gold each)` : ''}${c.alive ? `<br>Barracks: ${sim.barracksAlive(p.slot)} / ${p.barracks.length} · best Tier ${Math.max(...p.barracks.map((b) => b.levels.tier)) + 1}` : ''}<br>Units: ${sim.unitCount(p.slot)} · Kills: ${p.kills}<br>Attack ${p.levels.attack} · Armor ${p.levels.armor}${p.formation ? ` · ${FORMATIONS[p.formation].name}` : ''}${watchOnly ? aiDetails(p.slot) : ''}</div>
+          <div class="meta">Castle: ${status}${c.alive ? `<br>Towers: ${sim.towersAlive(p.slot)} / ${p.towers.length} · Castle ${sim.castleExposed(p.slot) ? 'open to attack' : 'protected'}` : sim.towersAlive(p.slot) > 0 ? `<br>Towers still standing: ${sim.towersAlive(p.slot)} (${ECONOMY.towerBounty} gold each)` : ''}${c.alive ? `<br>Barracks: ${sim.barracksAlive(p.slot)} / ${p.barracks.length} · best Tier ${Math.max(...p.barracks.map((b) => b.levels.tier)) + 1}` : ''}<br>Units: ${sim.unitCount(p.slot)} · Kills: ${p.kills}<br>Attack ${p.levels.attack} · Armor ${p.levels.armor}${p.formation ? ` · ${FORMATIONS[p.formation].name}` : ''}${watchOnly ? aiDetails(p.slot) : ''}</div>
         </div>`;
     })
     .join('');
@@ -378,7 +378,8 @@ function aiDetails(slot: number): string {
   const at = ai.goalLane === null ? '' : ` (${laneName(slot, ai.goalLane).toLowerCase()})`;
   const plan = ai.goal ? `${ai.defending ? 'Defending: ' : 'Next: '}${ACTION_NAMES[ai.goal]}${at}` : '';
   const personality = ai.personality[0].toUpperCase() + ai.personality.slice(1);
-  return `<br>Conscription ${p.barracks.map((b) => b.levels.levy).join(' / ')} · Fortify ${l.fortify} · Trade ${l.trade} · Extra waves ${p.reinforcements}
+  const levy = lanesLeftToRight(slot).map((lane) => sim.barracksOf(slot, lane)!.levels.levy);
+  return `<br>Conscription ${levy.join(' / ')} · Fortify ${l.fortify} · Trade ${l.trade} · Extra waves ${p.reinforcements}
     <br><span class="ai">${personality} AI · ${Math.floor(p.gold)} g${plan ? ' · ' + plan : ''}</span>`;
 }
 
@@ -400,6 +401,48 @@ function command(msg: ClientMsg, run: (sim: Simulation, slot: number) => boolean
 /** Aici ținem minte (în browser) că jucătorul a aflat deja că poate apăsa clădirile pe hartă. */
 const PICKED_KEY = 'ec-picked-building';
 
+function hasPickedBuilding(): boolean {
+  try {
+    return localStorage.getItem(PICKED_KEY) !== null;
+  } catch {
+    return false; // Fără localStorage, indicația apare la fiecare meci.
+  }
+}
+
+function rememberPick(): void {
+  try {
+    localStorage.setItem(PICKED_KEY, '1');
+  } catch {
+    // Vezi hasPickedBuilding.
+  }
+}
+
+/** Indicația de la primul meci: textul de pe hartă și inelele de la clădirile tale. */
+function showPickHint(on: boolean): void {
+  $('map-hint').hidden = !on;
+  renderer?.hintBuildings(on);
+}
+
+/** Cât timp (ms) panoul nu primește apăsări după ce s-a derulat singur. */
+const SCROLL_GUARD_MS = 650;
+let hudGuardUntil = 0;
+// Ascultat înaintea butoanelor din panou (în faza de captură).
+$('hud').addEventListener('click', (e) => performance.now() < hudGuardUntil && e.stopImmediatePropagation(), { capture: true });
+
+/**
+ * O clădire aleasă pe hartă sau cu o tastă: pe telefon panoul e sub hartă, deci îl aducem pe ecran dacă nu se vede tot.
+ * El alunecă atunci sub deget, iar a doua atingere dintr-un dublu tap ar cumpăra ce a ajuns acolo: o ignorăm.
+ */
+function pickBuilding(building: FortressBuilding): void {
+  if (!fortress) return;
+  fortress.select(building);
+  const panel = $('hud-fortress').getBoundingClientRect();
+  const view = $('hud').getBoundingClientRect();
+  if (panel.top >= Math.max(0, view.top) && panel.bottom <= Math.min(window.innerHeight, view.bottom)) return;
+  $('hud-fortress').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  hudGuardUntil = performance.now() + SCROLL_GUARD_MS;
+}
+
 function buildFortress(): void {
   const mine = me();
   $('map-hint').hidden = true;
@@ -413,19 +456,15 @@ function buildFortress(): void {
       sendHero: (lane) => command({ t: 'hero', lane }, (sim, slot) => sim.buyHero(slot, lane)),
       selected: (building) => {
         renderer?.selectBuilding(building);
-        localStorage.setItem(PICKED_KEY, '1');
-        $('map-hint').hidden = true;
-        // Pe telefon panoul e sub hartă: îl aducem pe ecran, dacă nu se vede tot.
-        $('hud-fortress').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        rememberPick();
+        showPickHint(false);
       },
     },
     HERO_RULES,
   );
   renderer?.selectBuilding(fortress.building);
   // La primul meci, până apasă o clădire: o indicație pe hartă și câte un inel la clădirile lui.
-  const firstTime = localStorage.getItem(PICKED_KEY) === null;
-  $('map-hint').hidden = !firstTime;
-  renderer?.hintBuildings(firstTime);
+  showPickHint(!hasPickedBuilding());
 }
 
 let noteTimer: number | undefined;
@@ -505,11 +544,13 @@ function updateHero(): void {
   const cd = sim.heroCooldown(mine.slot);
   const alive = sim.heroOf(mine.slot);
   const level = mine.heroLevel;
-  let status = 'ready at a barracks';
+  // Fără nimic, dacă meciul s-a terminat cu castelul tău în picioare.
+  let status = '';
   if (alive) status = `${Math.ceil(alive.hp)} / ${Math.round(alive.maxHp)} HP`;
-  else if (cd === null) status = 'gone with your castle';
-  else if (cd > 0) status = `back in ${Math.ceil(cd)}s`;
-  setText($('hud-hero-status'), `Lv ${level} · ${Math.floor(mine.heroXp)} / ${heroXpToNext(level)} XP · ${status}`);
+  else if (!mine.castle.alive) status = 'gone with your castle';
+  else if (cd) status = `back in ${Math.ceil(cd)}s`;
+  else if (cd === 0) status = mine.gold >= HERO.cost ? 'ready at a barracks' : `${HERO.cost} g at a barracks`;
+  setText($('hud-hero-status'), [`Lv ${level}`, `${Math.floor(mine.heroXp)} / ${heroXpToNext(level)} XP`, status].filter(Boolean).join(' · '));
   $('hud-hero').classList.toggle('away', !alive);
   $('hud-hero-hp').querySelector('i')!.style.width = `${alive ? (alive.hp / alive.maxHp) * 100 : 0}%`;
   const power = heroPower(level);
@@ -553,8 +594,12 @@ function handleEvents(events: SimEvent[]): void {
     // Un castel care se prăbușește cutremură camera (mai tare când e al tău).
     if (e.type === 'castleDestroyed') renderer?.shake(e.slot === match.localSlot ? 1 : 0.6, 1.1);
     if (e.type === 'towerDestroyed') {
-      const breached = sim.castleExposed(e.slot) ? ' The castle is open to attack!' : '';
-      pushLog(`${fmtTime(sim.time)} – The ${civOf(e.by).name} destroyed a ${civOf(e.slot).name} tower.${breached}`);
+      const lane = laneName(e.slot, e.lane).toLowerCase();
+      const mine = e.slot === match.localSlot;
+      const barracks = sim.barracksOf(e.slot, e.lane)!;
+      const open = barracks.alive && sim.attackable(barracks) ? ` ${mine ? `Your ${lane} barracks` : 'The barracks next to it'} can be attacked now!` : '';
+      const what = mine ? `a tower on your ${lane} lane` : `a ${civOf(e.slot).name} tower`;
+      pushLog(`${fmtTime(sim.time)} – The ${civOf(e.by).name} destroyed ${what}.${open}`);
     }
     if (e.type === 'castleDestroyed') {
       pushLog(`${fmtTime(sim.time)} – The ${civOf(e.by).name} destroyed the ${civOf(e.slot).name}' castle.`);
@@ -565,15 +610,24 @@ function handleEvents(events: SimEvent[]): void {
           true,
         );
       }
+      if (e.slot === match.localSlot) showPickHint(false);
     } else if (e.type === 'barracksDestroyed') {
       const mine = e.slot === match.localSlot;
       const what = mine ? `your ${laneName(e.slot, e.lane).toLowerCase()} barracks` : `a barracks of the ${sim.players[e.slot].name}`;
-      const text = `The ${sim.players[e.by].name} destroyed ${what}.${mine ? ' No waves on that lane until you rebuild it.' : ''}`;
+      const next = mine
+        ? 'Until you rebuild it, that lane sends no waves and your castle can be attacked.'
+        : 'Their castle can be attacked now!';
+      const text = `The ${sim.players[e.by].name} destroyed ${what}. ${next}`;
       pushLog(`${fmtTime(sim.time)} – ${text}`);
       if (mine) mapNote(text);
     } else if (e.type === 'barracksRebuilt') {
-      if (e.slot === match.localSlot)
-        pushLog(`${fmtTime(sim.time)} – You rebuilt your ${laneName(e.slot, e.lane).toLowerCase()} barracks. Its waves march again.`);
+      const safe = !sim.castleExposed(e.slot);
+      if (e.slot === match.localSlot) {
+        const lane = laneName(e.slot, e.lane).toLowerCase();
+        pushLog(`${fmtTime(sim.time)} – You rebuilt your ${lane} barracks. Its waves march again${safe ? ' and your castle is protected' : ''}.`);
+      } else if (safe) {
+        pushLog(`${fmtTime(sim.time)} – The ${sim.players[e.slot].name} rebuilt a barracks: their castle is protected again.`);
+      }
     } else if (e.type === 'upgrade' && e.id === 'tier') {
       const p = sim.players[e.slot];
       const unit = (e.level === 1 ? p.civ.units.heavy : p.civ.units.siege).name;
@@ -924,6 +978,6 @@ document.addEventListener('keydown', (e) => {
   else if (fortress && !e.ctrlKey && !e.metaKey && !e.altKey) {
     // Clădirile tale: X = castelul, C / V / B = barăcile din stânga, din mijloc și din dreapta (nu Ctrl+C, Ctrl+V).
     const i = FORTRESS_KEYS.findIndex((k) => e.code === `Key${k}`);
-    if (i >= 0) fortress.select(fortress.buildings[i]);
+    if (i >= 0) pickBuilding(fortress.buildings[i]);
   }
 });

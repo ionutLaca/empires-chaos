@@ -139,14 +139,15 @@ propriul joc. Dacă vom avea vreodată clasament, se numără doar meciurile rul
 - Alegi o civilizație; celelalte trei sunt controlate de calculator.
 - Din fiecare castel pleacă 3 culoare: două pe marginile hărții, prin colțuri (spre vecini), și unul prin centru
   (spre baza opusă). La fiecare 18 secunde, din **baraca** fiecărui culoar iese un val de unități.
-- Fiecare castel stă într-o **cetate**: un zid rotund cu câte o poartă pentru fiecare culoar.
-  Fiecare poartă e păzită de **2 turnuri de apărare** (6 turnuri pe cetate), în fața zidului, de o parte și de alta a culoarului.
-  Între ele, pe mijlocul culoarului, stă baraca (3 pe cetate); se trece pe lângă ea, prin stânga sau prin dreapta.
+- Fiecare castel stă într-o **cetate**. Pe fiecare culoar care pleacă din ea stau **2 turnuri de apărare** (6 pe cetate),
+  de o parte și de alta a culoarului, iar între ele, pe mijlocul lui, **baraca** (3 pe cetate); se trece pe lângă ea,
+  prin stânga sau prin dreapta. Zid are doar în spatele castelului, pe partea fără culoar: nu se poate dărâma și nu se
+  poate trece prin el.
 - **Clădirile tale se apasă**, pe hartă sau în panou (vezi „Cetatea ta”): castelul vinde upgrade-uri pentru toată armata,
   iar o baracă, unități doar pentru culoarul ei.
-- Inamicii trebuie să distrugă întâi turnurile: **castelul poate fi atacat abia după ce cad ambele turnuri ale unei porți**
-  (poarta e atunci deschisă). Zidul nu se poate dărâma și nu se poate trece prin el, doar pe porți
-  (porțile proprii sunt mereu deschise pentru unitățile tale).
+- **O cetate se cucerește pe rând, pe oricare culoar: întâi cele două turnuri ale lui, apoi baraca dintre ele, apoi
+  castelul.** O clădire încă apărată nu poate fi atacată. Dacă jucătorul reclădește baraca, castelul e din nou apărat
+  (afară de cazul în care și alt culoar e cucerit).
 - Castelul și turnurile se apără singure, trăgând în cea mai apropiată unitate inamică (castelul cu pietre, turnurile cu săgeți).
   Barăcile nu trag.
 - Când un castel cade, barăcile lui se prăbușesc odată cu el, dar turnurile lui care mai stau în picioare rămân: trag mai departe (dar nu se mai repară),
@@ -172,13 +173,12 @@ stânga, din mijloc și din dreapta), iar panoul arată ce se cumpără acolo. P
 | Castelul | Forged Weapons, Tempered Armor, Fortify Castle, Trade Routes | toată armata și toată cetatea |
 | O baracă | Upgrade Barracks (tier), Conscription, eroul, iar dacă e distrusă, reclădirea ei | doar culoarul ei |
 
-Barăcile pot fi atacate ca orice clădire:
+Barăcile pot fi atacate, dar abia după ce au căzut ambele turnuri de lângă ele:
 
-- O baracă are **3000 de viață** și 4 armură. Nu trebuie distrusă ca să se poată ataca castelul (pentru asta contează doar
-  turnurile), dar cine o dărâmă primește **100 de aur**.
+- O baracă are **1500 de viață** și 4 armură. Cine o dărâmă primește **100 de aur** și poate ataca apoi castelul.
 - **O baracă distrusă nu mai trimite valuri** pe culoarul ei. Vin doar abilitatea Reinforcements și eroul, din castel.
 - O **reclădești cu 300 de aur**, când nu mai e niciun inamic la mai puțin de 120 de unități de ruine. Revine cu toată
-  viața și păstrează tier-ul și soldații cumpărați la ea.
+  viața, păstrează tier-ul și soldații cumpărați la ea și apără din nou castelul.
 - Cât timp sunt inamici chiar lângă castelul tău (la mai puțin de 230 de unități), valurile nu mai ies prin fața barăcilor,
   ci se adună în curte, lângă castel, și apără cetatea înainte să plece.
 - Cifrele sunt în `src/game/config.ts` (`BARRACKS`, `BASE`).
@@ -187,8 +187,8 @@ Barăcile pot fi atacate ca orice clădire:
 
 În ordinea priorităților:
 
-1. **Cel mai apropiat inamic** pe care îl vede și la care poate ajunge pe culoare (unitate, turn, baracă sau castel): merge la el și îl atacă.
-   Dacă mai mulți inamici sunt în rază, îl alege tot pe cel mai apropiat.
+1. **Cel mai apropiat inamic** pe care îl vede și la care poate ajunge pe culoare (o unitate sau o clădire care poate fi
+   atacată acum): merge la el și îl atacă. Dacă mai mulți inamici sunt în rază, îl alege tot pe cel mai apropiat.
 2. Dacă urmărea deja pe cineva care nu a fugit prea departe, **continuă urmărirea**.
 3. Altfel **merge pe culoarul pe care a ieșit** și atacă primul inamic care îi iese în cale.
 
@@ -197,8 +197,9 @@ Barăcile pot fi atacate ca orice clădire:
   unde a ajuns, spre cea mai apropiată bază inamică. Nu se mai întoarce pe culoarul ei.
 - **Culoarul din mijloc după ce cade baza opusă:** din centru, valurile o iau pe rând, un val la stânga, următorul
   la dreapta. Regula cu cel mai apropiat inamic rămâne valabilă.
-- **Excepție:** mașinile de asediu trag întâi în clădiri (baraca și turnurile porții, apoi castelul), dacă au una în rază.
-- **Zidul:** o unitate ajunsă lângă o cetate inamică ocolește zidul spre cea mai apropiată poartă (una deschisă, dacă există).
+- **Excepție:** mașinile de asediu trag întâi în clădiri (turnurile, apoi baraca, apoi castelul), dacă au una în rază.
+- **În cetatea inamică**, o unitate vede toate clădirile care pot fi atacate, oricât de departe ar fi: nu stă degeaba
+  lângă un castel încă apărat.
 
 ### Counter-e (cine bate pe cine)
 
@@ -303,7 +304,7 @@ Ca jocul să nu fie decis prea devreme, cine o ia mult înaintea celorlalți dev
 | 2 | de 1,6 ori | +100% aur |
 | 3 | de 2 ori | +150% aur |
 
-- Atunci, **în spatele castelului lui, pe latura fără poartă, se ridică un monument** (un obelisc cu benzi aurii,
+- Atunci, **în spatele castelului lui, dincolo de zid, se ridică un monument** (un obelisc cu benzi aurii,
   câte una pe nivel, și eticheta „Bounty +X%”). Panoul jucătorilor, rândul de sub aur și jurnalul arată cine îl are.
 - Recompensa mărită se aplică oricui îi ucide unitățile (atacuri, abilități de erou, Castle Wrath); eroii primesc
   și experiență pe măsură.
@@ -328,7 +329,7 @@ Jocul se oprește și fiecare jucător alege, într-un pop-up, una din variantel
 
 Când formația dă de inamici la care se poate ajunge pe jos, se sparge: toți soldații ei atacă inamicii cu care se luptă tovarășii lor.
 Dacă lupta e după colț, cei care n-au drum drept până la ea (de exemplu arcașii din spate) merg acolo pe culoar, prin colț,
-în loc să aștepte pe loc; dacă e la altă poartă a cetății lor, cei care n-au ieșit încă din cetate ies pe poarta aceea.
+în loc să aștepte pe loc; dacă e pe alt culoar al cetății lor, cei care n-au ieșit încă din cetate trec prin ea până acolo.
 Un inamic de peste câmp (de pe alt culoar) nu o oprește: arcașii trag în el din mers; nici un soldat
 care a fugărit inamici pe alt culoar nu o ține pe loc. După luptă, formația se reface acolo unde a ajuns lupta, chiar și după colț
 (așteaptă cel mult 5 secunde soldații rămași în urmă), fără mașinile de asediu, care merg de acum pe cont propriu.
@@ -419,7 +420,7 @@ deci o unitate ≈ 12 cm.
 | Pedestraș | 15 înălțime | 1,8 m |
 | Culoar | 80 lățime | 10 m |
 | Copac | 50–80 înălțime | 6–10 m |
-| Zidul cetății | cam 34 înălțime, raza 120 | 4 m înălțime, 30 m diametru |
+| Zidul din spatele castelului | cam 34 înălțime, la 155 de castel | 4 m înălțime, la 19 m de castel |
 | Turn de apărare | 75–80 înălțime, cu acoperiș | 9 m |
 | Baraca | 28–40 înălțime, 50 lățime | 3–5 m înălțime, 6 m lățime |
 | Castelul | 90–120 înălțime, fără steaguri | 11–14 m |
@@ -487,24 +488,24 @@ ca să poți verifica rapid finalul meciului. Nu apare în meniu: se vede doar d
 ```
 src/
   game/        logica jocului, fără grafică (se poate testa și rula mai repede decât timpul real)
-    config.ts  constante: dimensiunea hărții, valuri, castel, cetate (zid, porți), turnuri și barăci
+    config.ts  constante: dimensiunea hărții, valuri, castel, cetate, turnuri și barăci
     civs.ts    civilizațiile și statisticile unităților
     economy.ts aurul și upgrade-urile de la castel și de la barăci (costuri, efecte, texte din magazin)
     heroes.ts  eroii: statistici, aure, abilități, nivele
     formations.ts evenimentul „Battle Formations”: formele și bonusurile lor
     counters.ts clasele unităților și tabelul de counter-e
     ai.ts      calculatorul: planul de joc al fiecărei personalități, apărarea, alegerea după counter-e
-    map.ts     pozițiile castelelor, graful de culoare, porțile cetăților și unde se poate merge
+    map.ts     pozițiile castelelor, turnurilor și barăcilor, graful de culoare, zidul din spate și unde se poate merge
     spatial.ts grila care găsește rapid unitățile din apropiere
     rng.ts     numere aleatoare cu seed, ca meciurile să se poată repeta în teste
-    sim.ts     simularea: valuri, alegerea țintei și a culoarului, zid, turnuri și barăci, luptă, aur, upgrade-uri,
+    sim.ts     simularea: valuri, alegerea țintei și a culoarului, ordinea în care cad clădirile, luptă, aur, upgrade-uri,
                eliminare, statisticile meciului
   render3d/    desenarea 3D cu Three.js (nu conține logică de joc)
     Renderer3D.ts  scena, luminile, umbrele și bucla de desenare
     effects.ts     efectele de după randare: strălucire (bloom), culori, vignetă
     camera.ts      camera de tip RTS (mutare, zoom, rotire, cutremur), începutul meciului și butoanele de pe hartă
     terrain.ts     terenul, dealurile, culoarele, terenul cetăților, copacii și pietrele
-    castles.ts     cetățile: castelul, zidul cu porți, turnurile și barăcile (cu ruine când cad), barele de viață și numele
+    castles.ts     cetățile: castelul, turnurile și barăcile (cu ruine când cad), zidul din spate, barele de viață și numele
     architecture.ts cum arată clădirile fiecărui imperiu: castel, turn, baracă, zid
     buildingPicker.ts alegerea clădirilor tale de pe hartă (click, atingere) și inelul din jurul celei alese
     units.ts       unitățile, animațiile lor, barele de viață și proiectilele
@@ -573,7 +574,7 @@ tests/
    - mai târziu: formații și marș în grup (ca upgrade), tactici de luptă, tipuri de armură (light / heavy),
      sulițași / spadasini, cumpărarea de unități (ca upgrade)
 4. **Eroii și turnurile**
-   - **Cetăți:** zid cu porți, câte 2 turnuri de apărare și o baracă pe culoar; clădiri care se apasă, diferite la fiecare imperiu *(gata)*
+   - **Cetăți:** câte 2 turnuri de apărare și o baracă pe culoar, care cad pe rând înaintea castelului; clădiri care se apasă, diferite la fiecare imperiu *(gata)*
    - **Eroii:** un erou pe imperiu, cu aură, două abilități și nivele fără limită *(gata)*
 5. **Multiplayer:** camere cu cod UUID, 4 jucători, AI pe locurile goale și în locul celor deconectați *(gata)*
 6. **Finisare:** grafică, sunete, echilibrare

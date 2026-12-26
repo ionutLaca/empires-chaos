@@ -1,9 +1,12 @@
 // Camera la începutul meciului (fără browser): în multiplayer, fiecare jucător își vede castelul în prim plan, după ce
-// camera coboară de la toată harta.
+// camera coboară de la toată harta. Și clădirile care se aleg apăsându-le pe hartă.
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BASE } from '../src/game/config';
+import type { FortressBuilding } from '../src/fortress';
+import { BASE, CASTLE } from '../src/game/config';
 import { CASTLE_POS, CENTER, LANE_NAMES, baseGates, lanesLeftToRight, type Vec } from '../src/game/map';
+import { Simulation } from '../src/game/sim';
+import { BuildingPicker } from '../src/render3d/buildingPicker';
 import { RtsCamera, castleView, type CameraView } from '../src/render3d/camera';
 import { wx, wz } from '../src/render3d/coords';
 
@@ -58,13 +61,13 @@ describe('camera la începutul meciului', () => {
         expect(distanceTo(rts, CASTLE_POS[slot])).toBeLessThan(distanceTo(rts, CASTLE_POS[other]) / 1.5);
     });
 
-    it.each(SLOTS)('de pe poziția %i încap pe ecran zidul, turnurile, terenul din spate (cu monumentul) și piața', (slot) => {
+    it.each(SLOTS)('de pe poziția %i încap pe ecran castelul, turnurile, terenul din spate (cu zidul și monumentul) și piața', (slot) => {
       const rts = startCamera(castleView(slot), aspect);
       const c = CASTLE_POS[slot];
       const around = (r: number, a: number): Vec => ({ x: c.x + Math.cos(a) * r, y: c.y + Math.sin(a) * r });
-      const wall = SLOTS.map((k) => around(BASE.wallRadius, (k * Math.PI) / 2));
+      const castle = SLOTS.map((k) => around(CASTLE.radius, (k * Math.PI) / 2));
       const behind = around(BASE.groundRadius, Math.atan2(c.y - CENTER.y, c.x - CENTER.x));
-      for (const p of [...wall, behind, ...baseGates(slot).flatMap((g) => g.towers), CENTER]) {
+      for (const p of [...castle, behind, ...baseGates(slot).flatMap((g) => g.towers), CENTER]) {
         const at = onScreen(rts, p);
         expect(Math.abs(at.x)).toBeLessThan(1);
         expect(Math.abs(at.y)).toBeLessThan(1);
@@ -110,6 +113,39 @@ describe('camera la începutul meciului', () => {
     expect(north.y).toBeGreaterThan(0.5);
     expect(west.x).toBeLessThan(-0.5);
     expect(east.x).toBeGreaterThan(0.5);
+  });
+});
+
+describe('clădirile tale, apăsate pe hartă', () => {
+  const SLOT = 2;
+  const player = new Simulation({ civs: ['romani', 'daci', 'egipteni', 'vikingi'], humanSlot: SLOT, seed: 1 }).players[SLOT];
+  const picker = new BuildingPicker(player);
+  const screen = { left: 0, top: 0, width: 1280, height: 720 } as DOMRect;
+  /** Pixelul unde se vede un punct de pe hartă. */
+  const pixel = (camera: THREE.PerspectiveCamera, p: Vec) => {
+    const q = new THREE.Vector3(wx(p.x), 0, wz(p.y)).project(camera);
+    return [((q.x + 1) / 2) * screen.width, ((1 - q.y) / 2) * screen.height] as const;
+  };
+
+  it('se alege clădirea de sub cursor: castelul sau baraca de pe un culoar', () => {
+    const { camera } = startCamera(castleView(SLOT));
+    camera.updateMatrixWorld();
+    expect(picker.at(...pixel(camera, player.castle), camera, screen)).toBe('castle');
+    for (const b of player.barracks) expect(picker.at(...pixel(camera, b), camera, screen)).toBe(b.lane);
+    // Un turn sau un loc gol nu aleg nimic.
+    expect(picker.at(...pixel(camera, CENTER), camera, screen)).toBeNull();
+  });
+
+  it('o clădire rămasă în spatele camerei nu se poate alege', () => {
+    const camera = new THREE.PerspectiveCamera(45, 16 / 9, 1, 6000);
+    const c = player.castle;
+    // Jos, chiar în fața castelului, cu el în spate: în față se vede doar baraca din mijloc.
+    camera.position.set(wx(c.x), 60, wz(c.y) - 70);
+    camera.lookAt(wx(c.x), 0, wz(c.y) - 400);
+    camera.updateMatrixWorld();
+    const picked = new Set<FortressBuilding | null>();
+    for (let x = 0; x <= screen.width; x += 40) for (let y = 0; y <= screen.height; y += 40) picked.add(picker.at(x, y, camera, screen));
+    expect([...picked].filter((b) => b !== null)).toEqual([0]);
   });
 });
 

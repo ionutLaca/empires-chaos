@@ -513,7 +513,7 @@ button.active {
   color: #ffb199;
 }
 
-/* Eroul: rândul cu starea lui (nu e buton) și cardul cu care îl trimiți de la o baracă. */
+/* Eroul: rândul cu starea lui (nu e buton, deci fără marginea aurie) și cardul cu care îl trimiți de la o baracă. */
 .upgrade.hero,
 .upgrade.send-hero {
   border: 1px solid #d4a72c;
@@ -521,6 +521,7 @@ button.active {
 }
 
 .upgrade.hero {
+  border-color: var(--border);
   border-radius: 6px;
 }
 
@@ -533,8 +534,9 @@ button.active {
   background: var(--panel-2);
 }
 
+/* Bara lui își păstrează locul: altfel tot ce e sub ea ar sări când pleacă sau cade. */
 .upgrade.hero.away .hpbar {
-  display: none;
+  visibility: hidden;
 }
 
 /* ---------------- cetatea: castelul și barăcile (src/fortress.ts) */
@@ -604,6 +606,10 @@ button.active {
   font-size: 0.82rem;
 }
 
+#fort-health {
+  white-space: nowrap;
+}
+
 .fort-head .info {
   margin-left: auto;
 }
@@ -619,6 +625,16 @@ button.active {
 .upgrade.rebuild {
   border-color: #e17055;
   background: linear-gradient(135deg, rgb(225 112 85 / 0.35), var(--panel-2));
+}
+
+/* Și când nu se poate (încă) reclădi, trebuie să se citească de ce. */
+.upgrade.rebuild.off {
+  opacity: 0.85;
+}
+
+.upgrade.rebuild .up-level {
+  color: #ffb199;
+  font-size: 0.8rem;
 }
 
 .upgrade.maxed {
@@ -729,6 +745,7 @@ button.active {
 #overlay {
   position: fixed;
   inset: 0;
+  z-index: 10;
   background: rgb(0 0 0 / 0.6);
   display: flex;
   align-items: center;
@@ -1110,6 +1127,23 @@ button.active {
   #hud-hero {
     order: -1;
     grid-column: 2;
+  }
+
+  /* Când ești jos, la panou, harta nu mai e pe ecran: anunțul stă sus, peste orice se vede. */
+  #map-note {
+    position: fixed;
+    top: 12px;
+    left: 12px;
+    right: 12px;
+  }
+}
+
+/* Telefonul pe lat: panoul se derulează, iar aurul rămâne sus, ca să vezi mereu cât ai când cumperi. */
+@media (max-height: 480px) and (orientation: landscape) {
+  #hud-economy > .gold {
+    position: sticky;
+    top: -16px;
+    z-index: 2;
   }
 }
 

@@ -54,21 +54,30 @@ export class BuildingPicker {
 
   /** Clădirea de sub punctul (x, y) de pe ecran, sau cea mai apropiată, dacă e la cel mult REACH_PX de ea. */
   at(x: number, y: number, camera: THREE.PerspectiveCamera, screen: DOMRect): FortressBuilding | null {
+    /** Un punct din fața camerei (în coordonatele ei: privește spre -z), pe ecran. */
     const toScreen = (p: THREE.Vector3) => {
-      const q = p.clone().project(camera);
+      const q = p.clone().applyMatrix4(camera.projectionMatrix);
       return { x: screen.left + ((q.x + 1) / 2) * screen.width, y: screen.top + ((1 - q.y) / 2) * screen.height };
     };
-    const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+    /** Câți pixeli are o unitate de lume aflată la distanța 1 de cameră. */
+    const focal = (camera.projectionMatrix.elements[0] * screen.width) / 2;
+    const near = -camera.near;
     let best: FortressBuilding | null = null;
     let bestGap = REACH_PX;
     for (const s of this.spots) {
-      // Clădirea, văzută ca o coloană: distanța până la axa ei, minus raza (în pixeli).
-      const a = toScreen(s.base);
-      const b = toScreen(s.base.clone().setY(s.height));
-      const edge = toScreen(s.base.clone().addScaledVector(right, s.radius));
+      const foot = s.base.clone().applyMatrix4(camera.matrixWorldInverse);
+      const top = s.base.clone().setY(s.height).applyMatrix4(camera.matrixWorldInverse);
+      // Ce e în spatele camerei (foarte aproape de sol) ar apărea pe ecran răsturnat: păstrăm doar partea din față.
+      if (foot.z > near && top.z > near) continue;
+      if (foot.z > near) foot.lerp(top, (foot.z - near) / (foot.z - top.z));
+      else if (top.z > near) top.lerp(foot, (top.z - near) / (top.z - foot.z));
+      // Clădirea, văzută ca o coloană: distanța până la axa ei, minus raza (în pixeli) în dreptul acela.
+      const a = toScreen(foot);
+      const b = toScreen(top);
       const len2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2 || 1;
       const t = Math.max(0, Math.min(1, ((x - a.x) * (b.x - a.x) + (y - a.y) * (b.y - a.y)) / len2));
-      const gap = Math.hypot(x - a.x - t * (b.x - a.x), y - a.y - t * (b.y - a.y)) - Math.hypot(edge.x - a.x, edge.y - a.y);
+      const radius = s.radius * focal * ((1 - t) / -foot.z + t / -top.z);
+      const gap = Math.hypot(x - a.x - t * (b.x - a.x), y - a.y - t * (b.y - a.y)) - radius;
       if (gap <= bestGap) {
         bestGap = gap;
         best = s.building;

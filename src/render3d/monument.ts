@@ -1,20 +1,21 @@
 import * as THREE from 'three';
 import { BASE, MONUMENT } from '../game/config';
-import { CENTER } from '../game/map';
+import { BACK_WALL, backOf } from '../game/map';
 import type { PlayerState } from '../game/sim';
 import { merge, paint } from './materials';
 
 const STONE = 0xd8d1c2;
 const STONE_DARK = 0xa39d92;
 const GOLD = 0xe8b43a;
-/** Cât de departe de castel stă monumentul: în spatele lui, pe latura fără poartă, dincolo de zid. */
-const DISTANCE = BASE.wallRadius + 38;
 const OBELISK_H = 62;
 const PLINTH_H = 15;
 /** Secunde cât durează ridicarea (sau prăbușirea) monumentului. */
 const RISE_TIME = 2;
 /** Modelul e construit în unități mici și apoi mărit, ca să se vadă bine lângă castel. */
 const SCALE = 1.25;
+const PLINTH_W = 30;
+/** Cât de departe de castel stă monumentul: în spatele lui, pe partea fără culoar, chiar dincolo de zid. */
+const DISTANCE = BACK_WALL.radius + BASE.wallHalfThickness + (PLINTH_W * SCALE) / 2 + 2;
 
 /**
  * „Victory Monument”: un obelisc pe un soclu în trepte, în spatele castelului unui imperiu care a luat-o mult înainte.
@@ -38,14 +39,13 @@ export class MonumentView {
     private readonly player: PlayerState,
     civColor: number,
   ) {
-    const c = player.castle;
-    const out = new THREE.Vector2(c.x - CENTER.x, c.y - CENTER.y).normalize();
-    this.group.position.set(out.x * DISTANCE, 0, out.y * DISTANCE);
+    const back = backOf(player.castle);
+    this.group.position.set(back.x * DISTANCE, 0, back.y * DISTANCE);
     this.group.visible = false;
 
     const stoneMat = new THREE.MeshLambertMaterial({ vertexColors: true });
     const steps = [
-      [30, 5, STONE_DARK],
+      [PLINTH_W, 5, STONE_DARK],
       [23, 5, STONE],
       [16, 5, STONE_DARK],
     ] as const;

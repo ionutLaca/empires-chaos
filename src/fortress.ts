@@ -4,6 +4,7 @@
 
 import { $, isOff, setOff, setText } from './dom';
 import { UNIT_KINDS } from './game/civs';
+import { BARRACKS } from './game/config';
 import { LEVY_ORDER, UPGRADES, type UpgradeDef, type UpgradeId } from './game/economy';
 import { HERO } from './game/heroes';
 import { laneName, lanesLeftToRight } from './game/map';
@@ -15,6 +16,9 @@ export type FortressBuilding = 'castle' | number;
 
 /** Tastele filelor, de la stânga la dreapta: castelul, apoi barăcile. */
 export const FORTRESS_KEYS = ['X', 'C', 'V', 'B'];
+
+/** Cât timp (ms) nu se cumpără nimic după ce o baracă a căzut sau a fost reclădită: sub cursor a ajuns alt card. */
+const SWAP_GUARD_MS = 500;
 
 export interface FortressActions {
   buy(id: UpgradeId, lane?: number): void;
@@ -41,6 +45,9 @@ export class FortressPanel {
   private readonly barracksCards: { card: Card; def: UpgradeDef }[];
   private readonly rebuildCard: Card;
   private readonly heroCard: Card;
+  /** Baraca arătată acum și dacă era în picioare la ultima actualizare; `guardUntil`: până când cardurile nu răspund. */
+  private shown: { building: FortressBuilding; standing: boolean } | null = null;
+  private guardUntil = 0;
 
   /** `heroRules`: regulile eroului (preț, cât aștepți după ce moare, experiență), pentru „i”-ul de la „Send hero”. */
   constructor(
@@ -99,12 +106,18 @@ export class FortressPanel {
     const state = this.stateOf(building);
     const regen = building === 'castle' ? sim.castleRegen(slot) : sim.towerRegen(slot);
     setText($('fort-name'), building === 'castle' ? 'Castle' : `${laneName(slot, building)} barracks`);
-    setText($('fort-health'), state.alive ? `${Math.ceil(state.hp)} / ${state.maxHp} HP${regen > 0 ? ` (+${regen}/s)` : ''}` : 'Destroyed');
+    // La barăci numele e mai lung: cât se repară singure scrie doar la „i”, ca viața să încapă pe același rând.
+    const repair = building === 'castle' && regen > 0 ? ` (+${regen}/s)` : '';
+    setText($('fort-health'), state.alive ? `${Math.ceil(state.hp)} / ${state.maxHp}${repair}` : 'Destroyed');
     setText(
       infoBody($('fort-info')),
       building === 'castle'
-        ? 'Upgrades here help your whole army and fortress. To strengthen one lane, pick a barracks.'
-        : "This lane's waves march out of here. What you buy here counts only for this lane.",
+        ? 'Upgrades here help your whole army and fortress. To strengthen one lane, pick a barracks. ' +
+            'Enemies can attack the castle only after they destroy both towers and the barracks of a lane.'
+        : "This lane's waves march out of here. What you buy here counts only for this lane. " +
+            'Enemies can attack the barracks only after both towers next to it have fallen. ' +
+            (regen > 0 ? `It repairs itself: ${regen} HP per second. ` : '') +
+            'While enemies are at your fortress, its waves gather by the castle to defend it.',
     );
     this.updateLane();
     this.updateCards(me.castle.alive);
@@ -134,6 +147,9 @@ export class FortressPanel {
     const gold = sim.players[slot].gold;
     const lane = building === 'castle' ? undefined : building;
     const standing = lane !== undefined && this.stateOf(building).alive;
+    // La o baracă distrusă sau reclădită cardurile se schimbă pe loc: un dublu click pe „Rebuild” ar cumpăra și un upgrade.
+    if (this.shown?.building === building && this.shown.standing !== standing) this.guardUntil = performance.now() + SWAP_GUARD_MS;
+    this.shown = { building, standing };
     const show = (cards: { card: Card }[], visible: boolean) => cards.forEach(({ card }) => card.el.classList.toggle('hidden', !visible));
     show(this.castleCards, alive && lane === undefined);
     show(this.barracksCards, alive && standing);
@@ -149,18 +165,19 @@ export class FortressPanel {
     const wait = sim.heroCooldown(slot) ?? 0;
     this.heroCard.show(
       `${HERO.cost} g`,
-      wait > 0 ? `Back in ${Math.ceil(wait)}s` : cost === null ? 'Already on the battlefield' : `Down the ${laneName(slot, lane).toLowerCase()} lane`,
+      sim.heroOf(slot) ? 'Already on the battlefield' : wait > 0 ? `Back in ${Math.ceil(wait)}s` : `Down the ${laneName(slot, lane).toLowerCase()} lane`,
       this.heroRules,
       cost !== null && gold >= cost,
     );
+    if (standing) return;
     const rebuild = sim.rebuildCost(slot, lane);
-    if (rebuild === null) return;
     const blocked = sim.rebuildBlocked(slot, lane);
     this.rebuildCard.show(
-      `${rebuild} g`,
+      `${BARRACKS.rebuildCost} g`,
       blocked ? 'Enemies too close to the ruins' : 'This lane sends no waves',
-      'Keeps the tier and soldiers you bought here. Only possible while no enemy is near the ruins. Until then, only Reinforcements march on this lane, out of the castle.',
-      !blocked && gold >= rebuild,
+      'Brings the barracks back at full health, with the tier and soldiers you bought here. Not possible while an enemy is near the ruins. ' +
+        'Until you rebuild it, enemies can attack your castle, and only Reinforcements and your hero march on this lane, out of the castle.',
+      rebuild !== null && !blocked && gold >= rebuild,
     );
   }
 
@@ -199,7 +216,7 @@ export class FortressPanel {
     el.querySelector('b')!.textContent = name;
     // Iconița stă în dreapta cardului, după preț, ca la abilități.
     el.querySelector('.up-top')!.appendChild(infoIcon('', `About ${name}`));
-    el.addEventListener('click', () => !isOff(el) && onClick());
+    el.addEventListener('click', () => !isOff(el) && performance.now() >= this.guardUntil && onClick());
     $('hud-shop').append(el);
     return {
       el,

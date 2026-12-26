@@ -57,7 +57,7 @@ care rulează testele ar ascunde exact detaliile de care ai nevoie când pică c
 | Battle Formations | `src/game/formations.ts` |
 | Cine bate pe cine | `src/game/counters.ts` |
 | Deciziile calculatorului | `src/game/ai.ts` |
-| Culoare, porți, pe unde se poate merge | `src/game/map.ts` |
+| Culoare, unde stau turnurile și barăcile, zidul din spate, pe unde se poate merge | `src/game/map.ts` |
 | Mișcare, luptă, ținte, eliminare (logica meciului) | `src/game/sim.ts` |
 | Căutarea unităților apropiate / numere aleatoare cu seed | `src/game/spatial.ts`, `src/game/rng.ts` |
 | Meniul, panoul lateral, jurnalul, tastele | `src/main.ts`, `index.html`, `src/style.css` |
@@ -93,6 +93,8 @@ care rulează testele ar ascunde exact detaliile de care ai nevoie când pică c
   singleplayer.
 - **Calculatorul nu trișează:** același aur, aceleași prețuri, aceleași unități ca jucătorul.
 - **Castle Wrath și Reinforcements sunt gratuite**, cu reîncărcare de 120 s și 60 s.
+- **O cetate se cucerește pe rând, pe oricare culoar:** ambele turnuri, apoi baraca dintre ele, apoi castelul (cerută de
+  utilizator; `attackable()` din `sim.ts`). O baracă reclădită apără din nou castelul.
 - **Tier-ul și Conscription sunt ale fiecărei barăci** (`player.barracks[].levels`) și contează doar pe culoarul ei;
   restul upgrade-urilor sunt ale castelului (`player.levels`). În comenzi, `lane` e baza spre care duce culoarul, nu 0–2.
 - **Mai mulți jucători pot alege aceeași civilizație** în multiplayer.

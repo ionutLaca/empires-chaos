@@ -295,7 +295,8 @@ const emptyStats = (): PlayerStats => ({
 export type SimEvent =
   | { type: 'wave'; wave: number }
   | { type: 'castleDestroyed'; slot: number; by: number }
-  | { type: 'towerDestroyed'; slot: number; by: number }
+  /** `lane` e culoarul pe care îl păzea turnul (baza spre care duce). */
+  | { type: 'towerDestroyed'; slot: number; lane: number; by: number }
   /** Baraca de pe culoarul spre baza `lane` a fost distrusă. */
   | { type: 'barracksDestroyed'; slot: number; lane: number; by: number }
   | { type: 'barracksRebuilt'; slot: number; lane: number }
@@ -342,9 +343,9 @@ const RETARGET_INTERVAL = 0.4;
 const WAYPOINT_REACHED = 14;
 const SPAWN_SPACING = 11;
 /** La ce distanță de centrul castelului se adună grupurile: în fața barăcii sau în curte, lângă castel (vezi musterDistance). */
-const BARRACKS_DOOR = BASE.wallRadius + BASE.towerAhead + BARRACKS.radius + 8;
-const CASTLE_DOOR = CASTLE.radius + 16;
-/** Câte rânduri încap în curte, între castel și zid: acolo, un val mai mare stă pe mai multe coloane. */
+const BARRACKS_DOOR = BASE.gateDistance + BARRACKS.radius + 8;
+const CASTLE_DOOR = CASTLE.radius + 6;
+/** Câte rânduri încap în curte, între castel și baracă: acolo, un val mai mare stă pe mai multe coloane. */
 const COURTYARD_ROWS = 4;
 /** Cât de departe de drumul ei poate ajunge o unitate (urmărind inamici) până își alege alt culoar. */
 const OFF_ROUTE = 80;
@@ -360,12 +361,12 @@ const REGROUP_MAX_WAIT = 5;
 const TURN_RATE = 1.5;
 /**
  * Un soldat care stă pe loc atâtea secunde, mai departe de RANK_LOST_DISTANCE de locul lui din formație
- * (de exemplu, a rămas lipit de un zid sau de marginea culoarului după o urmărire), iese din formație
+ * (de exemplu, a rămas lipit de un turn sau de marginea culoarului după o urmărire), iese din formație
  * și merge mai departe singur, de pe culoarul unde a ajuns.
  */
 const RANK_LOST_SECONDS = 4;
 const RANK_LOST_DISTANCE = 40;
-/** Ajunsă pe terenul unei cetăți inamice, formația se desface și fiecare atacă (pe la porți) pe cont propriu. */
+/** Ajunsă pe terenul unei cetăți inamice, formația se desface și fiecare atacă pe cont propriu. */
 const ASSAULT_DISTANCE = BASE.groundRadius + 40;
 
 export class Simulation {
@@ -561,14 +562,24 @@ export class Simulation {
     return this.players.filter((p) => p.castle.alive).map((p) => p.slot);
   }
 
-  /** O poartă e deschisă pentru inamici când ambele turnuri care o păzesc au fost distruse. */
+  /** O poartă e deschisă pentru inamici când ambele turnuri care o păzesc au fost distruse: de acum îi pot ataca baraca. */
   gateOpen(slot: number, gate: number): boolean {
     return this.players[slot].towers.every((t) => t.gate !== gate || !t.alive);
   }
 
-  /** Castelul poate fi atacat doar după ce inamicii au deschis cel puțin o poartă a cetății. */
+  /** Castelul poate fi atacat doar după ce, pe un culoar, au căzut și turnurile, și baraca dintre ele. */
   castleExposed(slot: number): boolean {
-    return this.players[slot].gates.some((_g, i) => this.gateOpen(slot, i));
+    return this.players[slot].barracks.some((b) => !b.alive && this.gateOpen(slot, b.gate));
+  }
+
+  /**
+   * True dacă inamicii pot ataca acum clădirea. O cetate se cucerește pe rând, pe oricare culoar: întâi cele două turnuri,
+   * apoi baraca dintre ele, apoi castelul. O baracă reclădită îl apără din nou.
+   */
+  attackable(b: Building): boolean {
+    if (!b.alive) return false;
+    if (b.type === 'castle') return this.castleExposed(b.owner);
+    return b.type === 'tower' || this.gateOpen(b.owner, (b as Barracks).gate);
   }
 
   /** Câte turnuri mai are în picioare un jucător. */
@@ -1346,12 +1357,6 @@ export class Simulation {
       return;
     }
 
-    // Lângă o cetate (inamică sau a ei), zidul nu se poate trece decât pe la porți: ocolește zidul spre cea mai apropiată.
-    const detour = this.wallDetour(u);
-    if (detour) {
-      this.walkTo(u, detour.x, detour.y, u.stats.speed, dt);
-      return;
-    }
     this.followPath(u, u.stats.speed, dt);
   }
 
@@ -1367,7 +1372,7 @@ export class Simulation {
     const soldiers = f.members.filter((m) => m.kind !== 'siege');
     const marchers = soldiers.length > 0 ? soldiers : f.members;
     const siege = f.members.filter((m) => m.kind === 'siege');
-    // Formația se termină când nu mai are pe nimeni, sau când a ajuns la o cetate inamică (asaltul se dă liber, pe la porți).
+    // Formația se termină când nu mai are pe nimeni, sau când a ajuns la o cetate inamică (asaltul se dă liber).
     const atFortress = this.players.some((p) => p.slot !== f.owner && p.castle.alive && dist(f, p.castle) < ASSAULT_DISTANCE);
     if (f.members.length === 0 || atFortress) {
       for (const m of f.members) this.leaveFormation(m);
@@ -1379,7 +1384,7 @@ export class Simulation {
     // se poate ajunge pe jos: un inamic de peste câmp, de pe alt culoar, nu o oprește (arcașii trag în el din mers),
     // și nici un soldat care, urmărind inamici, a ajuns pe alt culoar (formația nu stă după el; el se întoarce după luptă).
     const fighting = soldiers.some(
-      (m) => m.target !== null && m.target.alive && !this.offFormationRoute(m, f) && this.walkLineClear(m, m.target, m.owner),
+      (m) => m.target !== null && m.target.alive && !this.offFormationRoute(m, f) && this.walkLineClear(m, m.target),
     );
     if (fighting && !f.fighting && def.chargeSeconds) f.chargeUntil = this.time + def.chargeSeconds;
     if (!fighting && f.fighting) {
@@ -1487,8 +1492,8 @@ export class Simulation {
 
   /**
    * Când formația luptă și soldatul nu poate merge în linie dreaptă la niciun inamic al tovarășilor lui
-   * (de exemplu, lupta e pe culoarul de după colț sau la altă poartă a cetății lui), întoarce colțul (sau centrul)
-   * de pe drumul formației ori poarta proprie prin care ajunge acolo; null dacă nu e cazul.
+   * (de exemplu, lupta e pe culoarul de după colț sau pe alt culoar al cetății lui), întoarce colțul (sau centrul)
+   * de pe drumul formației ori gura culoarului pe care se luptă; null dacă nu e cazul.
    */
   private fightApproach(u: Unit, f: Formation): Vec | null {
     let foe: Target | null = null;
@@ -1505,16 +1510,16 @@ export class Simulation {
     if (!foe) return null;
     let via: Vec | null = null;
     let viaLen = Infinity;
-    // Doar colțurile și centrul (nu castelele, unde zidurile și castelul însuși stau în drum)...
+    // Doar colțurile și centrul (nu castelele, unde castelul însuși stă în drum)...
     const corners = [f.segmentStart, ...f.path.slice(f.waypoint, f.waypoint + 2)].filter((n) => NODES.indexOf(n) >= 4);
-    // ...și, lângă cetatea proprie, porțile ei (mereu deschise): cine e în spatele zidului trece prin cetate la poarta unde se luptă.
+    // ...și, din cetatea proprie, locurile unde culoarele ei ies din cetate: cine e la altă poartă trece prin cetate la luptă.
     const { castle, gates } = this.players[u.owner];
     const atHome = castle.alive && dist(u, castle) <= BASE.groundRadius;
-    const ownGates = atHome ? gates.map((g) => ({ x: castle.x + g.dir.x * BASE.wallRadius, y: castle.y + g.dir.y * BASE.wallRadius })) : [];
-    for (const n of [...corners, ...ownGates]) {
+    const exits = atHome ? gates.map((g) => ({ x: castle.x + g.dir.x * BASE.groundRadius, y: castle.y + g.dir.y * BASE.groundRadius })) : [];
+    for (const n of [...corners, ...exits]) {
       if (dist(u, n) <= WAYPOINT_REACHED) continue;
-      if (!this.walkLineClear(u, { x: n.x, y: n.y, radius: 0 }, u.owner)) continue;
-      if (!this.walkLineClear({ x: n.x, y: n.y, radius: u.radius }, foe, u.owner)) continue;
+      if (!this.walkLineClear(u, { x: n.x, y: n.y, radius: 0 })) continue;
+      if (!this.walkLineClear(n, foe)) continue;
       const len = dist(u, n) + dist(n, foe);
       if (len < viaLen) {
         viaLen = len;
@@ -1578,7 +1583,7 @@ export class Simulation {
   }
 
   /**
-   * Merge spre locul lui din formație. Dacă drumul drept până acolo trece peste iarbă sau prin zid (după o cotitură),
+   * Merge spre locul lui din formație. Dacă drumul drept până acolo trece peste iarbă (după o cotitură),
    * trece întâi prin cotitura prin care a trecut formația. Dacă nici până la cotitură nu are drum drept (de exemplu,
    * a urmărit inamici pe alt culoar), sau stă de câteva secunde pe loc departe de locul lui, iese din formație
    * și merge mai departe singur, pe culoare, pe drumul ei.
@@ -1586,9 +1591,9 @@ export class Simulation {
   private keepRank(u: Unit, f: Formation, dt: number): void {
     const pos = this.rankPosition(f, u.rank);
     let to: Vec = pos;
-    if (dist(u, pos) > 15 && !this.walkLineClear(u, { x: pos.x, y: pos.y, radius: 0 }, u.owner)) {
+    if (dist(u, pos) > 15 && !this.walkLineClear(u, { x: pos.x, y: pos.y, radius: 0 })) {
       const corner = NODES.includes(f.segmentStart) ? f.segmentStart : f.waypoint > 0 ? f.path[f.waypoint - 1] : null;
-      if (!corner || !this.walkLineClear(u, { x: corner.x, y: corner.y, radius: 0 }, u.owner)) {
+      if (!corner || !this.walkLineClear(u, { x: corner.x, y: corner.y, radius: 0 })) {
         this.leaveFormation(u);
         return;
       }
@@ -1598,7 +1603,7 @@ export class Simulation {
       if (dist(u, corner) > reach) to = corner;
     }
     this.walkTo(u, to.x, to.y, u.stats.speed, dt);
-    // Stă pe loc departe de locul lui (lipit de un zid, de marginea culoarului...): după câteva secunde iese din formație.
+    // Stă pe loc departe de locul lui (lipit de un turn, de marginea culoarului...): după câteva secunde iese din formație.
     if (dist(u, pos) < RANK_LOST_DISTANCE) {
       this.rankStuck.delete(u);
       return;
@@ -1606,30 +1611,6 @@ export class Simulation {
     const at = this.rankStuck.get(u);
     if (!at || dist(u, at) > 8) this.rankStuck.set(u, { x: u.x, y: u.y, since: this.time });
     else if (this.time - at.since > RANK_LOST_SECONDS) this.leaveFormation(u);
-  }
-
-  /**
-   * Dacă unitatea merge spre castelul unei cetăți (inamice sau chiar a ei, de exemplu când drumul trece prin baza proprie)
-   * și e în afara zidului, întoarce punctul spre care trebuie să meargă: castelul, dacă drumul drept până la el trece
-   * printr-o poartă; altfel, mijlocul porții celei mai apropiate (la o cetate inamică, o poartă deschisă, dacă există;
-   * prin porțile proprii se trece oricând).
-   */
-  private wallDetour(u: Unit): Vec | null {
-    const wp = u.path[u.waypoint];
-    const slot = wp ? CASTLE_POS.indexOf(wp) : -1;
-    if (slot < 0) return null;
-    const { castle, gates } = this.players[slot];
-    const d = dist(u, castle);
-    // Marginea de afară a zidului, pentru o unitate atât de lată (cu puțin înăuntru, ca lipită de zid să conteze ca oprită).
-    const edge = BASE.wallRadius + BASE.wallHalfThickness + u.radius - 0.5;
-    if (!castle.alive || d <= edge || d > BASE.groundRadius) return null;
-    // Ocolul nu e o abatere de la drum: după ce trece de poartă, merge mai departe spre castel (followPath).
-    u.segmentStart = { x: u.x, y: u.y };
-    // Drumul drept spre centrul castelului se apropie tot mai mult de axa porții, deci contează doar unde atinge zidul.
-    const entry = { x: castle.x + ((u.x - castle.x) / d) * edge, y: castle.y + ((u.y - castle.y) / d) * edge };
-    if (!this.wallAt(entry, u.radius, u.owner)) return castle;
-    const open = slot === u.owner ? [] : gates.filter((_g, i) => this.gateOpen(slot, i));
-    return nearest(u, (open.length > 0 ? open : gates).map((g) => ({ x: castle.x + g.dir.x * BASE.wallRadius, y: castle.y + g.dir.y * BASE.wallRadius })));
   }
 
   private followPath(u: Walker, speed: number, dt: number): void {
@@ -1668,23 +1649,25 @@ export class Simulation {
   }
 
   /**
-   * La fel pentru barăcile în picioare: ocolește baraca prin trecerea dintre ea și turn (deci strâns pe lângă ea).
-   * Baraca atacată, aflată chiar la (tx, ty), nu se ocolește.
+   * La fel pentru barăcile și turnurile în picioare. Trece prin locul dintre baracă și turn (deci strâns pe lângă ele):
+   * de cealaltă parte a turnurilor din spate începe zidul, unde s-ar bloca. Clădirea atacată, aflată chiar la (tx, ty),
+   * nu se ocolește.
    */
-  private aroundBarracks(u: Vec & { radius: number }, tx: number, ty: number): Vec | null {
+  private aroundGates(u: Vec & { radius: number }, tx: number, ty: number): Vec | null {
     for (const p of this.players) {
-      if (!p.castle.alive || dist(u, p.castle) > BASE.groundRadius + BARRACKS.radius) continue;
-      for (const b of p.barracks) {
-        const via = b.alive && !(b.x === tx && b.y === ty) ? sidestep(u, b, tx, ty, 2, 1.05) : null;
+      if (dist(u, p.castle) > BASE.groundRadius + BARRACKS.radius) continue;
+      for (const b of [...p.barracks, ...p.towers]) {
+        if (!b.alive || (b.x === tx && b.y === ty)) continue;
+        const via = sidestep(u, b, tx, ty, 2, 1.05, b.type === 'tower' ? p.barracks[b.gate] : undefined);
         if (via) return via;
       }
     }
     return null;
   }
 
-  /** Merge spre un punct, ocolind barăcile care îi stau în drum (punctul de conducere al unei formații nu are corp, trece drept). */
+  /** Merge spre un punct, ocolind barăcile și turnurile din drum (punctul de conducere al unei formații nu are corp, trece drept). */
   private walkTo(u: Vec & { radius: number }, tx: number, ty: number, speed: number, dt: number): void {
-    const via = u.radius > 0 ? this.aroundBarracks(u, tx, ty) : null;
+    const via = u.radius > 0 ? this.aroundGates(u, tx, ty) : null;
     this.moveToward(u, via?.x ?? tx, via?.y ?? ty, speed, dt);
   }
 
@@ -1786,21 +1769,21 @@ export class Simulation {
 
   /**
    * Cel mai apropiat inamic pe care îl vede unitatea (unitate sau clădire, după distanța dintre margini)
-   * și la care poate ajunge: unitățile nu calcă pe iarbă și nu trec prin zid, deci un inamic de pe alt culoar
+   * și la care poate ajunge: unitățile nu calcă pe iarbă, deci un inamic de pe alt culoar
    * (peste iarbă) e ignorat, dacă nu e deja în raza de tragere.
    * Excepție: mașinile de asediu trag în clădiri de câte ori au una în rază, fiindcă pentru asta există.
-   * Castelul poate fi atacat doar după ce o poartă a cetății a fost deschisă (ambele ei turnuri distruse).
+   * Clădirile unei cetăți se atacă pe rând (vezi attackable). Cine a ajuns pe terenul cetății vede toate clădirile care
+   * pot fi atacate, oricât de departe, ca să nu stea degeaba lângă un castel încă apărat.
    * Turnurile rămase în picioare ale unui jucător eliminat sunt și ele ținte (aduc aur celui care le dărâmă).
    */
   private findTarget(u: Unit, aggro: number): Target | null {
     const buildings: { t: Target; g: number }[] = [];
     for (const p of this.players) {
       if (p.slot === u.owner) continue;
-      const list: Building[] = [...p.towers, ...p.barracks].filter((b) => b.alive);
-      if (p.castle.alive && this.castleExposed(p.slot)) list.push(p.castle);
-      for (const b of list) {
+      const inside = p.castle.alive && dist(u, p.castle) <= BASE.groundRadius;
+      for (const b of [...p.towers, ...p.barracks, p.castle]) {
         const g = this.gap(u, b);
-        if (g <= aggro) buildings.push({ t: b, g });
+        if ((inside || g <= aggro) && this.attackable(b)) buildings.push({ t: b, g });
       }
     }
     const byGap = (a: { g: number }, b: { g: number }) => a.g - b.g;
@@ -1817,46 +1800,26 @@ export class Simulation {
     return null;
   }
 
-  /** True dacă unitatea poate lovi ținta: e deja în raza ei de tragere, sau poate merge până la ea. */
+  /**
+   * True dacă unitatea poate lovi ținta: e deja în raza ei de tragere, sau poate merge până la ea.
+   * O clădire apărată de altele nu poate fi lovită (de exemplu castelul, după ce o baracă a fost reclădită).
+   */
   private canEngage(u: Unit, t: Target, gap: number): boolean {
+    if (t.isBuilding && !this.attackable(t)) return false;
     if (isRangedKind(u.kind) && gap <= u.stats.range) return true;
-    return this.walkLineClear(u, t, u.owner);
+    return this.walkLineClear(u, t);
   }
 
-  /** True dacă drumul în linie dreaptă de la `from` până la marginea țintei rămâne pe teren de mers și nu trece prin zid. */
-  private walkLineClear(from: Vec & { radius: number }, t: { x: number; y: number; radius: number }, owner: number): boolean {
+  /** True dacă drumul în linie dreaptă de la `from` până la marginea țintei rămâne pe teren de mers. */
+  private walkLineClear(from: Vec, t: { x: number; y: number; radius: number }): boolean {
     const d = dist(from, t);
     const len = Math.max(0, d - t.radius);
     const steps = Math.ceil(len / 8);
     for (let i = 1; i <= steps; i++) {
       const k = (i / steps) * (len / (d || 1));
-      const p = { x: from.x + (t.x - from.x) * k, y: from.y + (t.y - from.y) * k };
-      if (!onWalkableGround(p) || this.wallAt(p, from.radius, owner)) return false;
+      if (!onWalkableGround({ x: from.x + (t.x - from.x) * k, y: from.y + (t.y - from.y) * k })) return false;
     }
     return true;
-  }
-
-  /**
-   * Dacă un cerc de rază r cu centrul în p atinge zidul unei cetăți (în afara porților pe care le poate folosi),
-   * întoarce cetatea și dacă cercul e pe partea dinăuntru a zidului. Porțile proprii sunt mereu deschise;
-   * porțile unei cetăți inamice se deschid când ambele turnuri care le păzesc au fost distruse.
-   */
-  private wallAt(p: Vec, r: number, owner: number): { slot: number; inside: boolean } | null {
-    for (const pl of this.players) {
-      if (!pl.castle.alive) continue;
-      const dx = p.x - pl.castle.x;
-      const dy = p.y - pl.castle.y;
-      const d = Math.hypot(dx, dy);
-      if (Math.abs(d - BASE.wallRadius) >= BASE.wallHalfThickness + r) continue;
-      const inGate = pl.gates.some(
-        (g, i) =>
-          dx * g.dir.x + dy * g.dir.y > 0 &&
-          Math.abs(-dx * g.dir.y + dy * g.dir.x) <= LANE_WIDTH / 2 - r &&
-          (pl.slot === owner || this.gateOpen(pl.slot, i)),
-      );
-      if (!inGate) return { slot: pl.slot, inside: d < BASE.wallRadius };
-    }
-    return null;
   }
 
   private moveToward(u: { x: number; y: number }, tx: number, ty: number, speed: number, dt: number): void {
@@ -2021,7 +1984,7 @@ export class Simulation {
     if (attacker.castle.alive) this.earn(attacker, bounty);
     if (t.isBuilding && t.type === 'tower') {
       attacker.stats.towersDestroyed++;
-      this.events.push({ type: 'towerDestroyed', slot: t.owner, by });
+      this.events.push({ type: 'towerDestroyed', slot: t.owner, lane: this.players[t.owner].gates[(t as Tower).gate].lane, by });
     } else if (t.isBuilding && t.type === 'barracks') {
       attacker.stats.barracksDestroyed++;
       this.events.push({ type: 'barracksDestroyed', slot: t.owner, lane: (t as Barracks).lane, by });
@@ -2089,8 +2052,8 @@ export class Simulation {
   // ---------------------------------------------------------------- coliziuni
 
   /**
-   * Împinge unitățile suprapuse una de alta și le ține în afara clădirilor, de partea lor a zidului
-   * și pe teren de mers (culoare, piața din centru, terenul cetăților), nu pe iarbă.
+   * Împinge unitățile suprapuse una de alta și le ține în afara clădirilor și pe teren de mers
+   * (culoare, piața din centru, terenul cetăților până la zidul din spate), nu pe iarbă.
    */
   private separate(): void {
     this.grid.clear();
@@ -2132,17 +2095,6 @@ export class Simulation {
           }
         }
       }
-      // Zidul: unitatea rămâne de partea pe care se afla.
-      const wall = this.wallAt(u, u.radius, u.owner);
-      if (wall) {
-        const c = this.players[wall.slot].castle;
-        const dx = u.x - c.x;
-        const dy = u.y - c.y;
-        const d = Math.hypot(dx, dy) || 1;
-        const to = wall.inside ? BASE.wallRadius - BASE.wallHalfThickness - u.radius : BASE.wallRadius + BASE.wallHalfThickness + u.radius;
-        u.x = c.x + (dx / d) * to;
-        u.y = c.y + (dy / d) * to;
-      }
       const ground = clampToWalkable(u, u.radius);
       u.x = Math.max(u.radius, Math.min(WORLD_SIZE - u.radius, ground.x));
       u.y = Math.max(u.radius, Math.min(WORLD_SIZE - u.radius, ground.y));
@@ -2164,27 +2116,26 @@ const BUILDING_BOUNTY: Record<Building['type'], number> = {
 
 /**
  * Dacă drumul drept de la `u` la (tx, ty) trece prin corpul clădirii `b` (cu `margin` în plus), întoarce un punct de pe
- * partea clădirii unde e deja unitatea; altfel null. Punctul e la `reach` × distanța minimă, iar pe măsură ce unitatea
- * înaintează se mută odată cu ea, deci unitatea ocolește clădirea pe margine.
+ * partea clădirii unde e deja unitatea, sau de pe partea dinspre `toward`; altfel null. Punctul e la `reach` × distanța
+ * minimă, iar pe măsură ce unitatea înaintează se mută odată cu ea, deci unitatea ocolește clădirea pe margine.
  */
-function sidestep(u: Vec & { radius: number }, b: Building, tx: number, ty: number, margin: number, reach: number): Vec | null {
+function sidestep(u: Vec & { radius: number }, b: Building, tx: number, ty: number, margin: number, reach: number, toward?: Vec): Vec | null {
   const dx = tx - u.x;
   const dy = ty - u.y;
   const len = Math.hypot(dx, dy);
   if (len < 1) return null;
   const clear = b.radius + u.radius + margin;
+  /** De ce parte a drumului e un punct, și cât de departe de el. */
+  const sideOf = (p: Vec) => ((p.x - u.x) * dy - (p.y - u.y) * dx) / len;
   // Cât de departe, pe drum, e punctul cel mai apropiat de clădire, și cât de aproape trece drumul de centrul ei.
   const along = ((b.x - u.x) * dx + (b.y - u.y) * dy) / len;
   if (along <= 0 || along >= len) return null;
-  const side = ((b.x - u.x) * dy - (b.y - u.y) * dx) / len;
+  const side = sideOf(b);
   if (Math.abs(side) >= clear) return null;
-  // Ocolește pe partea pe care e deja (la egalitate, pe o parte fixă).
-  const sign = side > 0 ? 1 : -1;
+  // Fără `toward`, ocolește pe partea pe care e deja (la egalitate, pe o parte fixă).
+  const sign = (toward ? side > sideOf(toward) : side > 0) ? 1 : -1;
   return { x: b.x - (dy / len) * clear * sign * reach, y: b.y + (dx / len) * clear * sign * reach };
 }
-
-/** Punctul din listă cel mai apropiat de `from`. */
-const nearest = (from: Vec, points: readonly Vec[]): Vec => points.reduce((a, b) => (dist(from, b) < dist(from, a) ? b : a));
 
 /** Culori de rezervă pentru jucătorii care au aceeași civilizație cu altcineva. */
 const EXTRA_COLORS = ['#e67e22', '#1abc9c', '#ecf0f1', '#e84393'];

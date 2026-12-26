@@ -45,9 +45,9 @@ describe('efecte sonore: ce eveniment ce sunet pornește', () => {
   });
 
   it('turnul tău sau dărâmat de tine se aude tare, cel dintre alții mai încet', () => {
-    expect(soundsFor({ type: 'towerDestroyed', slot: ME, by: 0 }, ME)[0].gain).toBe(1);
-    expect(soundsFor({ type: 'towerDestroyed', slot: 1, by: ME }, ME)[0].gain).toBe(1);
-    expect(soundsFor({ type: 'towerDestroyed', slot: 1, by: 3 }, ME)[0].gain).toBeLessThan(1);
+    expect(soundsFor({ type: 'towerDestroyed', slot: ME, lane: 1, by: 0 }, ME)[0].gain).toBe(1);
+    expect(soundsFor({ type: 'towerDestroyed', slot: 1, lane: 3, by: ME }, ME)[0].gain).toBe(1);
+    expect(soundsFor({ type: 'towerDestroyed', slot: 1, lane: 3, by: 3 }, ME)[0].gain).toBeLessThan(1);
     // Baraca se aude la fel când cade; reclădirea, ca o cumpărătură (doar pentru tine).
     expect(soundsFor({ type: 'barracksDestroyed', slot: ME, lane: 0, by: 0 }, ME)).toEqual([{ id: 'tower', gain: 1 }]);
     expect(soundsFor({ type: 'barracksRebuilt', slot: ME, lane: 0 }, ME)).toEqual([{ id: 'coin', gain: 1 }]);

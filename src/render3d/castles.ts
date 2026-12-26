@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { BARRACKS, BASE, CASTLE, LANE_WIDTH, TOWER } from '../game/config';
-import { CENTER, laneName } from '../game/map';
+import { BARRACKS, CASTLE, TOWER } from '../game/config';
+import { BACK_WALL, backOf, CENTER, laneName } from '../game/map';
 import type { Building, PlayerState } from '../game/sim';
 import { ARCHITECTURE } from './architecture';
 import { wx, wz } from './coords';
@@ -12,7 +12,7 @@ const HP_COLORS = { good: 0x4cd137, mid: 0xfbc531, low: 0xe84118 };
 const COLLAPSE_TIME = 1.5;
 
 /**
- * Cetatea unui imperiu: castelul, zidul cu porți, turnurile care le păzesc și barăcile dintre ele.
+ * Cetatea unui imperiu: castelul, pe fiecare culoar două turnuri și baraca dintre ele, iar în spate zidul.
  * Fiecare imperiu are clădirile lui (architecture.ts); steagurile și acoperișurile sunt în culoarea jucătorului.
  */
 export class CastleView {
@@ -22,13 +22,17 @@ export class CastleView {
   private readonly monument: MonumentView;
 
   /** `mine`: cetatea jucătorului din acest browser (are raza de atac și numele barăcilor); `tag` apare lângă nume. */
-  constructor(player: PlayerState, mine: boolean, tag: string) {
+  constructor(
+    private readonly player: PlayerState,
+    mine: boolean,
+    tag: string,
+  ) {
     const c = player.castle;
     this.group.position.set(wx(c.x), 0, wz(c.y));
     const style = ARCHITECTURE[player.civ.id];
     const material = new THREE.MeshLambertMaterial({ vertexColors: true });
 
-    // Zidul și stâlpii porților: nu se dărâmă (doar turnurile, barăcile și castelul).
+    // Zidul nu se dărâmă (doar turnurile, barăcile și castelul).
     const wall = new THREE.Mesh(buildWall(player), material);
     wall.castShadow = true;
     wall.receiveShadow = true;
@@ -75,7 +79,7 @@ export class CastleView {
   }
 
   update(dt: number): void {
-    for (const b of this.buildings) b.update(dt);
+    for (const b of this.buildings) b.update(dt, this.player.castle.alive);
     this.monument.update(dt);
   }
 
@@ -106,7 +110,7 @@ interface BuildingLook {
   /** Numele de deasupra ei și înălțimea literelor (fără nume, doar bara de viață, după ce e lovită). */
   name?: string;
   nameH?: number;
-  /** Ce scrie pe ruine, în locul numelui. */
+  /** Ce scrie pe ruine, în locul numelui (cât timp castelul e în picioare, deci se mai poate face ceva cu ele). */
   ruinsName?: string;
 }
 
@@ -169,10 +173,10 @@ class BuildingView {
     };
     this.label = label(look.name, barY + this.barH + (look.nameH ?? 0) * 0.85);
     this.ruinsLabel = label(look.ruinsName, 34);
-    this.update(0);
+    this.update(0, true);
   }
 
-  update(dt: number): void {
+  update(dt: number, castleAlive: boolean): void {
     const { b, look } = this;
     this.collapse = THREE.MathUtils.clamp(this.collapse + (b.alive ? -dt : dt) / COLLAPSE_TIME, 0, 1);
     // Clădirea se prăbușește în pământ, apoi rămân doar ruinele; reclădită, iese la loc din ele.
@@ -191,7 +195,7 @@ class BuildingView {
     this.hpFill.scale.set(look.barW * frac, this.barH, 1);
     this.hpFill.center.set(0.5 / Math.max(frac, 0.005), 0.5);
     this.hpFillMat.color.setHex(frac > 0.6 ? HP_COLORS.good : frac > 0.3 ? HP_COLORS.mid : HP_COLORS.low);
-    if (this.ruinsLabel) this.ruinsLabel.visible = !b.alive;
+    if (this.ruinsLabel) this.ruinsLabel.visible = !b.alive && castleAlive;
     if (!this.label) return;
     this.label.visible = b.alive || !this.ruinsLabel;
     this.label.material.opacity = b.alive ? 1 : 0.55;
@@ -210,23 +214,19 @@ function buildRubble(size: number, [a, b]: [number, number]): THREE.BufferGeomet
   return merge(parts);
 }
 
-/** Zidul rotund al cetății, cu câte o poartă (deschidere între doi stâlpi) pentru fiecare culoar. */
+/** Zidul din spatele castelului, pe partea fără culoar: un arc de cerc între cele două turnuri din spate. */
 function buildWall(player: PlayerState): THREE.BufferGeometry {
   const style = ARCHITECTURE[player.civ.id];
-  const R = BASE.wallRadius;
-  const gateHalfAngle = Math.asin(LANE_WIDTH / 2 / R);
-  const gateAngles = player.gates.map((g) => Math.atan2(g.dir.y, g.dir.x));
-  const angleDiff = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
-  /** Pune piesele pe cerc, la unghiul `a`, cu fața în afară. */
-  const onRing = (parts: THREE.BufferGeometry[], a: number) => parts.map((p) => place(p, Math.cos(a) * R, 0, Math.sin(a) * R, 0, -a));
-  const N = 96;
-  const segLen = ((2 * Math.PI * R) / N) * 1.04;
+  const { radius, halfAngle } = BACK_WALL;
+  const back = backOf(player.castle);
+  const from = Math.atan2(back.y, back.x) - halfAngle;
+  const segments = Math.round((2 * halfAngle * radius) / 8);
+  const step = (2 * halfAngle) / segments;
   const parts: THREE.BufferGeometry[] = [];
-  for (let i = 0; i < N; i++) {
-    const a = ((i + 0.5) / N) * Math.PI * 2;
-    if (!gateAngles.some((g) => angleDiff(a, g) < gateHalfAngle)) parts.push(...onRing(style.wall(segLen, i), a));
+  for (let i = 0; i < segments; i++) {
+    const a = from + (i + 0.5) * step;
+    for (const p of style.wall(step * radius * 1.04, i)) parts.push(place(p, Math.cos(a) * radius, 0, Math.sin(a) * radius, 0, -a));
   }
-  for (const g of gateAngles) for (const s of [-1, 1]) parts.push(...onRing(style.gatePost(player.color), g + s * (gateHalfAngle + 0.02)));
   return merge(parts);
 }
 

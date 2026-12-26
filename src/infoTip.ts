@@ -69,13 +69,15 @@ function place(): void {
   const vw = document.documentElement.clientWidth;
   const vh = window.innerHeight;
   pop.style.maxWidth = `${Math.min(300, vw - 2 * margin)}px`;
+  // Măsurat de la marginea din stânga: lângă cea din dreapta s-ar îngusta, iar textul ar ieși mai înalt decât e.
+  pop.style.left = '0';
   const w = pop.offsetWidth;
   const h = pop.offsetHeight;
   const left = Math.max(margin, Math.min(r.left + r.width / 2 - w / 2, vw - w - margin));
   let top = r.bottom + 6;
   if (top + h > vh - margin && r.top - 6 - h >= margin) top = r.top - 6 - h;
   pop.style.left = `${left}px`;
-  pop.style.top = `${Math.max(margin, top)}px`;
+  pop.style.top = `${Math.max(margin, Math.min(top, vh - h - margin))}px`;
 }
 
 /** Dacă explicația deschisă s-a schimbat între timp (de exemplu după un upgrade), o actualizăm. */

@@ -18,7 +18,7 @@ export const FIRST_WAVE_DELAY = 3;
 export const WAVE_INTERVAL = 18;
 
 export const CASTLE = {
-  hp: 5000,
+  hp: 3000,
   armor: 4,
   radius: 50,
   damage: 30,
@@ -27,25 +27,23 @@ export const CASTLE = {
 };
 
 /**
- * Cetatea: zidul din jurul castelului, cu câte o poartă pentru fiecare culoar.
- * Fiecare poartă e păzită de două turnuri de apărare, în fața zidului, de o parte și de alta a culoarului,
- * iar între ele, pe mijlocul culoarului, stă baraca din care ies valurile lui (BARRACKS).
- * Castelul nu poate fi atacat cât timp toate porțile sunt închise (adică fiecare poartă mai are cel puțin un turn).
+ * Cetatea: fiecare culoar care pleacă din castel are o poartă, adică două turnuri de apărare de o parte și de alta a lui
+ * și, între ele, pe mijlocul culoarului, baraca din care ies valurile lui (BARRACKS).
+ * O cetate se cucerește pe rând, pe oricare culoar: întâi cele două turnuri, apoi baraca dintre ele, apoi castelul.
+ * Zid are doar în spate, pe partea fără culoar, între cele două turnuri de acolo (BACK_WALL în map.ts).
  */
 export const BASE = {
-  /** Raza zidului (de la centrul castelului). */
-  wallRadius: 120,
-  /** Jumătate din grosimea zidului. */
+  /** Cât de departe de castel, pe culoar, stau turnurile porții și baraca dintre ele. */
+  gateDistance: 140,
+  /** Cât loc de trecere rămâne între baracă și fiecare turn (încap două unități una lângă alta). */
+  gatePassage: 26,
+  /** Jumătate din grosimea zidului din spate. */
   wallHalfThickness: 5,
   /**
    * Raza terenului bătătorit din jurul cetății, pe care se poate merge (ca pe culoare). Între turnuri și marginea lui
    * trebuie să încapă și cel mai lat erou; altfel, cine rămâne între două porți se blochează în turnul din drum.
    */
-  groundRadius: 208,
-  /** Cât de departe de zid, pe culoar, stau turnurile porții și baraca dintre ele. */
-  towerAhead: 38,
-  /** Cât loc de trecere rămâne între baracă și fiecare turn (încap două unități una lângă alta). */
-  gatePassage: 26,
+  groundRadius: 190,
   /**
    * Cât timp e un inamic mai aproape de atât de castel (pe terenul cetății sau chiar lângă el), valurile nu mai ies prin
    * fața barăcilor, ci se adună în curte, lângă castel, și apără cetatea înainte să plece.
@@ -54,7 +52,7 @@ export const BASE = {
 };
 
 export const TOWER = {
-  hp: 1800,
+  hp: 1400,
   armor: 5,
   radius: 15,
   damage: 22,
@@ -64,12 +62,13 @@ export const TOWER = {
 
 /**
  * Barăcile: câte una pe fiecare culoar, între cele două turnuri ale porții. Din ele ies valurile, iar unitățile
- * cumpărate la o baracă vin doar pe culoarul ei. Nu trag, dar pot fi atacate. O baracă distrusă nu mai trimite
- * valuri până nu e reclădită cu aur (doar „Reinforcements” mai vine pe culoarul ei, din castel); ce s-a cumpărat la ea
- * se păstrează.
+ * cumpărate la o baracă vin doar pe culoarul ei. Nu trag, dar pot fi atacate după ce cad turnurile lor, și apără la
+ * rândul lor castelul. O baracă distrusă nu mai trimite valuri până nu e reclădită cu aur (doar „Reinforcements” mai
+ * vine pe culoarul ei, din castel); ce s-a cumpărat la ea se păstrează.
  */
 export const BARRACKS = {
-  hp: 3000,
+  // Stă între turnuri și castel, deci prelungește fiecare asalt: cu 3000, meciurile între calculatoare țineau cu 3 minute mai mult.
+  hp: 1500,
   armor: 4,
   radius: 26,
   /** Aurul pentru reclădirea unei barăci distruse (vine înapoi cu toată viața). */

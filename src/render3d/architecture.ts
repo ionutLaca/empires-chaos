@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { CivId } from '../game/civs';
 import { paint, place } from './materials';
 
-// Cum arată clădirile fiecărui imperiu: castelul, turnurile porților, barăcile și zidul. Sunt făcute din piese simple
+// Cum arată clădirile fiecărui imperiu: castelul, turnurile, barăcile și zidul din spate. Sunt făcute din piese simple
 // (cutii, trunchiuri de piramidă, stâlpi), după clădiri adevărate ale vremii, scrise la fiecare imperiu.
 // Funcțiile întorc piese gata colorate, cu baza la y = 0 și cu fața spre +X (spre culoar, de unde vin inamicii).
 // `team` e culoarea jucătorului: ea colorează steagurile și, amestecată cu culoarea materialului, acoperișurile.
@@ -17,10 +17,8 @@ export interface Architecture {
   tower(team: number): Part[];
   /** Baraca, desenată pentru o rază de 26 (BARRACKS.radius). */
   barracks(team: number): Part[];
-  /** O bucată din zidul cetății: `len` e lungimea ei (pe z), `i` al câtelea segment e; +X e spre în afară. */
+  /** O bucată din zidul din spatele castelului: `len` e lungimea ei (pe z), `i` al câtelea segment e; +X e spre în afară. */
   wall(len: number, i: number): Part[];
-  /** Stâlpul din capătul zidului, la marginea unei porți. */
-  gatePost(team: number): Part[];
   /** Culorile ruinelor rămase după o clădire distrusă. */
   rubble: [number, number];
 }
@@ -198,12 +196,6 @@ const ROMANS: Architecture = {
     box(12.4, 1.6, len, 0, 32.4, 0, ROMAN.stoneDark),
     ...(i % 2 === 0 ? [box(3, 5.5, len * 0.72, 4.6, 34, 0, ROMAN.stone)] : []),
   ],
-  gatePost: () => [
-    box(20, 46, 20, 0, 0, 0, ROMAN.stone),
-    ...[15, 31].map((y) => box(20.6, 1.8, 20.6, 0, y, 0, ROMAN.brick)),
-    box(22.6, 2.4, 22.6, 0, 46, 0, ROMAN.stoneDark),
-    ...onFourSides(() => [box(0.8, 6, 3, 10.1, 35, 0, DARK), ...[-9.4, -3.2, 3.2].map((z) => box(2.6, 4.6, 3.8, 9.8, 48.4, z, ROMAN.stone))]),
-  ],
   rubble: [ROMAN.stoneDark, ROMAN.brick],
 };
 
@@ -344,12 +336,6 @@ const DACIANS: Architecture = {
     // parapet din pari ascuțiți
     ...[-1, 0, 1].map((k) => stake(len / 6, 12 + ((i + k + 1) % 2) * 1.3, 3.6, 21, (k * len) / 3, (i + k) % 2 ? WOOD : 0x7d5936)),
   ],
-  gatePost: (team) => [
-    ...murus(20, 28, 20, 0, 0, 0),
-    box(23, 1.8, 23, 0, 28, 0, WOOD),
-    ...timberFrame(16, 9, 16, 0, 29.8, 0),
-    ...layeredRoof(26, 16, 26, 1.5, 0, 38.8, 0, team, 3),
-  ],
   rubble: [DACIAN.stoneDark, WOOD],
 };
 
@@ -451,7 +437,6 @@ const EGYPTIANS: Architecture = {
     // contraforturi pătrate din loc în loc
     ...(i % 6 === 3 ? [taper(10, 35, len * 1.2, 7.4, len, 6.4, 0, 0, EGYPT.lime), box(8.4, 1.6, len * 1.1, 6, 34.6, 0, EGYPT.shade)] : []),
   ],
-  gatePost: (team) => pylon(20, 46, 20, 2.4, 0, 0, 0, team),
   rubble: [EGYPT.shade, EGYPT.brick],
 };
 
@@ -584,13 +569,6 @@ const VIKINGS: Architecture = {
       return stake(len / 6 + 0.1, h, 3.6, 0, (k * len) / 3, (i + k) % 2 ? VIKING.oak : 0x7c5835);
     }),
     ...[12, 25].map((y) => box(1.4, 2, len, 5.2, y, 0, VIKING.oakDark)),
-  ],
-  gatePost: (team) => [
-    taper(20, 38, 20, 16, 16, 0, 0, 0, VIKING.oak),
-    ...onFourSides(() => [box(2.4, 44, 2.4, 9, 0, 9, VIKING.oakDark), ...shield(4, 9.4, 28, 0, team)]),
-    box(21, 1.8, 21, 0, 38, 0, VIKING.oakDark),
-    ...onFourSides(() => [box(1.4, 5, 20, 9.6, 39.8, 0, VIKING.oak)]),
-    ...turn(dragon(0, 43, 9, 1, 1.4), Math.PI / 2),
   ],
   rubble: [VIKING.oakDark, WOOD],
 };

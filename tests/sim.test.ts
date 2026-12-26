@@ -5,7 +5,7 @@ import { BARRACKS, BASE, BUILDING_DAMAGE_BY_CLASS, CASTLE, CASTLE_WRATH, MAP_MAR
 import { ECONOMY, EFFECTS, LEVY_ORDER, UPGRADE_BY_ID, type BarracksUpgradeId } from '../src/game/economy';
 import { HERO, HEROES, HERO_LEVELS, heroDamageFactor, heroHpFactor, heroRespawnTime, heroXpToNext, scaleEffect } from '../src/game/heroes';
 import type { Personality } from '../src/game/ai';
-import { CASTLE_POS, CENTER, CENTER_NODE, LANE_EDGES, NODES, baseGates, distToSegment, laneRoute, laneTargets, onWalkableGround, shortestPath } from '../src/game/map';
+import { BACK_WALL, CASTLE_POS, CENTER, CENTER_NODE, LANE_EDGES, NODES, backOf, baseGates, clampToWalkable, distToSegment, laneRoute, laneTargets, onWalkableGround, shortestPath } from '../src/game/map';
 import { FORMATIONS, FORMATION_IDS, formationGold, formationRanks, type FormationId, type FormationPick } from '../src/game/formations';
 import { Simulation, playerLooks } from '../src/game/sim';
 
@@ -45,6 +45,18 @@ function nextWave(sim: Simulation, slot: number): Map<number, UnitKind[]> {
 function razeBarracks(sim: Simulation, slot: number, lane: number): void {
   Object.assign(sim.barracksOf(slot, lane)!, { hp: 0, alive: false });
 }
+
+/** Cucerește culoarele unei cetăți (toate, sau doar unul): turnurile și baraca dintre ele. De acum castelul poate fi atacat. */
+function breach(sim: Simulation, slot: number, lane?: number): void {
+  for (const b of sim.players[slot].barracks) {
+    if (lane !== undefined && b.lane !== lane) continue;
+    razeTowers(sim, slot, b.gate);
+    razeBarracks(sim, slot, b.lane);
+  }
+}
+
+/** Curtea unei cetăți: locul din jurul castelului, până la barăci. */
+const COURTYARD = BASE.gateDistance - BARRACKS.radius;
 
 /** humanSlot -1 = toți jucătorii sunt controlați de calculator. */
 function runToEnd(civs: CivId[], seed: number, maxMinutes = 40, humanSlot = -1): Simulation {
@@ -390,9 +402,9 @@ describe('mișcarea unităților', () => {
     expect(me.target).toBe(near);
   });
 
-  it('cel mai apropiat poate fi și un castel (după ce o poartă a cetății a fost deschisă)', () => {
+  it('cel mai apropiat poate fi și un castel (după ce un culoar al cetății a fost cucerit)', () => {
     const sim = newSim();
-    razeTowers(sim, 1);
+    breach(sim, 1);
     const c = sim.players[1].castle;
     const me = sim.spawnUnit(0, 'melee', c.x - c.radius - 20, c.y);
     sim.spawnUnit(2, 'melee', c.x - c.radius - 130, c.y + 10);
@@ -401,23 +413,23 @@ describe('mișcarea unităților', () => {
     expect(me.target).toBe(c);
   });
 
-  it('mașinile de asediu aleg clădirile (baraca, turnurile, apoi castelul), chiar dacă o unitate e mai aproape', () => {
+  it('mașinile de asediu aleg clădirile, chiar dacă o unitate e mai aproape', () => {
     const sim = newSim();
     const c = sim.players[1].castle;
     const siege = sim.spawnUnit(0, 'siege', c.x - c.radius - 160, c.y);
     sim.spawnUnit(2, 'melee', c.x - c.radius - 185, c.y);
-    siege.retargetIn = 0;
-    sim.step(SIM_DT);
-    // Pe culoarul din mijloc, baraca e clădirea cea mai apropiată; după ea, turnurile de lângă ea.
-    expect(siege.target).toBe(sim.barracksOf(1, 3));
-    razeBarracks(sim, 1, 3);
-    siege.retargetIn = 0;
-    sim.step(SIM_DT);
-    expect(siege.target?.isBuilding && siege.target.type).toBe('tower');
-    razeTowers(sim, 1);
-    siege.retargetIn = 0;
-    sim.step(SIM_DT);
-    expect(siege.target).toBe(c);
+    const next = () => {
+      siege.retargetIn = 0;
+      sim.step(SIM_DT);
+      return siege.target;
+    };
+    // Pe culoarul din mijloc, baraca e cea mai apropiată clădire, dar o apără turnurile de lângă ea.
+    const b = sim.barracksOf(1, 3)!;
+    expect(sim.players[1].towers.filter((t) => t.gate === b.gate)).toContain(next());
+    razeTowers(sim, 1, b.gate);
+    expect(next()).toBe(b);
+    breach(sim, 1);
+    expect(next()).toBe(c);
   });
 
   it('o unitate trasă pe alt culoar continuă pe culoarul unde a ajuns', () => {
@@ -659,11 +671,12 @@ describe('barăcile', () => {
     expect(sim.takeEvents()).toContainEqual({ type: 'upgrade', slot: HUMAN, id: 'attack', level: 1 });
   });
 
-  it('inamicii o atacă; distrusă, aduce aur celui care a dărâmat-o și nu mai trimite valuri', () => {
+  it('după ce îi cad turnurile, inamicii o atacă; distrusă, aduce aur celui care a dărâmat-o și nu mai trimite valuri', () => {
     const sim = newSim();
     sim.nextWaveAt = Infinity;
     const b = sim.barracksOf(1, HUMAN)!;
-    // Un berbec al jucătorului de jos vine pe culoarul spre baza din dreapta și dă întâi de baracă.
+    razeTowers(sim, 1, b.gate);
+    // Un berbec al jucătorului de jos vine pe culoarul spre baza din dreapta.
     const dir = sim.players[1].gates[b.gate].dir;
     const u = sim.spawnUnit(HUMAN, 'siege', b.x + dir.x * 120, b.y + dir.y * 120);
     u.hp = u.maxHp = 1e6;
@@ -728,12 +741,12 @@ describe('barăcile', () => {
     for (const lane of laneTargets(HUMAN)) {
       const group = mine.filter((u) => u.targetBase === lane && u.kind !== 'hero');
       expect(group).toHaveLength(BASE_WAVE);
-      // Restul ies prin fața barăcilor lor, dincolo de zid.
-      const inside = group.every((u) => Math.hypot(u.x - c.x, u.y - c.y) < BASE.wallRadius);
+      // Restul ies prin fața barăcilor lor.
+      const inside = group.every((u) => Math.hypot(u.x - c.x, u.y - c.y) < COURTYARD);
       expect(inside, `culoarul ${lane}`).toBe(lane === 3);
     }
     const hero = sim.heroOf(HUMAN)!;
-    expect(Math.hypot(hero.x - c.x, hero.y - c.y)).toBeLessThan(BASE.wallRadius);
+    expect(Math.hypot(hero.x - c.x, hero.y - c.y)).toBeLessThan(COURTYARD);
   });
 
   it('cât timp cetatea e asediată, valurile se adună în curte, apoi ies pe lângă baracă', () => {
@@ -746,7 +759,7 @@ describe('barăcile', () => {
     sim.step(SIM_DT);
     const mine = () => sim.units.filter((u) => u.owner === HUMAN);
     expect(mine()).toHaveLength(3 * BASE_WAVE);
-    for (const u of mine()) expect(Math.hypot(u.x - c.x, u.y - c.y)).toBeLessThan(BASE.wallRadius);
+    for (const u of mine()) expect(Math.hypot(u.x - c.x, u.y - c.y)).toBeLessThan(COURTYARD);
     enemy.alive = false;
     sim.nextWaveAt = Infinity;
     // Niciun soldat nu rămâne blocat în spatele propriei barăci.
@@ -755,7 +768,7 @@ describe('barăcile', () => {
     for (const u of mine()) expect(Math.hypot(u.x - c.x, u.y - c.y)).toBeGreaterThan(BASE.groundRadius);
   });
 
-  it('la asediu, și un val mare se adună tot în curte, în spatele zidului, apoi iese întreg', () => {
+  it('la asediu, și un val mare se adună tot în curte, apoi iese întreg', () => {
     for (const type of [null, ...FORMATION_IDS]) {
       const sim = newSim();
       const me = sim.players[HUMAN];
@@ -771,7 +784,7 @@ describe('barăcile', () => {
       const comp = waveComposition(30);
       expect(mine).toHaveLength(3 * (comp.melee + comp.ranged + 3 + LEVY_ORDER.length));
       const far = () => mine.map((u) => Math.hypot(u.x - c.x, u.y - c.y));
-      expect(Math.max(...far()), `${type}`).toBeLessThan(BASE.wallRadius);
+      expect(Math.max(...far()), `${type}`).toBeLessThan(COURTYARD);
       for (const u of sim.units) if (u.owner !== HUMAN) u.alive = false;
       run(sim, 25);
       expect(Math.min(...far()), `${type}`).toBeGreaterThan(BASE.groundRadius);
@@ -792,7 +805,7 @@ describe('barăcile', () => {
     for (const lane of laneTargets(HUMAN)) {
       const group = sim.units.filter((u) => u.owner === HUMAN && u.targetBase === lane);
       expect(group).toHaveLength(BASE_WAVE);
-      expect(group.every((u) => Math.hypot(u.x - c.x, u.y - c.y) < BASE.wallRadius), `culoarul ${lane}`).toBe(lane === 0);
+      expect(group.every((u) => Math.hypot(u.x - c.x, u.y - c.y) < COURTYARD), `culoarul ${lane}`).toBe(lane === 0);
     }
   });
 
@@ -819,17 +832,19 @@ describe('barăcile', () => {
     }
   });
 
-  it('cine rămâne lângă zidul propriu, între două porți, iese singur din cetate (nu se blochează în turnuri sau în zid)', () => {
+  it('de oriunde din cetatea proprie, unitățile ies singure (nu se blochează în turnuri sau în colțul dintre turn și zid)', () => {
     const units: [CivId, UnitKind][] = [['romani', 'melee'], ['romani', 'siege'], ['vikingi', 'heavy'], ['romani', 'hero'], ['daci', 'hero'], ['vikingi', 'hero']];
     for (const [civ, kind] of units) {
-      for (const deg of [-165, -130, -75, -60, -45, -30, -15, 20, 50]) {
+      const r = CIVS.find((x) => x.id === civ)!.units[kind].radius;
+      // Unghiul și distanța față de castel: în curte, între castel și zidul din spate (90°), și între porți, pe marginea terenului.
+      const inCourt = [50, 65, 90, 115, 130, 180, -45, -90].map((deg) => [deg, 115]);
+      const onEdge = [-165, -130, -75, -45, -15, 20].map((deg) => [deg, BASE.groundRadius - r - 1]);
+      for (const [deg, from] of [...inCourt, ...onEdge]) {
         for (const through of [false, true]) {
           const sim = new Simulation({ civs: ['romani', 'daci', civ, 'vikingi'], humanSlot: HUMAN, seed: 11, formationEvent: 'off' });
           sim.nextWaveAt = Infinity;
           const c = sim.players[HUMAN].castle;
-          const r = sim.players[HUMAN].civ.units[kind].radius;
           const a = (deg * Math.PI) / 180;
-          const from = BASE.wallRadius + BASE.wallHalfThickness + r + 1;
           const u = sim.spawnUnit(HUMAN, kind, c.x + Math.cos(a) * from, c.y + Math.sin(a) * from);
           if (through) {
             // Drumul trece prin cetatea lui, spre culoarul din partea cealaltă.
@@ -841,7 +856,7 @@ describe('barăcile', () => {
             sim.step(SIM_DT);
             left = Math.hypot(u.x - c.x, u.y - c.y) > BASE.groundRadius + r;
           }
-          expect(left, `${civ} ${kind}, ${deg}°${through ? ', prin cetate' : ''}`).toBe(true);
+          expect(left, `${civ} ${kind}, ${deg}°, la ${from}${through ? ', prin cetate' : ''}`).toBe(true);
         }
       }
     }
@@ -851,7 +866,7 @@ describe('barăcile', () => {
     const sim = newSim();
     sim.nextWaveAt = Infinity;
     const p = sim.players[1];
-    razeTowers(sim, 1);
+    breach(sim, 1, 3);
     p.gold = 10_000;
     p.castle.hp = 1;
     const u = sim.spawnUnit(HUMAN, 'melee', p.castle.x - p.castle.radius - 8, p.castle.y);
@@ -883,7 +898,7 @@ describe('barăcile', () => {
   });
 });
 
-describe('cetățile: zid, porți și turnuri', () => {
+describe('cetățile: turnuri, barăci, castel și zidul din spate', () => {
   const newSim = () => new Simulation({ civs: CIVS4, humanSlot: -1, seed: 11 });
   const run = (sim: Simulation, seconds: number) => {
     for (let i = 0; i < seconds / SIM_DT; i++) sim.step(SIM_DT);
@@ -897,8 +912,7 @@ describe('cetățile: zid, porți și turnuri', () => {
       for (let g = 0; g < 3; g++) expect(p.towers.filter((t) => t.gate === g)).toHaveLength(2);
       for (const t of p.towers) {
         expect(t.hp).toBe(TOWER.hp);
-        // Turnul stă în fața zidului, pe terenul cetății, unde poate fi atacat.
-        expect(Math.hypot(t.x - p.castle.x, t.y - p.castle.y)).toBeGreaterThan(BASE.wallRadius);
+        // Turnul stă pe terenul cetății, unde poate fi atacat.
         expect(onWalkableGround(t)).toBe(true);
       }
     }
@@ -907,55 +921,114 @@ describe('cetățile: zid, porți și turnuri', () => {
     expect(dirs).toEqual(expect.arrayContaining([[1, 0], [-1, 0], [0, 1]]));
   });
 
-  it('castelul nu poate fi atacat până nu cad ambele turnuri ale unei porți', () => {
-    const sim = newSim();
-    const c = sim.players[1].castle;
-    expect(sim.castleExposed(1)).toBe(false);
-    // Un singur turn dărâmat la fiecare poartă nu deschide nimic.
-    for (let g = 0; g < 3; g++) {
-      const t = sim.players[1].towers.find((x) => x.gate === g)!;
-      t.alive = false;
+  it('se atacă pe rând: întâi ambele turnuri ale unui culoar, apoi baraca dintre ele, apoi castelul', () => {
+    for (const kind of UNIT_KINDS) {
+      const sim = new Simulation({ civs: CIVS4, humanSlots: [0, 1, 2, 3], humanSlot: 0, seed: 11, formationEvent: 'off' });
+      sim.nextWaveAt = Infinity;
+      const p = sim.players[1];
+      const b = sim.barracksOf(1, 3)!;
+      const [t1, t2] = p.towers.filter((t) => t.gate === b.gate);
+      const sides = p.towers.filter((t) => t.gate !== b.gate);
+      // Un soldat care nu moare vine pe culoarul din mijloc. Turnurile culoarelor de pe margini nu-l interesează.
+      const u = sim.spawnUnit(3, kind, b.x - 60, b.y);
+      u.hp = u.maxHp = 1e9;
+      const fallen: string[] = [];
+      const all = [p.castle, ...p.towers, ...p.barracks];
+      for (let t = 0; t < 60 && p.castle.alive; t += SIM_DT) {
+        const target = u.target;
+        if (target?.isBuilding && target.alive) {
+          expect(sim.attackable(target), `${kind}: ${target.type}`).toBe(true);
+          target.hp = Math.min(target.hp, 1);
+        }
+        const before = all.filter((x) => x.alive);
+        sim.step(SIM_DT);
+        if (!p.castle.alive) fallen.push('castle');
+        else for (const x of before) if (!x.alive) fallen.push(x === t1 || x === t2 ? 'tower' : x.type);
+      }
+      expect(fallen, kind).toEqual(['tower', 'tower', 'barracks', 'castle']);
+      expect(sides.every((t) => t.alive), kind).toBe(true);
     }
-    expect(sim.castleExposed(1)).toBe(false);
-    // Un arcaș în fața porții (cu baraca ei deja dărâmată), cu castelul în rază, trage în turnul rămas, nu în castel.
-    razeBarracks(sim, 1, 3);
-    const archer = sim.spawnUnit(0, 'ranged', c.x - BASE.wallRadius - 40, c.y);
-    archer.retargetIn = 0;
-    sim.step(SIM_DT);
-    expect(archer.target).not.toBe(c);
-    expect(archer.target?.isBuilding && archer.target.type).toBe('tower');
-    // Ambele turnuri ale porții dinspre centru cad: poarta e deschisă, castelul poate fi atacat.
-    const front = sim.players[1].gates.findIndex((g) => g.dir.x < -0.9);
-    razeTowers(sim, 1, front);
-    expect(sim.gateOpen(1, front)).toBe(true);
-    expect(sim.castleExposed(1)).toBe(true);
-    razeTowers(sim, 1);
-    archer.retargetIn = 0;
-    sim.step(SIM_DT);
-    expect(archer.target).toBe(c);
   });
 
-  it('inamicii nu trec prin zid; intră doar pe o poartă deschisă', () => {
-    const sim = newSim();
-    sim.nextWaveAt = Infinity; // fără valuri, ca unitatea să nu se oprească să lupte
-    const c = sim.players[0].castle;
-    // O unitate a bazei de jos, pe terenul cetății de sus, în spatele zidului (unde nu e nicio poartă).
-    const u = sim.spawnUnit(2, 'melee', c.x, c.y - BASE.wallRadius - 20);
-    // Castelul și turnurile trag în ea; aici ne interesează doar pe unde poate merge.
-    u.hp = 1e6;
-    u.maxHp = 1e6;
-    u.path = [NODES[0]];
-    u.segmentStart = { x: u.x, y: u.y };
-    u.waypoint = 0;
-    u.targetBase = 0;
-    run(sim, 3);
-    expect(Math.hypot(u.x - c.x, u.y - c.y)).toBeGreaterThan(BASE.wallRadius);
-    // Cu turnurile și barăcile dărâmate, ocolește zidul și intră pe poartă până la castel.
-    razeTowers(sim, 0);
-    for (const lane of laneTargets(0)) razeBarracks(sim, 0, lane);
-    run(sim, 20);
-    expect(u.alive).toBe(true);
-    expect(Math.hypot(u.x - c.x, u.y - c.y)).toBeLessThan(BASE.wallRadius);
+  it('un turn în picioare apără baraca și castelul, iar o baracă reclădită apără din nou castelul', () => {
+    const sim = new Simulation({ civs: CIVS4, humanSlot: 1, seed: 11, formationEvent: 'off' });
+    sim.nextWaveAt = Infinity;
+    const p = sim.players[1];
+    const b = sim.barracksOf(1, 3)!;
+    // Câte un turn dărâmat la fiecare poartă nu deschide nimic.
+    for (const g of [0, 1, 2]) p.towers.find((t) => t.gate === g)!.alive = false;
+    expect([...p.barracks, p.castle].some((x) => sim.attackable(x))).toBe(false);
+    // Un arcaș cu castelul și baraca în rază trage în turnul rămas.
+    const archer = sim.spawnUnit(0, 'ranged', b.x + b.radius + 12, b.y);
+    archer.hp = archer.maxHp = 1e9;
+    const target = () => {
+      archer.retargetIn = 0;
+      sim.step(SIM_DT);
+      return archer.target;
+    };
+    const last = p.towers.find((t) => t.gate === b.gate && t.alive)!;
+    expect(target()).toBe(last);
+    last.alive = false;
+    expect(sim.gateOpen(1, b.gate)).toBe(true);
+    expect([sim.attackable(b), sim.castleExposed(1)]).toEqual([true, false]);
+    expect(target()).toBe(b);
+    razeBarracks(sim, 1, 3);
+    expect(sim.castleExposed(1)).toBe(true);
+    expect(target()).toBe(p.castle);
+    // Reclădită (aici, direct), castelul nu mai poate fi atacat: arcașul se întoarce la ea.
+    Object.assign(b, { hp: b.maxHp, alive: true });
+    expect([sim.attackable(b), sim.castleExposed(1)]).toEqual([true, false]);
+    expect(target()).toBe(b);
+  });
+
+  it('zidul e doar în spatele castelului, pe partea fără culoar, între cele două turnuri de acolo', () => {
+    for (const [slot, c] of CASTLE_POS.entries()) {
+      const back = backOf(c);
+      const at = (angle: number, d: number) => {
+        const a = Math.atan2(back.y, back.x) + angle;
+        return { x: c.x + Math.cos(a) * d, y: c.y + Math.sin(a) * d };
+      };
+      const gates = baseGates(slot);
+      for (const side of [-1, 1]) {
+        const end = at(side * BACK_WALL.halfAngle, BACK_WALL.radius);
+        expect(Math.min(...gates.flatMap((g) => g.towers).map((t) => dist2(t, end)))).toBeCloseTo(0);
+      }
+      for (const g of gates) expect(g.dir.x * back.x + g.dir.y * back.y).toBeLessThan(0.01);
+      // În curte se poate merge până la zid, dincolo de el nu; în față, până la marginea terenului.
+      for (const k of [-0.95, -0.5, 0, 0.5, 0.95]) {
+        const a = k * BACK_WALL.halfAngle;
+        const face = BACK_WALL.radius - BASE.wallHalfThickness;
+        expect(onWalkableGround(at(a, face - 1))).toBe(true);
+        expect(onWalkableGround(at(a, face + 1))).toBe(false);
+        // Cine e împins în zid rămâne de partea lui, lângă locul unde era.
+        const pushed = clampToWalkable(at(a, face + 2), 5);
+        expect(dist2(pushed, at(a, face - 5))).toBeLessThan(0.01);
+        expect(onWalkableGround(at(Math.PI + a, BASE.groundRadius - 1))).toBe(true);
+      }
+      // Lângă capătul zidului, cine vine dinspre culoar nu e trecut prin zid, dincolo de el.
+      for (const side of [-1, 1]) {
+        const out = at(side * (BACK_WALL.halfAngle - 0.03), BASE.groundRadius - 6);
+        const back1 = clampToWalkable(out, 5);
+        expect(onWalkableGround(back1, 5)).toBe(true);
+        expect(dist2(back1, out)).toBeLessThan(10);
+      }
+    }
+  });
+
+  it('cine a ajuns în cetatea inamică găsește mereu ceva de atacat, oriunde ar fi', () => {
+    // Orice amestec de turnuri dărâmate (dar cu castelul încă apărat), de jur împrejurul castelului și lângă zidul din spate.
+    for (let mask = 0; mask < 64; mask++) {
+      const sim = new Simulation({ civs: CIVS4, humanSlots: [0, 1, 2, 3], humanSlot: 0, seed: 11, formationEvent: 'off' });
+      sim.nextWaveAt = Infinity;
+      const p = sim.players[2];
+      p.towers.forEach((t, i) => (t.alive = !(mask & (1 << i))));
+      const units = [0, 60, 120, 180, 240, 300].flatMap((deg) =>
+        [70, 125].map((d) => sim.spawnUnit(0, 'melee', p.castle.x + Math.cos((deg * Math.PI) / 180) * d, p.castle.y + Math.sin((deg * Math.PI) / 180) * d)),
+      );
+      for (const u of units) u.retargetIn = 0;
+      sim.step(SIM_DT);
+      for (const u of units) expect(u.target?.isBuilding && sim.attackable(u.target), `turnuri ${mask.toString(2)}`).toBe(true);
+    }
   });
 
   it('unitățile nu calcă pe iarbă: rămân pe culoare, în piața din centru sau pe terenul cetăților', () => {
@@ -1425,7 +1498,7 @@ describe('eroii', () => {
   it('la clădiri, distanța se măsoară până la marginea lor: castelul dărâmat de soldații lui', () => {
     for (const inside of [true, false]) {
       const sim = human0();
-      razeTowers(sim, 1);
+      breach(sim, 1);
       const c = sim.players[1].castle;
       // Pe culoarul spre centru, cu un pas înainte, respectiv după marginea razei.
       idleHero(sim, 0, c.x - c.radius - HERO_LEVELS.allyXpRange + (inside ? 1 : -1), c.y);
@@ -1925,9 +1998,9 @@ describe('evenimentul formațiilor de luptă', () => {
     enemy.hp = 1e9;
     enemy.stats = { ...enemy.stats, speed: 0, damage: 0 };
     // Drumul drept până la el trece peste câmp (ca de pe un culoar pe altul): nimeni nu poate ajunge la el pe jos.
-    const s = sim as unknown as { walkLineClear(from: unknown, t: unknown, owner: number): boolean };
+    const s = sim as unknown as { walkLineClear(from: unknown, t: unknown): boolean };
     const clear = s.walkLineClear.bind(sim);
-    s.walkLineClear = (from, t, owner) => (t === enemy ? false : clear(from, t, owner));
+    s.walkLineClear = (from, t) => (t === enemy ? false : clear(from, t));
     for (const m of f.members) m.retargetIn = 0;
     const pos = { x: f.x, y: f.y };
     run(sim, 1);
@@ -1937,27 +2010,27 @@ describe('evenimentul formațiilor de luptă', () => {
     expect(Math.hypot(f.x - pos.x, f.y - pos.y)).toBeGreaterThan(15);
   });
 
-  it('un soldat rămas în spatele zidului propriu trece prin cetate la lupta tovarășilor de la altă poartă', () => {
+  it('un soldat din cetatea proprie trece prin ea la lupta tovarășilor de pe alt culoar', () => {
     const { sim } = humanWave('line');
     const c = sim.players[HUMAN].castle;
-    // Formația culoarului din mijloc stă în poarta ei; un inamic (care nu moare) e în fața porții de jos a cetății.
+    // Formația culoarului din mijloc stă în poarta ei; un inamic (care nu moare) e pe culoarul de jos al cetății.
     const f = sim.formations.find((x) => x.owner === HUMAN && Math.abs(Math.sin(x.heading)) < 0.1)!;
-    f.x = c.x + 105;
+    f.x = c.x + 180;
     f.y = c.y;
     const soldier = f.members.find((m) => m.kind === 'melee')!;
     const archer = f.members.find((m) => m.kind === 'ranged')!;
     for (const u of sim.units) if (u !== soldier && u !== archer) u.alive = false;
-    const enemy = sim.spawnUnit(0, 'melee', c.x, c.y + 190);
+    const enemy = sim.spawnUnit(0, 'melee', c.x, c.y + 290);
     enemy.hp = 1e9;
     enemy.stats = { ...enemy.stats, speed: 0, damage: 0 };
-    // Arcașul îl vede și trage în el; soldatul e la locul lui, iar drumul drept până la inamic trece prin zid.
-    [archer.x, archer.y] = [c.x + 15, c.y + 70];
+    // Arcașul îl vede și trage în el; soldatul e la locul lui, iar drumul drept până la inamic trece peste iarbă.
+    [archer.x, archer.y] = [c.x + 15, c.y + 180];
     [soldier.x, soldier.y] = [f.x, f.y + 10];
     archer.retargetIn = 0;
     run(sim, 0.5);
     expect(archer.target).toBe(enemy);
     expect(f.fighting).toBe(true);
-    run(sim, 4.5);
+    run(sim, 8);
     expect(soldier.target).toBe(enemy);
     expect(Math.hypot(soldier.x - enemy.x, soldier.y - enemy.y)).toBeLessThan(30);
   });
@@ -2032,9 +2105,9 @@ describe('evenimentul formațiilor de luptă', () => {
     expect(FORMATIONS.shieldWall.pace([50, 60])).toBeCloseTo(45, 5);
   });
 
-  it('în formație, nimeni nu rămâne blocat (la colțuri, lângă zidul propriu sau în urma formației)', () => {
+  it('în formație, nimeni nu rămâne blocat (la colțuri, în cetatea proprie sau în urma formației)', () => {
     // Înainte: arcașii așteptau la colț cât tovarășii lor luptau după colț, soldații întorși de pe alt culoar
-    // rămâneau lipiți de zidul propriei cetăți, iar mașinile de asediu rămase în urmă tăiau spre colț peste iarbă.
+    // rămâneau blocați în cetatea proprie, iar mașinile de asediu rămase în urmă tăiau spre colț peste iarbă.
     const sim = new Simulation({ civs: CIVS4, humanSlot: -1, seed: 3, formationEvent: 1 });
     const still = new Map<number, { x: number; y: number; since: number }>();
     let worst = 0;
