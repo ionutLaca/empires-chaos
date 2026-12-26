@@ -81,7 +81,7 @@ export interface Tower extends Building {
 /** O baracă: din ea ies valurile de pe culoarul ei. Distrusă, nu mai trimite nimic până nu e reclădită. */
 export interface Barracks extends Building {
   type: 'barracks';
-  /** Indicele porții în fața căreia stă (în `PlayerState.gates`). */
+  /** Indicele porții în care stă, între cele două turnuri (în `PlayerState.gates`). */
   gate: number;
   /** Baza spre care duce culoarul ei (una din laneTargets). */
   lane: number;
@@ -684,10 +684,16 @@ export class Simulation {
     return BARRACKS.rebuildCost;
   }
 
-  /** True dacă un inamic e prea aproape de locul barăcii ca ea să poată fi reclădită acum. */
+  /**
+   * True dacă baraca nu poate fi reclădită acum: un inamic e lângă ruine sau le are în raza lui de tragere. Altfel, o
+   * baracă dărâmată de departe (de mașini de asediu) ar apărea la loc imediat, iar și iar, iar castelul n-ar mai putea fi atacat.
+   */
   rebuildBlocked(slot: number, lane: number): boolean {
     const b = this.barracksOf(slot, lane);
-    return b !== undefined && this.units.some((u) => u.alive && u.owner !== slot && dist(u, b) <= BARRACKS.rebuildClear);
+    return (
+      b !== undefined &&
+      this.units.some((u) => u.alive && u.owner !== slot && (dist(u, b) <= BARRACKS.rebuildClear || this.gap(u, b) <= u.stats.range))
+    );
   }
 
   /**
@@ -1649,17 +1655,16 @@ export class Simulation {
   }
 
   /**
-   * La fel pentru barăcile și turnurile în picioare. Trece prin locul dintre baracă și turn (deci strâns pe lângă ele):
-   * de cealaltă parte a turnurilor din spate începe zidul, unde s-ar bloca. Clădirea atacată, aflată chiar la (tx, ty),
-   * nu se ocolește.
+   * La fel pentru barăcile și turnurile în picioare. Dacă pe partea pe care e deja unitatea vine zidul (la turnurile din
+   * spate, unde se termină el), le ocolește pe cealaltă. Clădirea atacată, aflată chiar la (tx, ty), nu se ocolește.
    */
   private aroundGates(u: Vec & { radius: number }, tx: number, ty: number): Vec | null {
     for (const p of this.players) {
       if (dist(u, p.castle) > BASE.groundRadius + BARRACKS.radius) continue;
       for (const b of [...p.barracks, ...p.towers]) {
         if (!b.alive || (b.x === tx && b.y === ty)) continue;
-        const via = sidestep(u, b, tx, ty, 2, 1.05, b.type === 'tower' ? p.barracks[b.gate] : undefined);
-        if (via) return via;
+        const via = sidestep(u, b, tx, ty, 2, 1.05);
+        if (via) return onWalkableGround(via) ? via : { x: 2 * b.x - via.x, y: 2 * b.y - via.y };
       }
     }
     return null;
@@ -2116,24 +2121,22 @@ const BUILDING_BOUNTY: Record<Building['type'], number> = {
 
 /**
  * Dacă drumul drept de la `u` la (tx, ty) trece prin corpul clădirii `b` (cu `margin` în plus), întoarce un punct de pe
- * partea clădirii unde e deja unitatea, sau de pe partea dinspre `toward`; altfel null. Punctul e la `reach` × distanța
- * minimă, iar pe măsură ce unitatea înaintează se mută odată cu ea, deci unitatea ocolește clădirea pe margine.
+ * partea clădirii unde e deja unitatea; altfel null. Punctul e la `reach` × distanța minimă, iar pe măsură ce unitatea
+ * înaintează se mută odată cu ea, deci unitatea ocolește clădirea pe margine.
  */
-function sidestep(u: Vec & { radius: number }, b: Building, tx: number, ty: number, margin: number, reach: number, toward?: Vec): Vec | null {
+function sidestep(u: Vec & { radius: number }, b: Building, tx: number, ty: number, margin: number, reach: number): Vec | null {
   const dx = tx - u.x;
   const dy = ty - u.y;
   const len = Math.hypot(dx, dy);
   if (len < 1) return null;
   const clear = b.radius + u.radius + margin;
-  /** De ce parte a drumului e un punct, și cât de departe de el. */
-  const sideOf = (p: Vec) => ((p.x - u.x) * dy - (p.y - u.y) * dx) / len;
   // Cât de departe, pe drum, e punctul cel mai apropiat de clădire, și cât de aproape trece drumul de centrul ei.
   const along = ((b.x - u.x) * dx + (b.y - u.y) * dy) / len;
   if (along <= 0 || along >= len) return null;
-  const side = sideOf(b);
+  const side = ((b.x - u.x) * dy - (b.y - u.y) * dx) / len;
   if (Math.abs(side) >= clear) return null;
-  // Fără `toward`, ocolește pe partea pe care e deja (la egalitate, pe o parte fixă).
-  const sign = (toward ? side > sideOf(toward) : side > 0) ? 1 : -1;
+  // Ocolește pe partea pe care e deja (la egalitate, pe o parte fixă).
+  const sign = side > 0 ? 1 : -1;
   return { x: b.x - (dy / len) * clear * sign * reach, y: b.y + (dx / len) * clear * sign * reach };
 }
 

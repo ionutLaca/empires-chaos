@@ -177,8 +177,9 @@ Barăcile pot fi atacate, dar abia după ce au căzut ambele turnuri de lângă 
 
 - O baracă are **1500 de viață** și 4 armură. Cine o dărâmă primește **100 de aur** și poate ataca apoi castelul.
 - **O baracă distrusă nu mai trimite valuri** pe culoarul ei. Vin doar abilitatea Reinforcements și eroul, din castel.
-- O **reclădești cu 300 de aur**, când nu mai e niciun inamic la mai puțin de 120 de unități de ruine. Revine cu toată
-  viața, păstrează tier-ul și soldații cumpărați la ea și apără din nou castelul.
+- O **reclădești cu 300 de aur**, când nu mai e niciun inamic lângă ruine (la mai puțin de 120 de unități) și niciunul
+  nu le mai are în raza lui de tragere (mașinile de asediu trag de la aproape 300). Revine cu toată viața, păstrează
+  tier-ul și soldații cumpărați la ea și apără din nou castelul.
 - Cât timp sunt inamici chiar lângă castelul tău (la mai puțin de 230 de unități), valurile nu mai ies prin fața barăcilor,
   ci se adună în curte, lângă castel, și apără cetatea înainte să plece.
 - Cifrele sunt în `src/game/config.ts` (`BARRACKS`, `BASE`).
@@ -240,7 +241,7 @@ La **fiecare baracă**, doar pentru culoarul ei (barăcile se îmbunătățesc s
 | Upgrade Barracks | Tier 2: o unitate grea la fiecare val. Tier 3: și o mașină de asediu, plus încă o unitate grea | 150, apoi 350 | Tier 3 |
 | Conscription | +1 unitate la fiecare val, într-o ordine fixă (vezi mai jos) | prețul unității + 35 × nivel | 13 |
 
-- Mașinile de asediu sunt lente, dar au rază mare, trag întâi în castele și fac daune de 5 ori mai mari clădirilor.
+- Mașinile de asediu sunt lente, dar au rază mare, trag întâi în clădiri și le fac daune de 5 ori mai mari.
 
 **Conscription** nu te lasă să alegi: fiecare nivel cumpărat la o baracă aduce următoarea unitate din listă, la fiecare
 val de pe culoarul ei. După fiecare bloc se blochează până duci baraca la tier-ul următor; atunci începe cu unitatea nou
@@ -548,7 +549,8 @@ scripts/
   compress-dist.ts  comprimă dist/ la finalul build-ului
 tests/
   sim.test.ts          simularea: luptă, economie, eroi, formații, AI
-  camera.test.ts       camera la începutul meciului, pentru fiecare poziție de pe hartă, și butonul cu castelul
+  camera.test.ts       camera la începutul meciului, pentru fiecare poziție de pe hartă, butonul cu castelul și clădirile
+                       tale apăsate pe hartă
   multiplayer.test.ts  camerele, cu clienți WebSocket adevărați
   security.test.ts     mesaje falsificate, limite, antete
   audio.test.ts        partitura, ce sunet pornește fiecare eveniment, comenzile panoului de debug

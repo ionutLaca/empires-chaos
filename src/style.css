@@ -1138,12 +1138,17 @@ button.active {
   }
 }
 
-/* Telefonul pe lat: panoul se derulează, iar aurul rămâne sus, ca să vezi mereu cât ai când cumperi. */
+/* Telefonul pe lat: panoul se derulează, iar aurul rămâne sus, ca să vezi mereu cât ai când cumperi.
+   Clădirea aleasă pe hartă e adusă pe ecran sub el (pickBuilding din main.ts). */
 @media (max-height: 480px) and (orientation: landscape) {
   #hud-economy > .gold {
     position: sticky;
     top: -16px;
     z-index: 2;
+  }
+
+  #hud-fortress {
+    scroll-margin-top: 48px;
   }
 }
 

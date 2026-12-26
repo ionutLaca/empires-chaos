@@ -41,9 +41,10 @@ export const BASE = {
   wallHalfThickness: 5,
   /**
    * Raza terenului bătătorit din jurul cetății, pe care se poate merge (ca pe culoare). Între turnuri și marginea lui
-   * trebuie să încapă și cel mai lat erou; altfel, cine rămâne între două porți se blochează în turnul din drum.
+   * trebuie să aibă loc să treacă și cel mai lat erou, cu puțin joc; altfel, cine rămâne între două porți se blochează
+   * lângă turnul din drum.
    */
-  groundRadius: 190,
+  groundRadius: 194,
   /**
    * Cât timp e un inamic mai aproape de atât de castel (pe terenul cetății sau chiar lângă el), valurile nu mai ies prin
    * fața barăcilor, ci se adună în curte, lângă castel, și apără cetatea înainte să plece.
@@ -52,8 +53,7 @@ export const BASE = {
 };
 
 export const TOWER = {
-  // După turnuri mai e de dărâmat și baraca dintre ele: cu 1400, meciurile între calculatoare țin cu un minut mai mult.
-  hp: 1100,
+  hp: 1400,
   armor: 5,
   radius: 15,
   damage: 22,
@@ -68,13 +68,12 @@ export const TOWER = {
  * vine pe culoarul ei, din castel); ce s-a cumpărat la ea se păstrează.
  */
 export const BARRACKS = {
-  // Lungește fiecare asalt, fiindcă apără castelul: cu 3000 (și turnuri de 1400), meciurile între calculatoare țin 11 minute.
   hp: 1500,
   armor: 4,
   radius: 26,
   /** Aurul pentru reclădirea unei barăci distruse (vine înapoi cu toată viața). */
   rebuildCost: 300,
-  /** Nu se poate reclădi cât timp e un inamic mai aproape de atât de ruinele ei. */
+  /** Nu se poate reclădi cât timp e un inamic mai aproape de atât de ruinele ei, sau unul care poate trage în ele de departe. */
   rebuildClear: 120,
 };
 

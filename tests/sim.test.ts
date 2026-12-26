@@ -5,7 +5,7 @@ import { BARRACKS, BASE, BUILDING_DAMAGE_BY_CLASS, CASTLE, CASTLE_WRATH, MAP_MAR
 import { ECONOMY, EFFECTS, LEVY_ORDER, UPGRADE_BY_ID, type BarracksUpgradeId } from '../src/game/economy';
 import { HERO, HEROES, HERO_LEVELS, heroDamageFactor, heroHpFactor, heroRespawnTime, heroXpToNext, scaleEffect } from '../src/game/heroes';
 import type { Personality } from '../src/game/ai';
-import { BACK_WALL, CASTLE_POS, CENTER, CENTER_NODE, LANE_EDGES, NODES, backOf, baseGates, clampToWalkable, distToSegment, laneRoute, laneTargets, onWalkableGround, shortestPath } from '../src/game/map';
+import { BACK_WALL, CASTLE_POS, CENTER, CENTER_NODE, LANE_EDGES, NODES, backOf, baseGates, clampToWalkable, distToSegment, laneRoute, laneTargets, onWalkableGround, shortestPath, type Vec } from '../src/game/map';
 import { FORMATIONS, FORMATION_IDS, formationGold, formationRanks, type FormationId, type FormationPick } from '../src/game/formations';
 import { Simulation, playerLooks } from '../src/game/sim';
 
@@ -715,6 +715,13 @@ describe('barăcile', () => {
     expect(sim.rebuildBlocked(HUMAN, 1)).toBe(true);
     expect(sim.rebuild(HUMAN, 1)).toBe(false);
     enemy.alive = false;
+    // Nici cât timp o mașină de asediu are ruinele în raza ei: altfel baraca dărâmată de departe ar apărea la loc imediat.
+    const catapult = sim.spawnUnit(1, 'siege', b.x, b.y);
+    catapult.x = b.x + b.radius + catapult.radius + catapult.stats.range - 5;
+    expect(sim.rebuildBlocked(HUMAN, 1)).toBe(true);
+    expect(sim.rebuild(HUMAN, 1)).toBe(false);
+    catapult.x += 10;
+    expect(sim.rebuildBlocked(HUMAN, 1)).toBe(false);
     me.gold = BARRACKS.rebuildCost - 1;
     expect(sim.rebuild(HUMAN, 1)).toBe(false);
     me.gold = BARRACKS.rebuildCost;
@@ -858,6 +865,34 @@ describe('barăcile', () => {
           }
           expect(left, `${civ} ${kind}, ${deg}°, la ${from}${through ? ', prin cetate' : ''}`).toBe(true);
         }
+      }
+    }
+  });
+
+  it('un apărător ajunge la inamicul de partea cealaltă a unui turn (nu rămâne lipit de turn)', () => {
+    // Unde e apărătorul și unde e inamicul (nemișcat), față de castel; poarta din mijloc e la -140 pe y.
+    const cases: [string, Vec, Vec][] = [
+      ['pe lângă turn, dinspre baracă', { x: -40, y: -140 }, { x: -90, y: -140 }],
+      ['pe lângă turn, din curte', { x: -40, y: -90 }, { x: -95, y: -140 }],
+      ['printre turn și marginea terenului', { x: -93, y: -141 }, { x: 20, y: -219 }],
+      ['în colțul dintre turnul din spate și zid', { x: -69, y: -51 }, { x: -121, y: 77 }],
+    ];
+    const units: [CivId, UnitKind][] = [['daci', 'melee'], ['vikingi', 'heavy'], ['romani', 'hero'], ['daci', 'hero'], ['vikingi', 'hero']];
+    for (const [where, from, to] of cases) {
+      for (const [civ, kind] of units) {
+        const sim = new Simulation({ civs: ['romani', 'egipteni', civ, 'vikingi'], humanSlot: HUMAN, seed: 5, formationEvent: 'off' });
+        sim.nextWaveAt = Infinity;
+        const c = sim.players[HUMAN].castle;
+        const u = sim.spawnUnit(HUMAN, kind, c.x + from.x, c.y + from.y);
+        const enemy = sim.spawnUnit(1, 'melee', c.x + to.x, c.y + to.y);
+        for (const x of [u, enemy]) x.hp = x.maxHp = 1e9;
+        enemy.stats = { ...enemy.stats, speed: 0, damage: 0 };
+        let hit = false;
+        for (let t = 0; t < 10 && !hit; t += SIM_DT) {
+          sim.step(SIM_DT);
+          hit = u.attackFlash > 0;
+        }
+        expect(hit, `${where}: ${civ} ${kind}`).toBe(true);
       }
     }
   });

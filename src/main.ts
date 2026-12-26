@@ -436,10 +436,16 @@ $('hud').addEventListener('click', (e) => performance.now() < hudGuardUntil && e
 function pickBuilding(building: FortressBuilding): void {
   if (!fortress) return;
   fortress.select(building);
-  const panel = $('hud-fortress').getBoundingClientRect();
+  const panel = $('hud-fortress');
+  const { top, bottom } = panel.getBoundingClientRect();
   const view = $('hud').getBoundingClientRect();
-  if (panel.top >= Math.max(0, view.top) && panel.bottom <= Math.min(window.innerHeight, view.bottom)) return;
-  $('hud-fortress').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  // Pe telefonul ținut pe lat aurul stă lipit sus, deci panoul trebuie să înceapă sub el (scroll-margin-top în style.css).
+  const from = Math.max(0, view.top) + parseFloat(getComputedStyle(panel).scrollMarginTop);
+  const to = Math.min(window.innerHeight, view.bottom);
+  const fits = bottom - top <= to - from;
+  if (fits ? top >= from && bottom <= to : Math.abs(top - from) < 2) return;
+  // Dacă nu încape tot, măcar numele clădirii și primele carduri.
+  panel.scrollIntoView({ block: fits ? 'nearest' : 'start', behavior: 'smooth' });
   hudGuardUntil = performance.now() + SCROLL_GUARD_MS;
 }
 
@@ -544,13 +550,15 @@ function updateHero(): void {
   const cd = sim.heroCooldown(mine.slot);
   const alive = sim.heroOf(mine.slot);
   const level = mine.heroLevel;
-  // Fără nimic, dacă meciul s-a terminat cu castelul tău în picioare.
-  let status = '';
-  if (alive) status = `${Math.ceil(alive.hp)} / ${Math.round(alive.maxHp)} HP`;
-  else if (!mine.castle.alive) status = 'gone with your castle';
-  else if (cd) status = `back in ${Math.ceil(cd)}s`;
-  else if (cd === 0) status = mine.gold >= HERO.cost ? 'ready at a barracks' : `${HERO.cost} g at a barracks`;
-  setText($('hud-hero-status'), [`Lv ${level}`, `${Math.floor(mine.heroXp)} / ${heroXpToNext(level)} XP`, status].filter(Boolean).join(' · '));
+  const xp = `${Math.floor(mine.heroXp)} / ${heroXpToNext(level)} XP`;
+  // Pe un singur rând și pe telefon, altfel tot ce e sub el ar sări: experiența scrie aici doar cât e pe hartă (mereu, la „i”).
+  // Fără nimic după nivel, dacă meciul s-a terminat cu castelul tău în picioare.
+  const status = [`Lv ${level}`];
+  if (alive) status.push(xp, `${Math.ceil(alive.hp)} HP`);
+  else if (!mine.castle.alive) status.push('gone with your castle');
+  else if (cd) status.push(`back in ${Math.ceil(cd)}s`);
+  else if (cd === 0) status.push(mine.gold >= HERO.cost ? 'ready at a barracks' : `${HERO.cost} g at a barracks`);
+  setText($('hud-hero-status'), status.join(' · '));
   $('hud-hero').classList.toggle('away', !alive);
   $('hud-hero-hp').querySelector('i')!.style.width = `${alive ? (alive.hp / alive.maxHp) * 100 : 0}%`;
   const power = heroPower(level);
@@ -559,9 +567,9 @@ function updateHero(): void {
     setText(
       powerEl,
       level > 1
-        ? `Level ${level}: +${Math.round((heroHpFactor(level) - 1) * 100)}% health, +${Math.round((heroDamageFactor(level) - 1) * 100)}% damage, ` +
+        ? `Level ${level} (${xp}): +${Math.round((heroHpFactor(level) - 1) * 100)}% health, +${Math.round((heroDamageFactor(level) - 1) * 100)}% damage, ` +
             `+${Math.round((power - 1) * 100)}% ability and aura strength. If he falls: ${heroRespawnTime(level)} s wait.`
-        : `Level 1. He gains experience from his kills, and a little from your army's kills near him. If he falls: ${heroRespawnTime(level)} s wait.`,
+        : `Level 1 (${xp}). He gains experience from his kills, and a little from your army's kills near him. If he falls: ${heroRespawnTime(level)} s wait.`,
     );
 }
 
@@ -598,15 +606,15 @@ function handleEvents(events: SimEvent[]): void {
       const mine = e.slot === match.localSlot;
       const barracks = sim.barracksOf(e.slot, e.lane)!;
       const open = barracks.alive && sim.attackable(barracks) ? ` ${mine ? `Your ${lane} barracks` : 'The barracks next to it'} can be attacked now!` : '';
-      const what = mine ? `a tower on your ${lane} lane` : `a ${civOf(e.slot).name} tower`;
-      pushLog(`${fmtTime(sim.time)} – The ${civOf(e.by).name} destroyed ${what}.${open}`);
+      const what = mine ? `a tower on your ${lane} lane` : `a tower of the ${sim.players[e.slot].name}`;
+      pushLog(`${fmtTime(sim.time)} – The ${sim.players[e.by].name} destroyed ${what}.${open}`);
     }
     if (e.type === 'castleDestroyed') {
-      pushLog(`${fmtTime(sim.time)} – The ${civOf(e.by).name} destroyed the ${civOf(e.slot).name}' castle.`);
+      pushLog(`${fmtTime(sim.time)} – The ${sim.players[e.by].name} destroyed the castle of the ${sim.players[e.slot].name}.`);
       if (e.slot === match.localSlot && !sim.isOver) {
         showOverlay(
           'Defeat!',
-          `Your castle was destroyed by the ${civOf(e.by).name}. You finished ${ordinal(sim.players[e.slot].place!)} of 4.`,
+          `Your castle was destroyed by the ${sim.players[e.by].name}. You finished ${ordinal(sim.players[e.slot].place!)} of 4.`,
           true,
         );
       }
@@ -614,10 +622,14 @@ function handleEvents(events: SimEvent[]): void {
     } else if (e.type === 'barracksDestroyed') {
       const mine = e.slot === match.localSlot;
       const what = mine ? `your ${laneName(e.slot, e.lane).toLowerCase()} barracks` : `a barracks of the ${sim.players[e.slot].name}`;
+      // Castelul rămâne fără apărare la prima baracă pierdută; la următoarele n-o mai spunem.
+      const opened = sim.castleExposed(e.slot) && sim.barracksAlive(e.slot) === sim.players[e.slot].barracks.length - 1;
       const next = mine
-        ? 'Until you rebuild it, that lane sends no waves and your castle can be attacked.'
-        : 'Their castle can be attacked now!';
-      const text = `The ${sim.players[e.by].name} destroyed ${what}. ${next}`;
+        ? ` Until you rebuild it, that lane sends no waves${opened ? ' and your castle can be attacked' : ''}.`
+        : opened
+          ? ' Their castle can be attacked now!'
+          : '';
+      const text = `The ${sim.players[e.by].name} destroyed ${what}.${next}`;
       pushLog(`${fmtTime(sim.time)} – ${text}`);
       if (mine) mapNote(text);
     } else if (e.type === 'barracksRebuilt') {

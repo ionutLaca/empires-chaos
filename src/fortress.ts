@@ -174,8 +174,8 @@ export class FortressPanel {
     const blocked = sim.rebuildBlocked(slot, lane);
     this.rebuildCard.show(
       `${BARRACKS.rebuildCost} g`,
-      blocked ? 'Enemies too close to the ruins' : 'This lane sends no waves',
-      'Brings the barracks back at full health, with the tier and soldiers you bought here. Not possible while an enemy is near the ruins. ' +
+      blocked ? 'Enemies in range of the ruins' : 'This lane sends no waves',
+      'Brings the barracks back at full health, with the tier and soldiers you bought here. Not possible while an enemy is near the ruins or can shoot at them. ' +
         'Until you rebuild it, enemies can attack your castle, and only Reinforcements and your hero march on this lane, out of the castle.',
       rebuild !== null && !blocked && gold >= rebuild,
     );

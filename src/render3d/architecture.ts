@@ -104,9 +104,12 @@ const flag = (x: number, y: number, z: number, h: number, w: number, team: numbe
  */
 const ROMAN = { stone: 0xc4b89f, stoneDark: 0x9b907d, brick: 0xa8573b, plaster: 0xede5d2, socle: 0x963a2a, tile: 0xb4552f };
 
+/** Țigla e aproape toată în culoarea jucătorului: cu mai mult din roșul ei, un al doilea jucător roman, albastru, ar părea mov. */
+const romanRoof = (team: number): number => mix(ROMAN.tile, team, 0.85);
+
 /** Acoperiș de țiglă în două ape, cu creasta pe z și olanele coborând pe pante. */
 function tiledRoof(w: number, h: number, d: number, x: number, y: number, z: number, team: number, ribs: number): Part[] {
-  const color = mix(ROMAN.tile, team, 0.55);
+  const color = romanRoof(team);
   const rib = mix(color, 0x000000, 0.25);
   return [
     taper(w, h, d, 0, d, x, y, z, color),
@@ -133,7 +136,7 @@ const ROMANS: Architecture = {
       box(60, 22, 20, -6, 4, s * 27, ROMAN.plaster),
       box(60.6, 6, 20.6, -6, 4, s * 27, ROMAN.socle),
       ...spread(7, 26).flatMap((x) => [box(3, 6, 0.8, x - 6, 35, s * 17.2, DARK), box(3.4, 8, 0.8, x - 6, 13, s * 37.2, DARK)]),
-      bend(new THREE.BoxGeometry(63, 2, 23), mix(ROMAN.tile, team, 0.55), (v) => (v.y -= s * v.z * 0.36)).translate(-6, 30.5, s * 27.5),
+      bend(new THREE.BoxGeometry(63, 2, 23), romanRoof(team), (v) => (v.y -= s * v.z * 0.36)).translate(-6, 30.5, s * 27.5),
     ]),
     // porticul din față: trepte, șase coloane și frontonul
     ...[0, 1, 2].map((i) => box(4, 4 - i * 1.3, 46, 48 + i * 3, 0, 0, ROMAN.stone)),
@@ -150,7 +153,7 @@ const ROMANS: Architecture = {
     ...onFourSides(() => spread(5, 15.5).map((z) => box(3.4, 5, 4.4, 16.6, 0, z, ROMAN.stone))).map((p) => p.translate(-27, 86, 0)),
     box(23, 20, 23, -27, 86, 0, ROMAN.plaster),
     ...onFourSides(() => spread(3, 6.5).map((z) => box(0.8, 11, 3.6, 11.6, 0, z, DARK))).map((p) => p.translate(-27, 90, 0)),
-    taper(30, 14, 30, 3, 3, -27, 106, 0, mix(ROMAN.tile, team, 0.55)),
+    taper(30, 14, 30, 3, 3, -27, 106, 0, romanRoof(team)),
     post(1.2, 6, -27, 120, 0, GOLD),
     taper(3, 7, 4, 4.4, 2, -27, 126, 0, GOLD),
     ...SIDES.map((s) => beam([-27, 129, s * 1], [-27.5, 134, s * 9], 2, GOLD)),
@@ -171,8 +174,8 @@ const ROMANS: Architecture = {
       ...[-10.4, 0, 10.4].flatMap((z) => SIDES.map((s) => beam([15.6, 47, z - s * 5], [15.6, 52, z + s * 5], 0.8, WOOD_DARK))),
       box(1.6, 14, 1.6, 15.4, 47, 15.4, WOOD_DARK),
     ]),
-    taper(37, 13, 37, 2, 2, 0, 61, 0, mix(ROMAN.tile, team, 0.55)),
-    ...[0, 1, 2, 3].map((k) => beam([0, 74.4, 0], [18.5 * Math.SQRT2 * Math.cos((k + 0.5) * (Math.PI / 2)), 61.4, 18.5 * Math.SQRT2 * Math.sin((k + 0.5) * (Math.PI / 2))], 1.4, mix(ROMAN.tile, team, 0.3))),
+    taper(37, 13, 37, 2, 2, 0, 61, 0, romanRoof(team)),
+    ...[0, 1, 2, 3].map((k) => beam([0, 74.4, 0], [18.5 * Math.SQRT2 * Math.cos((k + 0.5) * (Math.PI / 2)), 61.4, 18.5 * Math.SQRT2 * Math.sin((k + 0.5) * (Math.PI / 2))], 1.4, mix(romanRoof(team), 0x000000, 0.25))),
     taper(3, 5, 3, 0, 0, 0, 73.5, 0, GOLD),
   ],
   barracks: (team) => [
@@ -185,7 +188,7 @@ const ROMANS: Architecture = {
     // porticul: coloane, streașina lui și ușile contuberniilor
     ...spread(7, 21).map((z) => post(1.2, 11.4, 13.5, 1.6, z, ROMAN.plaster, 1, 8)),
     box(2, 1.6, 46, 13.5, 13, 0, WOOD),
-    bend(new THREE.BoxGeometry(12, 1.2, 48), mix(ROMAN.tile, team, 0.55), (v) => (v.y -= v.x * 0.3)).translate(10.4, 16.6, 0),
+    bend(new THREE.BoxGeometry(12, 1.2, 48), romanRoof(team), (v) => (v.y -= v.x * 0.3)).translate(10.4, 16.6, 0),
     ...spread(6, 17.5).map((z) => box(0.8, 9, 3.6, 5.2, 1.6, z, WOOD_DARK)),
     ...vexillum(16.5, -21, 34, 8, team),
   ],
