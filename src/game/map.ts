@@ -176,8 +176,6 @@ export interface GateLayout {
   towers: [Vec, Vec];
   /** Baraca din care ies valurile culoarului: pe mijlocul lui, între cele două turnuri. */
   barracks: Vec;
-  /** Mijlocul celor două treceri, dintre baracă și fiecare turn (pe unde se intră și se iese când baraca e în picioare). */
-  passages: [Vec, Vec];
 }
 
 /**
@@ -194,9 +192,8 @@ export function baseGates(slot: number): GateLayout[] {
     const dir = { x: (o.x - c.x) / len, y: (o.y - c.y) / len };
     const ahead = BASE.wallRadius + BASE.towerAhead;
     const at = (side: number): Vec => ({ x: c.x + dir.x * ahead - dir.y * side, y: c.y + dir.y * ahead + dir.x * side });
-    const passage = BARRACKS.radius + BASE.gatePassage / 2;
     const tower = BARRACKS.radius + BASE.gatePassage + TOWER.radius;
-    return { lane, dir, towers: [at(-tower), at(tower)], barracks: at(0), passages: [at(-passage), at(passage)] };
+    return { lane, dir, towers: [at(-tower), at(tower)], barracks: at(0) };
   });
 }
 

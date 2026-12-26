@@ -344,6 +344,8 @@ const SPAWN_SPACING = 11;
 /** La ce distanță de centrul castelului se adună grupurile: în fața barăcii sau în curte, lângă castel (vezi musterDistance). */
 const BARRACKS_DOOR = BASE.wallRadius + BASE.towerAhead + BARRACKS.radius + 8;
 const CASTLE_DOOR = CASTLE.radius + 16;
+/** Câte rânduri încap în curte, între castel și zid: acolo, un val mai mare stă pe mai multe coloane. */
+const COURTYARD_ROWS = 4;
 /** Cât de departe de drumul ei poate ajunge o unitate (urmărind inamici) până își alege alt culoar. */
 const OFF_ROUTE = 80;
 
@@ -751,7 +753,7 @@ export class Simulation {
     p.gold -= cost;
     p.stats.goldOnHeroes += cost;
     p.heroesBought++;
-    this.spawnGroup(p, route.route, route.targetBase, ['hero'], this.musterDistance(slot, lane));
+    this.spawnGroup(p, route.route, route.targetBase, ['hero'], lane);
     this.events.push({ type: 'hero', slot, lane });
     return true;
   }
@@ -1099,7 +1101,7 @@ export class Simulation {
     for (const b of player.barracks) {
       if (!b.alive && !everyLane) continue;
       const lane = this.laneFor(player.slot, b.lane);
-      if (lane) this.spawnGroup(player, lane.route, lane.targetBase, this.waveKinds(b, comp), this.musterDistance(player.slot, b.lane));
+      if (lane) this.spawnGroup(player, lane.route, lane.targetBase, this.waveKinds(b, comp), b.lane);
     }
   }
 
@@ -1110,11 +1112,18 @@ export class Simulation {
   }
 
   /**
-   * La ce distanță de centrul castelului se adună grupurile unui culoar: în fața barăcii lui; dacă baraca e distrusă sau
-   * cetatea e asediată, în curte, lângă castel (ca să-l apere, nu să apară în spatele inamicilor).
+   * La ce distanță de centrul castelului se adună `count` unități care pleacă pe un culoar: în fața barăcii lui; dacă
+   * baraca e distrusă, cetatea e asediată sau un inamic e chiar pe bucata de culoar pe care ar sta ele, în curte, lângă
+   * castel (ca să-l apere, nu să apară printre inamici sau în spatele lor).
    */
-  private musterDistance(slot: number, lane: number): number {
-    return this.barracksOf(slot, lane)?.alive && !this.besieged(slot) ? BARRACKS_DOOR : CASTLE_DOOR;
+  private musterDistance(slot: number, lane: number, count: number): number {
+    if (!this.barracksOf(slot, lane)?.alive || this.besieged(slot)) return CASTLE_DOOR;
+    const { castle, gates } = this.players[slot];
+    const { dir } = gates.find((g) => g.lane === lane)!;
+    const front = BARRACKS_DOOR + (count / 2 + 1) * SPAWN_SPACING;
+    const end = { x: castle.x + dir.x * front, y: castle.y + dir.y * front };
+    const taken = this.units.some((u) => u.alive && u.owner !== slot && distToSegment(u, castle, end) <= LANE_WIDTH / 2);
+    return taken ? CASTLE_DOOR : BARRACKS_DOOR;
   }
 
   /** Unitățile pe care le va trimite baraca de pe culoarul `lane` la valul următor (goală dacă e distrusă). */
@@ -1157,8 +1166,9 @@ export class Simulation {
     ];
   }
 
-  /** Pune pe hartă un grup care pornește pe drumul `route`, de la distanța `start` de centrul castelului. */
-  private spawnGroup(player: PlayerState, route: number[], targetBase: number, kinds: UnitKind[], start: number): void {
+  /** Pune pe hartă un grup care iese pe culoarul `lane` și pornește pe drumul `route` (vezi musterDistance). */
+  private spawnGroup(player: PlayerState, route: number[], targetBase: number, kinds: UnitKind[], lane: number): void {
+    const start = this.musterDistance(player.slot, lane, kinds.length);
     const origin = CASTLE_POS[player.slot];
     const first = NODES[route[1]];
     const len = Math.hypot(first.x - origin.x, first.y - origin.y);
@@ -1167,12 +1177,14 @@ export class Simulation {
       this.spawnFormation(player, player.formation, route, targetBase, kinds, origin, dir, start);
       return;
     }
+    const columns = start === CASTLE_DOOR ? Math.max(2, Math.ceil(kinds.length / COURTYARD_ROWS)) : 2;
     kinds.forEach((kind, i) => {
       // Unitățile grele și cei de corp la corp merg în față, arcașii și mașinile de asediu în spate.
-      const row = Math.floor(i / 2);
-      const ahead = start + (kinds.length / 2 - row) * SPAWN_SPACING;
+      const row = Math.floor(i / columns);
+      const ahead = start + (kinds.length / columns - row) * SPAWN_SPACING;
       const offset = (i % 2 === 0 ? -1 : 1) * this.rng.range(3, 16);
-      const u = this.createUnit(player.slot, kind, origin.x + dir.x * ahead - dir.y * offset, origin.y + dir.y * ahead + dir.x * offset);
+      const side = columns > 2 ? ((i % columns) - (columns - 1) / 2) * SPAWN_SPACING : offset;
+      const u = this.createUnit(player.slot, kind, origin.x + dir.x * ahead - dir.y * side, origin.y + dir.y * ahead + dir.x * side);
       u.targetBase = targetBase;
       u.path = route.slice(1).map((n) => NODES[n]);
       u.segmentStart = origin;
@@ -1183,7 +1195,9 @@ export class Simulation {
   /** Un grup care pleacă în formație (vezi formationRanks pentru forma fiecărei formații). */
   private spawnFormation(player: PlayerState, type: FormationId, route: number[], targetBase: number, kinds: UnitKind[], origin: Vec, dir: Vec, start: number): void {
     const ranks = formationRanks(type, kinds);
-    const depth = Math.max(...ranks.map((r) => r.back));
+    // În curte încap doar câteva rânduri: cei din spate se adună în fața castelului și își iau locul după ce pleacă primii.
+    const room = start === CASTLE_DOOR ? COURTYARD_ROWS * SPAWN_SPACING : Infinity;
+    const depth = Math.min(room, Math.max(...ranks.map((r) => r.back)));
     const f: Formation = {
       id: this.nextUnitId++,
       owner: player.slot,
@@ -1204,7 +1218,7 @@ export class Simulation {
       alive: true,
     };
     kinds.forEach((kind, i) => {
-      const pos = this.rankPosition(f, ranks[i]);
+      const pos = this.rankPosition(f, { back: Math.min(depth, ranks[i].back), side: ranks[i].side });
       const u = this.createUnit(player.slot, kind, pos.x, pos.y);
       u.targetBase = targetBase;
       u.path = f.path;
@@ -1371,16 +1385,18 @@ export class Simulation {
     if (!fighting && f.fighting) {
       // Formația se reface după luptă fără mașinile de asediu: ele merg de acum pe cont propriu.
       for (const m of siege) this.leaveFormation(m);
-      f.members = f.members.filter((m) => m.formation === f);      // Se reface acolo unde a ajuns lupta (dacă lupta a dus-o înainte pe culoar), ca soldații să nu se întoarcă din drum.
+      f.members = f.members.filter((m) => m.formation === f);
+      // Se reface acolo unde a ajuns lupta (dacă lupta a dus-o înainte pe culoar), ca soldații să nu se întoarcă din drum.
       this.advanceToFight(f, soldiers);
     }
     f.fighting = fighting;
     let lag = 0;
-    const ownBarracks = this.players[f.owner].barracks.filter((b) => b.alive);
+    const { castle, barracks } = this.players[f.owner];
+    const ownBuildings = [castle, ...barracks].filter((b) => b.alive);
     for (const m of marchers) {
       const pos = this.rankPosition(f, m.rank);
-      // Când formația iese din curte, unele locuri ajung o clipă chiar în baracă: soldatul trece pe lângă ea, nu-l așteaptă.
-      if (ownBarracks.some((b) => dist(b, pos) < b.radius + m.radius)) continue;
+      // Când formația iese din curte, unele locuri ajung o clipă chiar în castel sau în baracă: pe soldații aceia nu-i așteaptă.
+      if (ownBuildings.some((b) => dist(b, pos) < b.radius + m.radius)) continue;
       lag = Math.max(lag, Math.hypot(pos.x - m.x, pos.y - m.y));
     }
     // Așteaptă soldații rămași în urmă (cu histerezis), dar nu la nesfârșit.
@@ -1593,33 +1609,27 @@ export class Simulation {
   }
 
   /**
-   * Dacă unitatea merge spre castelul unei cetăți (inamice sau chiar a ei, de exemplu când drumul trece prin baza proprie),
-   * e în afara zidului și nu poate ajunge la castel în linie dreaptă, întoarce poarta spre care trebuie să meargă
-   * (la o cetate inamică, o poartă deschisă, dacă există; prin porțile proprii se trece oricând).
+   * Dacă unitatea merge spre castelul unei cetăți (inamice sau chiar a ei, de exemplu când drumul trece prin baza proprie)
+   * și e în afara zidului, întoarce punctul spre care trebuie să meargă: castelul, dacă drumul drept până la el trece
+   * printr-o poartă; altfel, mijlocul porții celei mai apropiate (la o cetate inamică, o poartă deschisă, dacă există;
+   * prin porțile proprii se trece oricând).
    */
   private wallDetour(u: Unit): Vec | null {
     const wp = u.path[u.waypoint];
     const slot = wp ? CASTLE_POS.indexOf(wp) : -1;
     if (slot < 0) return null;
-    const p = this.players[slot];
-    const d = dist(u, p.castle);
-    if (!p.castle.alive || d <= BASE.wallRadius || d > BASE.groundRadius || this.walkLineClear(u, p.castle, u.owner)) return null;
-    const open = slot === u.owner ? [] : p.gates.filter((_g, i) => this.gateOpen(slot, i));
-    let best: Vec | null = null;
-    let bestD = Infinity;
-    for (const g of open.length > 0 ? open : p.gates) {
-      // În dreptul turnurilor: pe mijlocul culoarului sau, dacă acolo stă baraca, prin trecerea mai apropiată de lângă ea.
-      const at = this.barracksOf(slot, g.lane)!.alive ? nearest(u, g.passages) : g.barracks;
-      const d = dist(u, at);
-      if (d < bestD) {
-        bestD = d;
-        best = at;
-      }
-    }
-    if (!best || bestD <= 25) return null;
-    // Ocolul nu e o abatere de la drum: când ajunge la poartă, merge drept spre castel (followPath).
+    const { castle, gates } = this.players[slot];
+    const d = dist(u, castle);
+    // Marginea de afară a zidului, pentru o unitate atât de lată (cu puțin înăuntru, ca lipită de zid să conteze ca oprită).
+    const edge = BASE.wallRadius + BASE.wallHalfThickness + u.radius - 0.5;
+    if (!castle.alive || d <= edge || d > BASE.groundRadius) return null;
+    // Ocolul nu e o abatere de la drum: după ce trece de poartă, merge mai departe spre castel (followPath).
     u.segmentStart = { x: u.x, y: u.y };
-    return best;
+    // Drumul drept spre centrul castelului se apropie tot mai mult de axa porții, deci contează doar unde atinge zidul.
+    const entry = { x: castle.x + ((u.x - castle.x) / d) * edge, y: castle.y + ((u.y - castle.y) / d) * edge };
+    if (!this.wallAt(entry, u.radius, u.owner)) return castle;
+    const open = slot === u.owner ? [] : gates.filter((_g, i) => this.gateOpen(slot, i));
+    return nearest(u, (open.length > 0 ? open : gates).map((g) => ({ x: castle.x + g.dir.x * BASE.wallRadius, y: castle.y + g.dir.y * BASE.wallRadius })));
   }
 
   private followPath(u: Walker, speed: number, dt: number): void {

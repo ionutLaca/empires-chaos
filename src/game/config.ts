@@ -37,8 +37,11 @@ export const BASE = {
   wallRadius: 120,
   /** Jumătate din grosimea zidului. */
   wallHalfThickness: 5,
-  /** Raza terenului bătătorit din jurul cetății, pe care se poate merge (ca pe culoare). */
-  groundRadius: 190,
+  /**
+   * Raza terenului bătătorit din jurul cetății, pe care se poate merge (ca pe culoare). Între turnuri și marginea lui
+   * trebuie să încapă și cel mai lat erou; altfel, cine rămâne între două porți se blochează în turnul din drum.
+   */
+  groundRadius: 208,
   /** Cât de departe de zid, pe culoar, stau turnurile porții și baraca dintre ele. */
   towerAhead: 38,
   /** Cât loc de trecere rămâne între baracă și fiecare turn (încap două unități una lângă alta). */

@@ -622,7 +622,8 @@ describe('barăcile', () => {
         for (const t of [t1, t2]) {
           const gap = Math.hypot(t.x - b.x, t.y - b.y) - t.radius - b.radius;
           expect(gap).toBeGreaterThan(2 * widest);
-          expect(onWalkableGround(t, t.radius)).toBe(true);
+          // Și pe dinafară, între turn și marginea terenului, încape cel mai lat erou.
+          expect(onWalkableGround(t, t.radius + 2 * widest)).toBe(true);
         }
       }
     }
@@ -754,6 +755,47 @@ describe('barăcile', () => {
     for (const u of mine()) expect(Math.hypot(u.x - c.x, u.y - c.y)).toBeGreaterThan(BASE.groundRadius);
   });
 
+  it('la asediu, și un val mare se adună tot în curte, în spatele zidului, apoi iese întreg', () => {
+    for (const type of [null, ...FORMATION_IDS]) {
+      const sim = newSim();
+      const me = sim.players[HUMAN];
+      for (const b of me.barracks) b.levels = { tier: 2, levy: LEVY_ORDER.length };
+      me.formation = type;
+      sim.wave = 30;
+      const c = me.castle;
+      sim.spawnUnit(0, 'melee', c.x + 20, c.y - BASE.siegeRadius + 10);
+      sim.nextWaveAt = sim.time;
+      sim.step(SIM_DT);
+      sim.nextWaveAt = Infinity;
+      const mine = sim.units.filter((u) => u.owner === HUMAN);
+      const comp = waveComposition(30);
+      expect(mine).toHaveLength(3 * (comp.melee + comp.ranged + 3 + LEVY_ORDER.length));
+      const far = () => mine.map((u) => Math.hypot(u.x - c.x, u.y - c.y));
+      expect(Math.max(...far()), `${type}`).toBeLessThan(BASE.wallRadius);
+      for (const u of sim.units) if (u.owner !== HUMAN) u.alive = false;
+      run(sim, 25);
+      expect(Math.min(...far()), `${type}`).toBeGreaterThan(BASE.groundRadius);
+    }
+  });
+
+  it('un val nu apare peste inamicii de pe culoarul lui: dacă sunt în fața barăcii, se adună în curte', () => {
+    const sim = newSim();
+    sim.nextWaveAt = Infinity;
+    const c = sim.players[HUMAN].castle;
+    // Pe culoarul din mijloc (spre baza 0), dincolo de raza de asediu, dar pe locul unde s-ar aduna valul.
+    const far = BASE.siegeRadius + 10;
+    const foe = sim.spawnUnit(0, 'melee', c.x, c.y - far);
+    expect(sim.besieged(HUMAN)).toBe(false);
+    sim.nextWaveAt = sim.time;
+    sim.step(SIM_DT);
+    expect(foe.alive).toBe(true);
+    for (const lane of laneTargets(HUMAN)) {
+      const group = sim.units.filter((u) => u.owner === HUMAN && u.targetBase === lane);
+      expect(group).toHaveLength(BASE_WAVE);
+      expect(group.every((u) => Math.hypot(u.x - c.x, u.y - c.y) < BASE.wallRadius), `culoarul ${lane}`).toBe(lane === 0);
+    }
+  });
+
   it('și o formație iese din curte pe lângă baracă', () => {
     for (const type of FORMATION_IDS) {
       const sim = newSim();
@@ -774,6 +816,34 @@ describe('barăcile', () => {
       for (const u of mine) expect(Math.hypot(u.x - c.x, u.y - c.y), type).toBeGreaterThan(BASE.groundRadius);
       // Și merg mai departe tot în formație.
       expect(mine.every((u) => u.formation !== null), type).toBe(true);
+    }
+  });
+
+  it('cine rămâne lângă zidul propriu, între două porți, iese singur din cetate (nu se blochează în turnuri sau în zid)', () => {
+    const units: [CivId, UnitKind][] = [['romani', 'melee'], ['romani', 'siege'], ['vikingi', 'heavy'], ['romani', 'hero'], ['daci', 'hero'], ['vikingi', 'hero']];
+    for (const [civ, kind] of units) {
+      for (const deg of [-165, -130, -75, -60, -45, -30, -15, 20, 50]) {
+        for (const through of [false, true]) {
+          const sim = new Simulation({ civs: ['romani', 'daci', civ, 'vikingi'], humanSlot: HUMAN, seed: 11, formationEvent: 'off' });
+          sim.nextWaveAt = Infinity;
+          const c = sim.players[HUMAN].castle;
+          const r = sim.players[HUMAN].civ.units[kind].radius;
+          const a = (deg * Math.PI) / 180;
+          const from = BASE.wallRadius + BASE.wallHalfThickness + r + 1;
+          const u = sim.spawnUnit(HUMAN, kind, c.x + Math.cos(a) * from, c.y + Math.sin(a) * from);
+          if (through) {
+            // Drumul trece prin cetatea lui, spre culoarul din partea cealaltă.
+            const lane = Math.cos(a) > 0 ? 3 : 1;
+            Object.assign(u, { path: laneRoute(HUMAN, lane).map((n) => NODES[n]), waypoint: 0, targetBase: lane, segmentStart: { x: u.x, y: u.y } });
+          }
+          let left = false;
+          for (let t = 0; t < 30 && !left; t += SIM_DT) {
+            sim.step(SIM_DT);
+            left = Math.hypot(u.x - c.x, u.y - c.y) > BASE.groundRadius + r;
+          }
+          expect(left, `${civ} ${kind}, ${deg}°${through ? ', prin cetate' : ''}`).toBe(true);
+        }
+      }
     }
   });
 
