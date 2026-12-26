@@ -401,11 +401,16 @@ describe('mișcarea unităților', () => {
     expect(me.target).toBe(c);
   });
 
-  it('mașinile de asediu aleg clădirile (întâi turnurile, apoi castelul), chiar dacă o unitate e mai aproape', () => {
+  it('mașinile de asediu aleg clădirile (baraca, turnurile, apoi castelul), chiar dacă o unitate e mai aproape', () => {
     const sim = newSim();
     const c = sim.players[1].castle;
     const siege = sim.spawnUnit(0, 'siege', c.x - c.radius - 160, c.y);
     sim.spawnUnit(2, 'melee', c.x - c.radius - 185, c.y);
+    siege.retargetIn = 0;
+    sim.step(SIM_DT);
+    // Pe culoarul din mijloc, baraca e clădirea cea mai apropiată; după ea, turnurile de lângă ea.
+    expect(siege.target).toBe(sim.barracksOf(1, 3));
+    razeBarracks(sim, 1, 3);
     siege.retargetIn = 0;
     sim.step(SIM_DT);
     expect(siege.target?.isBuilding && siege.target.type).toBe('tower');
@@ -1789,10 +1794,10 @@ describe('evenimentul formațiilor de luptă', () => {
     const fighters = f.members.filter((m) => m.kind !== 'siege');
     expect(fighters.length).toBeGreaterThan(3);
     expect(fighters.every((m) => m.target === enemy)).toBe(true);
-    // Inamicul moare: formația se reface (fiecare la locul lui) și merge mai departe.
+    // Inamicul moare: formația se reface (fiecare la locul lui) și merge mai departe, până dă de valul de pe culoar.
     enemy.hp = 0;
     enemy.alive = false;
-    run(sim, 6);
+    run(sim, 3);
     expect(f.alive).toBe(true);
     expect(f.fighting).toBe(false);
     const pos = { x: f.x, y: f.y };

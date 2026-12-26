@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { RoomServer } from '../server/rooms';
+import { BARRACKS } from '../src/game/config';
 import { heroXpToNext } from '../src/game/heroes';
 import { MP_PATH, readServerMsg, type ClientMsg, type ServerMsg } from '../src/net/protocol';
 
@@ -167,6 +168,53 @@ describe('multiplayer rooms', { timeout: 15_000 }, () => {
     expect(snap.players[0].hero).toBeLessThanOrEqual(snap.time);
     expect(snap.players[0].heroLevel).toBe(1);
     expect(sim.heroOf(0)?.targetBase).toBe(2);
+  });
+
+  it('buys at a barracks only for its lane, and ignores a missing or wrong lane', async () => {
+    const url = await startServer();
+    const a = await client(url);
+    a.send({ t: 'create', name: 'Ana', token: 'token-ana-123' });
+    const { room } = await a.next('lobby');
+    a.send({ t: 'start' });
+    await a.next('start');
+
+    const sim = rooms.rooms.get(room)!.sim!;
+    const me = sim.players[0];
+    me.gold = 5000;
+    // Fără culoar, propria bază, culoare care nu există sau care nu sunt numere întregi; abia ultimul e bun.
+    a.send({ t: 'buy', id: 'levy' });
+    for (const lane of [0, 7, -1, 1.5, '2', null] as number[]) a.send({ t: 'buy', id: 'levy', lane });
+    a.send({ t: 'buy', id: 'levy', lane: 2 });
+    const snap = await a.next('snap', (m) => m.events.some((e) => e.type === 'upgrade' && e.slot === 0));
+    expect(snap.events.filter((e) => e.type === 'upgrade' && e.slot === 0)).toEqual([{ type: 'upgrade', slot: 0, id: 'levy', level: 1, lane: 2 }]);
+    expect(snap.players[0].barracks.map(([, , , tier, levy]) => [tier, levy])).toEqual(me.barracks.map((b) => [0, b.lane === 2 ? 1 : 0]));
+  });
+
+  it('rebuilds a destroyed barracks on the server, and everybody sees it fall and rise', async () => {
+    const url = await startServer();
+    const a = await client(url);
+    a.send({ t: 'create', name: 'Ana', token: 'token-ana-123' });
+    const { room } = await a.next('lobby');
+    const b = await client(url);
+    b.send({ t: 'join', room, name: 'Bogdan', token: 'token-bogdan-1' });
+    await a.next('lobby', (m) => m.slots[1] !== null);
+    a.send({ t: 'start' });
+    await b.next('start');
+
+    const sim = rooms.rooms.get(room)!.sim!;
+    const i = sim.players[0].barracks.findIndex((x) => x.lane === 2);
+    sim.players[0].gold = 1000;
+    Object.assign(sim.players[0].barracks[i], { hp: 0, alive: false });
+    const down = await b.next('snap', (m) => m.players[0].barracks[i][2] === 0);
+    expect(down.players[0].barracks[i][0]).toBe(0);
+
+    // Un culoar greșit nu reclădește nimic; al ei, da, cu aurul celui care a cerut.
+    a.send({ t: 'rebuild', lane: 9 });
+    a.send({ t: 'rebuild', lane: 2 });
+    const up = await b.next('snap', (m) => m.events.some((e) => e.type === 'barracksRebuilt'));
+    expect(up.events).toContainEqual({ type: 'barracksRebuilt', slot: 0, lane: 2 });
+    expect(up.players[0].barracks[i].slice(0, 3)).toEqual([BARRACKS.hp, BARRACKS.hp, 1]);
+    expect(sim.players[0].gold).toBeLessThan(1000 - BARRACKS.rebuildCost + 50);
   });
 
   it('sends hero experience in whole points, so a level never looks reached before it is', async () => {

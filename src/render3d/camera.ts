@@ -21,7 +21,7 @@ const CASTLE_VIEW_AHEAD = 205;
  */
 const INTRO_DIST = 2400;
 /** Pe o hartă mai îngustă de atât (lățime / înălțime; de ex. jocul pe jumătate de ecran) pornește de și mai sus... */
-const INTRO_ASPECT = 0.83;
+const INTRO_ASPECT = 0.87;
 /** ...dar nu din ceață. Pe o tabletă ținută în picioare, castelele din lateral rămân deci în afara ecranului. */
 const INTRO_MAX_DIST = 3200;
 /**
