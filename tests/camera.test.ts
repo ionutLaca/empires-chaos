@@ -212,7 +212,6 @@ class FakeElement extends EventTarget {
   className = '';
   title = '';
   innerHTML = '';
-  textContent = '';
   parentElement: FakeElement | null = null;
   setAttribute(): void {}
   append(...elements: FakeElement[]): void {

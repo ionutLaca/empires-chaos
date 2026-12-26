@@ -867,6 +867,11 @@ button.active {
   -webkit-touch-callout: none;
 }
 
+/* Fără pătratul albastru pe care îl desenează Chrome peste ce atingi: butonul e rotund, iar răspunsul e harta mutată. */
+.cam-castle button {
+  -webkit-tap-highlight-color: transparent;
+}
+
 .cam-castle svg {
   display: block;
   margin: auto;
