@@ -2,9 +2,9 @@
 // pe care serverul o trimite de ~15 ori pe secundă. Fișierul e folosit și de server, și de client.
 
 import { CIV_BY_ID, UNIT_KINDS, type CivId } from '../game/civs';
-import { UPGRADE_BY_ID, type UpgradeId, type UpgradeLevels } from '../game/economy';
+import { UPGRADE_BY_ID, type CastleLevels, type UpgradeId } from '../game/economy';
 import { FORMATION_PICKS, type FormationId, type FormationPick } from '../game/formations';
-import type { FormationChoice, PlayerStats, SimEvent, Simulation, StatsSample } from '../game/sim';
+import type { Building, FormationChoice, PlayerStats, SimEvent, Simulation, StatsSample } from '../game/sim';
 
 /** Câți jucători are un meci. */
 export const ROOM_SIZE = 4;
@@ -50,7 +50,10 @@ export type ClientMsg =
   | { t: 'civ'; civ: CivId | null }
   | { t: 'start' }
   | { t: 'leave' }
-  | { t: 'buy'; id: UpgradeId }
+  /** `lane`: baraca la care cumpără (baza spre care duce culoarul ei); lipsește la upgrade-urile castelului. */
+  | { t: 'buy'; id: UpgradeId; lane?: number }
+  /** Reclădește baraca distrusă de pe culoarul spre baza `lane`. */
+  | { t: 'rebuild'; lane: number }
   | { t: 'reinforce' }
   /** Abilitatea castelului („Castle Wrath”). */
   | { t: 'wrath' }
@@ -69,7 +72,8 @@ export type ServerMsg =
 
 export interface PlayerSnap {
   gold: number;
-  levels: UpgradeLevels;
+  /** Upgrade-urile castelului (cele ale barăcilor sunt în `barracks`). */
+  levels: CastleLevels;
   kills: number;
   lost: number;
   reinf: number;
@@ -97,6 +101,8 @@ export interface PlayerSnap {
   castle: [number, number, number];
   /** Turnurile, în aceeași formă ca la castel. */
   towers: [number, number, number][];
+  /** Barăcile: [hp, maxHp, în picioare 1/0, nivelul de tier, nivelul de Conscription]. */
+  barracks: [number, number, number, number, number][];
 }
 
 export interface Snapshot {
@@ -121,6 +127,9 @@ export interface Snapshot {
 export const UNIT_FIELDS = 9;
 export const PROJ_FIELDS = 10;
 
+/** Ce fel de țintă are un proiectil, ca număr (poziția în listă): o unitate sau un fel de clădire. */
+export const TARGET_TYPES: ('unit' | Building['type'])[] = ['unit', 'castle', 'tower', 'barracks'];
+
 /** Zecimale reduse: mesajele sunt mult mai mici, iar diferența nu se vede. */
 const r1 = (n: number) => Math.round(n * 10) / 10;
 /** Timpii (cooldown-uri) cu două zecimale, nu „243.39999999999216”. */
@@ -139,7 +148,7 @@ export function encodeSnapshot(sim: Simulation, online: boolean[], events: SimEv
   for (const p of sim.projectiles) {
     if (!p.alive) continue;
     const t = p.target;
-    const targetType = t.isBuilding ? (t.type === 'castle' ? 1 : 2) : 0;
+    const targetType = TARGET_TYPES.indexOf(t.isBuilding ? t.type : 'unit');
     const source = p.source === 'unit' ? 0 : p.source === 'castle' ? 1 : 2;
     proj.push(p.id, r1(p.x), r1(p.y), r1(p.originX), r1(p.originY), r1(t.x), r1(t.y), targetType, p.visual === 'stone' ? 1 : 0, source);
   }
@@ -171,6 +180,7 @@ export function encodeSnapshot(sim: Simulation, online: boolean[], events: SimEv
       elim: p.eliminatedAt,
       castle: [r1(p.castle.hp), p.castle.maxHp, p.castle.alive ? 1 : 0],
       towers: p.towers.map((t): [number, number, number] => [r1(t.hp), t.maxHp, t.alive ? 1 : 0]),
+      barracks: p.barracks.map((b): [number, number, number, number, number] => [r1(b.hp), b.maxHp, b.alive ? 1 : 0, b.levels.tier, b.levels.levy]),
     })),
     units,
     proj,
@@ -214,6 +224,9 @@ export function applyPlayers(sim: Simulation, snap: Snapshot): void {
       t.hp = hp;
       t.maxHp = maxHp;
       t.alive = alive === 1;
+    });
+    ps.barracks.forEach(([hp, maxHp, alive, tier, levy], i) => {
+      Object.assign(p.barracks[i], { hp, maxHp, alive: alive === 1, levels: { tier, levy } });
     });
   });
   sim.history.push(...snap.history);

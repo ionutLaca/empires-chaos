@@ -1,5 +1,5 @@
 import { AiPlayer, PERSONALITIES, type Personality } from './ai';
-import { BASE, BUILDING_DAMAGE_BY_CLASS, CASTLE, CASTLE_WRATH, FIRST_WAVE_DELAY, LANE_WIDTH, MONUMENT, PROJECTILE_SPEED, REINFORCEMENTS, TOWER, WAVE_INTERVAL, WORLD_SIZE, waveComposition } from './config';
+import { BARRACKS, BASE, BUILDING_DAMAGE_BY_CLASS, CASTLE, CASTLE_WRATH, FIRST_WAVE_DELAY, LANE_WIDTH, MONUMENT, PROJECTILE_SPEED, REINFORCEMENTS, TOWER, WAVE_INTERVAL, WORLD_SIZE, waveComposition } from './config';
 import { CIV_BY_ID, MAX_UNIT_HP, PLAYABLE_CIVS, isRangedKind, type CivDef, type CivId, type UnitClass, type UnitKind, type UnitStats } from './civs';
 import { counterMultiplier } from './counters';
 import {
@@ -16,7 +16,18 @@ import {
   type HeroAura,
 } from './heroes';
 import { FORMATIONS, FORMATION_EVENT, formationGold, formationRanks, type FormationId, type FormationPick, type Rank } from './formations';
-import { ECONOMY, EFFECTS, UPGRADE_BY_ID, emptyLevels, levyCount, type UpgradeId, type UpgradeLevels } from './economy';
+import {
+  ECONOMY,
+  EFFECTS,
+  UPGRADE_BY_ID,
+  emptyBarracksLevels,
+  emptyCastleLevels,
+  isBarracksUpgrade,
+  levyCount,
+  type BarracksLevels,
+  type CastleLevels,
+  type UpgradeId,
+} from './economy';
 import {
   CASTLE_POS,
   CENTER_NODE,
@@ -41,10 +52,10 @@ import { SpatialGrid } from './spatial';
 // Simularea jocului, fără nicio legătură cu grafica. Partea 3D (Three.js) doar desenează starea de aici,
 // așa că logica poate fi testată și rulată mai repede decât timpul real.
 
-/** O clădire: castelul sau un turn de apărare. Amândouă trag singure în inamicii din rază. */
+/** O clădire: castelul, un turn de apărare sau o baracă. Castelul și turnurile trag singure în inamicii din rază. */
 export interface Building {
   isBuilding: true;
-  type: 'castle' | 'tower';
+  type: 'castle' | 'tower' | 'barracks';
   owner: number;
   x: number;
   y: number;
@@ -65,6 +76,17 @@ export interface Tower extends Building {
   type: 'tower';
   /** Indicele porții pe care o păzește (în `PlayerState.gates`). */
   gate: number;
+}
+
+/** O baracă: din ea ies valurile de pe culoarul ei. Distrusă, nu mai trimite nimic până nu e reclădită. */
+export interface Barracks extends Building {
+  type: 'barracks';
+  /** Indicele porții în fața căreia stă (în `PlayerState.gates`). */
+  gate: number;
+  /** Baza spre care duce culoarul ei (una din laneTargets). */
+  lane: number;
+  /** Upgrade-urile cumpărate la ea, doar pentru culoarul ei. Se păstrează și dacă e distrusă și reclădită. */
+  levels: BarracksLevels;
 }
 
 export interface Unit {
@@ -186,6 +208,8 @@ export interface PlayerState {
   castle: Castle;
   /** Turnurile de apărare ale cetății, câte două la fiecare poartă. */
   towers: Tower[];
+  /** Barăcile, câte una la fiecare poartă (în ordinea porților). */
+  barracks: Barracks[];
   /** Porțile cetății, câte una pentru fiecare culoar care pleacă din castel. */
   gates: GateLayout[];
   /** Personalitatea calculatorului (null pentru jucătorul uman). */
@@ -193,8 +217,8 @@ export interface PlayerState {
   /** Formația aleasă la evenimentul formațiilor (null = fără formație: fiecare soldat merge cu viteza lui). */
   formation: FormationId | null;
   gold: number;
-  /** Nivelul fiecărui upgrade cumpărat. */
-  levels: UpgradeLevels;
+  /** Nivelul fiecărui upgrade cumpărat la castel (cele de la barăci sunt în `Barracks.levels`). */
+  levels: CastleLevels;
   /** De câte ori a cumpărat un val în plus. */
   reinforcements: number;
   /** Momentul (timpul jocului) de la care abilitatea „Reinforcements” poate fi folosită din nou. */
@@ -226,12 +250,14 @@ export interface PlayerStats {
   unitsTrained: Record<UnitKind, number>;
   /** Daune făcute unităților inamice (după armură și counter-e). */
   damageToUnits: number;
-  /** Daune făcute turnurilor și castelelor inamice. */
+  /** Daune făcute clădirilor inamice (castele, turnuri, barăci). */
   damageToBuildings: number;
   towersDestroyed: number;
+  barracksDestroyed: number;
   castlesDestroyed: number;
   /** Tot aurul primit: venitul pe secundă și recompensele pentru ucideri și clădiri. */
   goldEarned: number;
+  /** Aurul dat pe upgrade-uri și pe reclădirea barăcilor. */
   goldOnUpgrades: number;
   goldOnHeroes: number;
   /** Cea mai mare armată avută pe hartă în același timp. */
@@ -245,7 +271,7 @@ export interface StatsSample {
     army: number;
     kills: number;
     goldEarned: number;
-    /** Viața castelului și a turnurilor, în procente din maxim. */
+    /** Viața castelului, a turnurilor și a barăcilor, în procente din maxim. */
     defenses: number;
   }[];
 }
@@ -258,6 +284,7 @@ const emptyStats = (): PlayerStats => ({
   damageToUnits: 0,
   damageToBuildings: 0,
   towersDestroyed: 0,
+  barracksDestroyed: 0,
   castlesDestroyed: 0,
   goldEarned: 0,
   goldOnUpgrades: 0,
@@ -269,10 +296,14 @@ export type SimEvent =
   | { type: 'wave'; wave: number }
   | { type: 'castleDestroyed'; slot: number; by: number }
   | { type: 'towerDestroyed'; slot: number; by: number }
-  | { type: 'upgrade'; slot: number; id: UpgradeId; level: number }
+  /** Baraca de pe culoarul spre baza `lane` a fost distrusă. */
+  | { type: 'barracksDestroyed'; slot: number; lane: number; by: number }
+  | { type: 'barracksRebuilt'; slot: number; lane: number }
+  /** `lane`: culoarul barăcii la care s-a cumpărat; lipsește la upgrade-urile castelului. */
+  | { type: 'upgrade'; slot: number; id: UpgradeId; level: number; lane?: number }
   | { type: 'reinforcements'; slot: number }
   | { type: 'wrath'; slot: number; killed: number }
-  /** Un erou a ieșit din castel, pe culoarul spre baza `lane`. */
+  /** Un erou a pornit pe culoarul spre baza `lane`. */
   | { type: 'hero'; slot: number; lane: number }
   /** Un erou și-a folosit abilitatea `ability` (0 sau 1), cu efectul centrat în (x, y). */
   | { type: 'heroAbility'; slot: number; ability: number; x: number; y: number }
@@ -310,6 +341,9 @@ const LEASH_FACTOR = 1.6;
 const RETARGET_INTERVAL = 0.4;
 const WAYPOINT_REACHED = 14;
 const SPAWN_SPACING = 11;
+/** La ce distanță de centrul castelului se adună grupurile: în fața barăcii sau în curte, lângă castel (vezi musterDistance). */
+const BARRACKS_DOOR = BASE.wallRadius + BASE.towerAhead + BARRACKS.radius + 8;
+const CASTLE_DOOR = CASTLE.radius + 16;
 /** Cât de departe de drumul ei poate ajunge o unitate (urmărind inamici) până își alege alt culoar. */
 const OFF_ROUTE = 80;
 
@@ -383,7 +417,7 @@ export class Simulation {
       personality: humans.includes(slot) ? null : personalities[slot],
       formation: null,
       gold: ECONOMY.startGold,
-      levels: emptyLevels(),
+      levels: emptyCastleLevels(),
       reinforcements: 0,
       reinforceReadyAt: REINFORCEMENTS.firstReady,
       wrathReadyAt: CASTLE_WRATH.firstReady,
@@ -423,6 +457,24 @@ export class Simulation {
             cooldown: 0,
           }),
         ),
+      ),
+      barracks: baseGates(slot).map(
+        (g, gate): Barracks => ({
+          isBuilding: true,
+          type: 'barracks',
+          gate,
+          lane: g.lane,
+          levels: emptyBarracksLevels(),
+          owner: slot,
+          x: g.barracks.x,
+          y: g.barracks.y,
+          hp: BARRACKS.hp,
+          maxHp: BARRACKS.hp,
+          armor: BARRACKS.armor,
+          radius: BARRACKS.radius,
+          alive: true,
+          cooldown: 0,
+        }),
       ),
       kills: 0,
       unitsLost: 0,
@@ -522,6 +574,16 @@ export class Simulation {
     return this.players[slot].towers.filter((t) => t.alive).length;
   }
 
+  /** Baraca de pe culoarul spre baza `lane` (una din laneTargets); undefined dacă nu există un asemenea culoar. */
+  barracksOf(slot: number, lane: number | undefined): Barracks | undefined {
+    return this.players[slot].barracks.find((b) => b.lane === lane);
+  }
+
+  /** Câte barăci mai are în picioare un jucător. */
+  barracksAlive(slot: number): number {
+    return this.players[slot].barracks.filter((b) => b.alive).length;
+  }
+
   unitCount(slot: number): number {
     let n = 0;
     for (const u of this.units) if (u.alive && u.owner === slot) n++;
@@ -535,53 +597,100 @@ export class Simulation {
     return ECONOMY.baseIncome + ECONOMY.incomePerTrade * this.players[slot].levels.trade;
   }
 
-  /** Costul următorului nivel al unui upgrade, sau null dacă nu se poate cumpăra (nivel maxim sau blocat). */
-  upgradeCost(slot: number, id: UpgradeId): number | null {
-    const p = this.players[slot];
+  // Upgrade-urile castelului (toată armata, cetatea) se cumpără fără `lane`; cele ale unei barăci, cu baza spre care
+  // duce culoarul ei. La o baracă distrusă nu se poate cumpăra nimic până nu e reclădită.
+
+  /** Nivelul la care a ajuns un upgrade: al castelului sau al barăcii de pe culoarul `lane` (0 dacă nu există baraca). */
+  upgradeLevel(slot: number, id: UpgradeId, lane?: number): number {
+    return isBarracksUpgrade(id) ? (this.barracksOf(slot, lane)?.levels[id] ?? 0) : this.players[slot].levels[id];
+  }
+
+  /** Costul următorului nivel al unui upgrade, sau null dacă nu se poate cumpăra (nivel maxim, blocat, baracă distrusă). */
+  upgradeCost(slot: number, id: UpgradeId, lane?: number): number | null {
     const def = UPGRADE_BY_ID[id];
-    const level = p.levels[id];
-    if (!p.castle.alive || this.isOver || level >= def.maxLevel || this.upgradeLocked(slot, id)) return null;
-    return def.cost(level);
+    const level = this.upgradeLevel(slot, id, lane);
+    if (!this.players[slot].castle.alive || this.isOver || level >= def.maxLevel) return null;
+    if (isBarracksUpgrade(id) && !this.barracksOf(slot, lane)?.alive) return null;
+    return this.upgradeLocked(slot, id, lane) === null ? def.cost(level) : null;
   }
 
   /**
-   * Nivelul de Barracks (0 = Tier 1) de care e nevoie ca să cumperi următorul nivel, dacă încă nu-l ai;
+   * Nivelul barăcii (0 = Tier 1) de care e nevoie ca să cumperi următorul nivel, dacă încă nu-l are;
    * null dacă upgrade-ul nu e blocat (de ex. Conscription după al 4-lea nivel, până la Tier 2).
    */
-  upgradeLocked(slot: number, id: UpgradeId): number | null {
-    const p = this.players[slot];
+  upgradeLocked(slot: number, id: UpgradeId, lane?: number): number | null {
     const def = UPGRADE_BY_ID[id];
-    const level = p.levels[id];
+    const level = this.upgradeLevel(slot, id, lane);
     if (!def.tierNeeded || level >= def.maxLevel) return null;
     const need = def.tierNeeded(level);
-    return p.levels.tier < need ? need : null;
+    return this.upgradeLevel(slot, 'tier', lane) < need ? need : null;
   }
 
-  canBuy(slot: number, id: UpgradeId): boolean {
-    const cost = this.upgradeCost(slot, id);
+  canBuy(slot: number, id: UpgradeId, lane?: number): boolean {
+    const cost = this.upgradeCost(slot, id, lane);
     return cost !== null && this.players[slot].gold >= cost;
   }
 
-  /** Cumpără următorul nivel al unui upgrade. Întoarce false dacă nu se poate (aur insuficient, nivel maxim). */
-  buy(slot: number, id: UpgradeId): boolean {
+  /** Cumpără următorul nivel al unui upgrade. Întoarce false dacă nu se poate (aur insuficient, nivel maxim, baracă distrusă). */
+  buy(slot: number, id: UpgradeId, lane?: number): boolean {
     if (!Object.hasOwn(UPGRADE_BY_ID, id)) return false;
-    const cost = this.upgradeCost(slot, id);
+    const cost = this.upgradeCost(slot, id, lane);
     const p = this.players[slot];
     if (cost === null || p.gold < cost) return false;
     p.gold -= cost;
     p.stats.goldOnUpgrades += cost;
-    p.levels[id]++;
-    if (id === 'fortify') {
-      const extra = CASTLE.hp * EFFECTS.fortifyHpPerLevel;
-      p.castle.maxHp += extra;
-      p.castle.hp += extra;
-      for (const t of p.towers) {
-        const towerExtra = TOWER.hp * EFFECTS.fortifyHpPerLevel;
-        t.maxHp += towerExtra;
-        if (t.alive) t.hp += towerExtra;
-      }
+    if (isBarracksUpgrade(id)) {
+      const level = ++this.barracksOf(slot, lane)!.levels[id];
+      this.events.push({ type: 'upgrade', slot, id, level, lane });
+      return true;
     }
+    p.levels[id]++;
+    if (id === 'fortify') this.fortify(p);
     this.events.push({ type: 'upgrade', slot, id, level: p.levels[id] });
+    return true;
+  }
+
+  /** Un nivel de „Fortify Castle”: clădirile primesc viață maximă în plus, iar cele în picioare și viața câștigată. */
+  private fortify(p: PlayerState): void {
+    const add = (b: Building, baseHp: number) => {
+      const extra = baseHp * EFFECTS.fortifyHpPerLevel;
+      b.maxHp += extra;
+      if (b.alive) b.hp += extra;
+    };
+    add(p.castle, CASTLE.hp);
+    for (const t of p.towers) add(t, TOWER.hp);
+    for (const b of p.barracks) add(b, BARRACKS.hp);
+  }
+
+  // ---------------------------------------------------------------- reclădirea barăcilor
+
+  /** Costul reclădirii barăcii de pe culoarul `lane`, sau null dacă nu e nimic de reclădit (e în picioare, castelul a căzut). */
+  rebuildCost(slot: number, lane: number): number | null {
+    const b = this.barracksOf(slot, lane);
+    if (!b || b.alive || !this.players[slot].castle.alive || this.isOver) return null;
+    return BARRACKS.rebuildCost;
+  }
+
+  /** True dacă un inamic e prea aproape de locul barăcii ca ea să poată fi reclădită acum. */
+  rebuildBlocked(slot: number, lane: number): boolean {
+    const b = this.barracksOf(slot, lane);
+    return b !== undefined && this.units.some((u) => u.alive && u.owner !== slot && dist(u, b) <= BARRACKS.rebuildClear);
+  }
+
+  /**
+   * Reclădește o baracă distrusă, cu toată viața și cu ce s-a cumpărat la ea înainte: de la valul următor, culoarul ei
+   * trimite iar unități. Întoarce false dacă nu se poate (aur insuficient, inamici prea aproape, baraca e în picioare).
+   */
+  rebuild(slot: number, lane: number): boolean {
+    const cost = this.rebuildCost(slot, lane);
+    const p = this.players[slot];
+    if (cost === null || p.gold < cost || this.rebuildBlocked(slot, lane)) return false;
+    const b = this.barracksOf(slot, lane)!;
+    p.gold -= cost;
+    p.stats.goldOnUpgrades += cost;
+    b.alive = true;
+    b.hp = b.maxHp;
+    this.events.push({ type: 'barracksRebuilt', slot, lane });
     return true;
   }
 
@@ -595,7 +704,8 @@ export class Simulation {
   }
 
   /**
-   * Trimite imediat un val în plus, gratuit, cu aceleași unități ca ultimul val normal; apoi abilitatea se reîncarcă.
+   * Trimite imediat un val în plus, gratuit, cu aceleași unități ca ultimul val normal, pe toate culoarele: și pe cele cu
+   * baraca distrusă (din castel), ca jucătorul s-o poată elibera de inamici și reclădi. Apoi abilitatea se reîncarcă.
    * Valurile normale nu se schimbă. Întoarce false dacă nu e gata.
    */
   callReinforcements(slot: number): boolean {
@@ -603,7 +713,7 @@ export class Simulation {
     const p = this.players[slot];
     p.reinforceReadyAt = this.time + REINFORCEMENTS.cooldown;
     p.reinforcements++;
-    this.spawnPlayerWave(p, waveComposition(Math.max(0, this.wave - 1)));
+    this.spawnPlayerWave(p, waveComposition(Math.max(0, this.wave - 1)), true);
     this.events.push({ type: 'reinforcements', slot });
     return true;
   }
@@ -631,7 +741,7 @@ export class Simulation {
     return HERO.cost;
   }
 
-  /** Cumpără eroul și îl trimite pe culoarul spre baza `lane` (una din laneTargets). */
+  /** Cumpără eroul și îl trimite pe culoarul spre baza `lane` (una din laneTargets), chiar dacă baraca lui e distrusă. */
   buyHero(slot: number, lane: number): boolean {
     const cost = this.heroCost(slot);
     const p = this.players[slot];
@@ -641,7 +751,7 @@ export class Simulation {
     p.gold -= cost;
     p.stats.goldOnHeroes += cost;
     p.heroesBought++;
-    this.spawnGroup(p, route.route, route.targetBase, ['hero']);
+    this.spawnGroup(p, route.route, route.targetBase, ['hero'], this.musterDistance(slot, lane));
     this.events.push({ type: 'hero', slot, lane });
     return true;
   }
@@ -880,8 +990,8 @@ export class Simulation {
     return CASTLE.damage * (1 + EFFECTS.fortifyDamagePerLevel * this.players[slot].levels.fortify);
   }
 
-  /** Daunele unei clădiri (castel sau turn), cu upgrade-ul „Fortify Castle”. */
-  buildingDamage(b: Building): number {
+  /** Daunele unei clădiri care trage (castel sau turn), cu upgrade-ul „Fortify Castle”. */
+  buildingDamage(b: Castle | Tower): number {
     const base = b.type === 'castle' ? CASTLE.damage : TOWER.damage;
     return base * (1 + EFFECTS.fortifyDamagePerLevel * this.players[b.owner].levels.fortify);
   }
@@ -965,7 +1075,7 @@ export class Simulation {
     return {
       time: this.time,
       players: this.players.map((p) => {
-        const buildings = [p.castle, ...p.towers];
+        const buildings = [p.castle, ...p.towers, ...p.barracks];
         // Un jucător eliminat nu mai are apărare, chiar dacă i-au rămas turnuri în picioare (pe care le pot dărâma ceilalți).
         const hp = p.castle.alive ? buildings.reduce((sum, b) => sum + (b.alive ? b.hp : 0), 0) : 0;
         const max = buildings.reduce((sum, b) => sum + b.maxHp, 0);
@@ -981,11 +1091,36 @@ export class Simulation {
     for (const player of this.players) if (player.castle.alive) this.spawnPlayerWave(player, comp);
   }
 
-  private spawnPlayerWave(player: PlayerState, comp: { melee: number; ranged: number }): void {
-    for (const laneTarget of laneTargets(player.slot)) {
-      const lane = this.laneFor(player.slot, laneTarget);
-      if (lane) this.spawnGroup(player, lane.route, lane.targetBase, this.waveKinds(player, comp));
+  /**
+   * Un val: fiecare baracă în picioare își trimite grupul pe culoarul ei. De la una distrusă nu pleacă nimeni, în afară de
+   * valul în plus (`everyLane`), care vine atunci din castel.
+   */
+  private spawnPlayerWave(player: PlayerState, comp: { melee: number; ranged: number }, everyLane = false): void {
+    for (const b of player.barracks) {
+      if (!b.alive && !everyLane) continue;
+      const lane = this.laneFor(player.slot, b.lane);
+      if (lane) this.spawnGroup(player, lane.route, lane.targetBase, this.waveKinds(b, comp), this.musterDistance(player.slot, b.lane));
     }
+  }
+
+  /** True cât timp un inamic e pe terenul cetății sau chiar lângă el (BASE.siegeRadius). */
+  besieged(slot: number): boolean {
+    const c = this.players[slot].castle;
+    return this.units.some((u) => u.alive && u.owner !== slot && dist(u, c) <= BASE.siegeRadius);
+  }
+
+  /**
+   * La ce distanță de centrul castelului se adună grupurile unui culoar: în fața barăcii lui; dacă baraca e distrusă sau
+   * cetatea e asediată, în curte, lângă castel (ca să-l apere, nu să apară în spatele inamicilor).
+   */
+  private musterDistance(slot: number, lane: number): number {
+    return this.barracksOf(slot, lane)?.alive && !this.besieged(slot) ? BARRACKS_DOOR : CASTLE_DOOR;
+  }
+
+  /** Unitățile pe care le va trimite baraca de pe culoarul `lane` la valul următor (goală dacă e distrusă). */
+  nextWaveKinds(slot: number, lane: number): UnitKind[] {
+    const b = this.barracksOf(slot, lane);
+    return b?.alive ? this.waveKinds(b, waveComposition(this.wave)) : [];
   }
 
   /** Drumul pe care pleacă un grup nou pe culoarul spre `laneTarget`. */
@@ -1010,10 +1145,10 @@ export class Simulation {
   }
 
   /** Unitățile unui grup de pe un culoar, de la cele din față la cele din spate. */
-  private waveKinds(player: PlayerState, comp: { melee: number; ranged: number }): UnitKind[] {
-    const { tier, levy } = player.levels;
+  private waveKinds(barracks: Barracks, comp: { melee: number; ranged: number }): UnitKind[] {
+    const { tier, levy } = barracks.levels;
     return [
-      // Tier 2 aduce o unitate grea pe culoar; Tier 3 încă una (pe lângă mașina de asediu).
+      // Tier 2 aduce o unitate grea; Tier 3 încă una (pe lângă mașina de asediu).
       // Conscription adaugă la fiecare tip câte unități au adus nivelurile lui (vezi LEVY_ORDER).
       ...Array<UnitKind>((tier >= 2 ? 2 : tier >= 1 ? 1 : 0) + levyCount(levy, 'heavy')).fill('heavy'),
       ...Array<UnitKind>(comp.melee + levyCount(levy, 'melee')).fill('melee'),
@@ -1022,12 +1157,12 @@ export class Simulation {
     ];
   }
 
-  private spawnGroup(player: PlayerState, route: number[], targetBase: number, kinds: UnitKind[]): void {
+  /** Pune pe hartă un grup care pornește pe drumul `route`, de la distanța `start` de centrul castelului. */
+  private spawnGroup(player: PlayerState, route: number[], targetBase: number, kinds: UnitKind[], start: number): void {
     const origin = CASTLE_POS[player.slot];
     const first = NODES[route[1]];
     const len = Math.hypot(first.x - origin.x, first.y - origin.y);
     const dir = { x: (first.x - origin.x) / len, y: (first.y - origin.y) / len };
-    const start = CASTLE.radius + 16;
     if (player.formation && kinds.length > 1) {
       this.spawnFormation(player, player.formation, route, targetBase, kinds, origin, dir, start);
       return;
@@ -1182,7 +1317,7 @@ export class Simulation {
       if (gap <= u.stats.range) {
         if (u.cooldown <= 0) this.attack(u, t);
       } else {
-        this.moveToward(u, t.x, t.y, u.stats.speed, dt);
+        this.walkTo(u, t.x, t.y, u.stats.speed, dt);
       }
       return;
     }
@@ -1191,7 +1326,7 @@ export class Simulation {
       // Formația luptă, dar de aici nu se vede drum drept până la inamicii tovarășilor (de exemplu, lupta e după colț,
       // iar linia dreaptă trece peste iarbă): merge spre ei pe culoar, prin colț, în loc să stea pe loc.
       const via = u.formation.fighting ? this.fightApproach(u, u.formation) : null;
-      if (via) this.moveToward(u, via.x, via.y, u.stats.speed, dt);
+      if (via) this.walkTo(u, via.x, via.y, u.stats.speed, dt);
       // Altfel își ține locul în rânduri (merge cu viteza lui până acolo).
       else this.keepRank(u, u.formation, dt);
       return;
@@ -1200,7 +1335,7 @@ export class Simulation {
     // Lângă o cetate (inamică sau a ei), zidul nu se poate trece decât pe la porți: ocolește zidul spre cea mai apropiată.
     const detour = this.wallDetour(u);
     if (detour) {
-      this.moveToward(u, detour.x, detour.y, u.stats.speed, dt);
+      this.walkTo(u, detour.x, detour.y, u.stats.speed, dt);
       return;
     }
     this.followPath(u, u.stats.speed, dt);
@@ -1241,8 +1376,11 @@ export class Simulation {
     }
     f.fighting = fighting;
     let lag = 0;
+    const ownBarracks = this.players[f.owner].barracks.filter((b) => b.alive);
     for (const m of marchers) {
       const pos = this.rankPosition(f, m.rank);
+      // Când formația iese din curte, unele locuri ajung o clipă chiar în baracă: soldatul trece pe lângă ea, nu-l așteaptă.
+      if (ownBarracks.some((b) => dist(b, pos) < b.radius + m.radius)) continue;
       lag = Math.max(lag, Math.hypot(pos.x - m.x, pos.y - m.y));
     }
     // Așteaptă soldații rămași în urmă (cu histerezis), dar nu la nesfârșit.
@@ -1443,7 +1581,7 @@ export class Simulation {
       const reach = WAYPOINT_REACHED + (castle >= 0 && this.players[castle].castle.alive ? CASTLE.radius + u.radius : 0);
       if (dist(u, corner) > reach) to = corner;
     }
-    this.moveToward(u, to.x, to.y, u.stats.speed, dt);
+    this.walkTo(u, to.x, to.y, u.stats.speed, dt);
     // Stă pe loc departe de locul lui (lipit de un zid, de marginea culoarului...): după câteva secunde iese din formație.
     if (dist(u, pos) < RANK_LOST_DISTANCE) {
       this.rankStuck.delete(u);
@@ -1470,8 +1608,8 @@ export class Simulation {
     let best: Vec | null = null;
     let bestD = Infinity;
     for (const g of open.length > 0 ? open : p.gates) {
-      const ahead = BASE.wallRadius + BASE.towerAhead;
-      const at = { x: p.castle.x + g.dir.x * ahead, y: p.castle.y + g.dir.y * ahead };
+      // În dreptul turnurilor: pe mijlocul culoarului sau, dacă acolo stă baraca, prin trecerea mai apropiată de lângă ea.
+      const at = this.barracksOf(slot, g.lane)!.alive ? nearest(u, g.passages) : g.barracks;
       const d = dist(u, at);
       if (d < bestD) {
         bestD = d;
@@ -1504,7 +1642,7 @@ export class Simulation {
       return;
     }
     const around = isLast ? null : this.aroundCastle(u, tx, ty);
-    this.moveToward(u, around?.x ?? tx, around?.y ?? ty, speed, dt);
+    this.walkTo(u, around?.x ?? tx, around?.y ?? ty, speed, dt);
   }
 
   /**
@@ -1512,24 +1650,32 @@ export class Simulation {
    * sau al unui aliat), întoarce un punct pe lângă castel, ca unitatea să-l ocolească în loc să se blocheze în el.
    */
   private aroundCastle(u: Walker, tx: number, ty: number): Vec | null {
-    const dx = tx - u.x;
-    const dy = ty - u.y;
-    const len = Math.hypot(dx, dy);
-    if (len < 1) return null;
     for (const p of this.players) {
-      const c = p.castle;
-      if (!c.alive) continue;
-      const clear = c.radius + u.radius + 4;
-      // Cât de departe, pe drum, e punctul cel mai apropiat de castel, și cât de aproape trece drumul de centrul lui.
-      const along = ((c.x - u.x) * dx + (c.y - u.y) * dy) / len;
-      if (along <= 0 || along >= len) continue;
-      const side = ((c.x - u.x) * dy - (c.y - u.y) * dx) / len;
-      if (Math.abs(side) >= clear) continue;
-      // Ocolește pe partea pe care e deja (la egalitate, pe o parte fixă).
-      const sign = side > 0 ? 1 : -1;
-      return { x: c.x - (dy / len) * clear * sign * 1.2, y: c.y + (dx / len) * clear * sign * 1.2 };
+      const via = p.castle.alive ? sidestep(u, p.castle, tx, ty, 4, 1.2) : null;
+      if (via) return via;
     }
     return null;
+  }
+
+  /**
+   * La fel pentru barăcile în picioare: ocolește baraca prin trecerea dintre ea și turn (deci strâns pe lângă ea).
+   * Baraca atacată, aflată chiar la (tx, ty), nu se ocolește.
+   */
+  private aroundBarracks(u: Vec & { radius: number }, tx: number, ty: number): Vec | null {
+    for (const p of this.players) {
+      if (!p.castle.alive || dist(u, p.castle) > BASE.groundRadius + BARRACKS.radius) continue;
+      for (const b of p.barracks) {
+        const via = b.alive && !(b.x === tx && b.y === ty) ? sidestep(u, b, tx, ty, 2, 1.05) : null;
+        if (via) return via;
+      }
+    }
+    return null;
+  }
+
+  /** Merge spre un punct, ocolind barăcile care îi stau în drum (punctul de conducere al unei formații nu are corp, trece drept). */
+  private walkTo(u: Vec & { radius: number }, tx: number, ty: number, speed: number, dt: number): void {
+    const via = u.radius > 0 ? this.aroundBarracks(u, tx, ty) : null;
+    this.moveToward(u, via?.x ?? tx, via?.y ?? ty, speed, dt);
   }
 
   /** True dacă unitatea a ajuns departe de drumul ei (de exemplu, urmărind un inamic pe alt culoar). */
@@ -1640,7 +1786,7 @@ export class Simulation {
     const buildings: { t: Target; g: number }[] = [];
     for (const p of this.players) {
       if (p.slot === u.owner) continue;
-      const list: Building[] = p.towers.filter((t) => t.alive);
+      const list: Building[] = [...p.towers, ...p.barracks].filter((b) => b.alive);
       if (p.castle.alive && this.castleExposed(p.slot)) list.push(p.castle);
       for (const b of list) {
         const g = this.gap(u, b);
@@ -1745,22 +1891,22 @@ export class Simulation {
     return EFFECTS.fortifyRegenPerLevel * this.players[slot].levels.fortify;
   }
 
-  /** Viața refăcută pe secundă de fiecare turn, din „Fortify Castle” (0 fără upgrade). */
+  /** Viața refăcută pe secundă de fiecare turn și baracă, din „Fortify Castle” (0 fără upgrade). */
   towerRegen(slot: number): number {
     return EFFECTS.fortifyTowerRegenPerLevel * this.players[slot].levels.fortify;
   }
 
-  /** Regenerarea din „Fortify Castle”: castelul și turnurile încă în picioare. */
+  /** Regenerarea din „Fortify Castle”: castelul, turnurile și barăcile încă în picioare. */
   private regenCastle(p: PlayerState, dt: number): void {
     const heal = (b: Building, perSecond: number) => {
       if (b.hp < b.maxHp) b.hp = Math.min(b.maxHp, b.hp + perSecond * dt);
     };
     heal(p.castle, this.castleRegen(p.slot));
     const towerRegen = this.towerRegen(p.slot);
-    for (const t of p.towers) if (t.alive) heal(t, towerRegen);
+    for (const b of [...p.towers, ...p.barracks]) if (b.alive) heal(b, towerRegen);
   }
 
-  private updateBuilding(b: Building, dt: number): void {
+  private updateBuilding(b: Castle | Tower, dt: number): void {
     b.cooldown -= dt;
     if (b.cooldown > 0) return;
     const range = b.type === 'castle' ? CASTLE.range : TOWER.range;
@@ -1853,7 +1999,7 @@ export class Simulation {
     if (t.hp > 0) return;
     t.hp = 0;
     t.alive = false;
-    const bounty = !t.isBuilding ? this.unitBounty(t) : t.type === 'tower' ? ECONOMY.towerBounty : ECONOMY.castleBounty;
+    const bounty = t.isBuilding ? BUILDING_BOUNTY[t.type] : this.unitBounty(t);
     const hero = source?.kind === 'hero' ? source : this.heroOf(by);
     if (hero?.alive) this.giveHeroXp(hero, hero === source ? bounty : bounty * HERO_LEVELS.allyXpShare);
     // Un jucător eliminat nu mai are ce face cu aurul (nu mai poate cumpăra nimic).
@@ -1861,6 +2007,9 @@ export class Simulation {
     if (t.isBuilding && t.type === 'tower') {
       attacker.stats.towersDestroyed++;
       this.events.push({ type: 'towerDestroyed', slot: t.owner, by });
+    } else if (t.isBuilding && t.type === 'barracks') {
+      attacker.stats.barracksDestroyed++;
+      this.events.push({ type: 'barracksDestroyed', slot: t.owner, lane: (t as Barracks).lane, by });
     } else if (t.isBuilding) {
       attacker.stats.castlesDestroyed++;
       this.destroyCastle(t.owner, by);
@@ -1879,6 +2028,11 @@ export class Simulation {
     const remaining = this.aliveSlots().length;
     player.eliminatedAt = this.time;
     player.place = remaining + 1;
+    // Barăcile cad odată cu castelul (nu mai are cine trimite valuri), fără aur pentru nimeni.
+    for (const b of player.barracks) {
+      b.alive = false;
+      b.hp = 0;
+    }
     // Unitățile jucătorului eliminat (și eroul lui) rămân pe hartă și luptă mai departe până mor; la fel turnurile
     // cetății care mai stau în picioare: trag în continuare, iar ceilalți le pot dărâma pentru aur.
     // Doar că nu mai vin valuri noi și jucătorul eliminat nu mai primește aur.
@@ -1925,7 +2079,9 @@ export class Simulation {
         o.y += (dy / d) * push;
       });
       for (const p of this.players) {
-        for (const c of [p.castle, ...p.towers]) {
+        // Toate clădirile unei cetăți stau pe terenul ei.
+        if (dist(u, p.castle) > BASE.groundRadius + u.radius) continue;
+        for (const c of [p.castle, ...p.towers, ...p.barracks]) {
           if (!c.alive) continue;
           const dx = u.x - c.x;
           const dy = u.y - c.y;
@@ -1959,6 +2115,37 @@ export class Simulation {
     return Math.hypot(a.x - b.x, a.y - b.y) - a.radius - b.radius;
   }
 }
+
+/** Aurul primit de cine distruge fiecare fel de clădire. */
+const BUILDING_BOUNTY: Record<Building['type'], number> = {
+  castle: ECONOMY.castleBounty,
+  tower: ECONOMY.towerBounty,
+  barracks: ECONOMY.barracksBounty,
+};
+
+/**
+ * Dacă drumul drept de la `u` la (tx, ty) trece prin corpul clădirii `b` (cu `margin` în plus), întoarce un punct de pe
+ * partea clădirii unde e deja unitatea; altfel null. Punctul e la `reach` × distanța minimă, iar pe măsură ce unitatea
+ * înaintează se mută odată cu ea, deci unitatea ocolește clădirea pe margine.
+ */
+function sidestep(u: Vec & { radius: number }, b: Building, tx: number, ty: number, margin: number, reach: number): Vec | null {
+  const dx = tx - u.x;
+  const dy = ty - u.y;
+  const len = Math.hypot(dx, dy);
+  if (len < 1) return null;
+  const clear = b.radius + u.radius + margin;
+  // Cât de departe, pe drum, e punctul cel mai apropiat de clădire, și cât de aproape trece drumul de centrul ei.
+  const along = ((b.x - u.x) * dx + (b.y - u.y) * dy) / len;
+  if (along <= 0 || along >= len) return null;
+  const side = ((b.x - u.x) * dy - (b.y - u.y) * dx) / len;
+  if (Math.abs(side) >= clear) return null;
+  // Ocolește pe partea pe care e deja (la egalitate, pe o parte fixă).
+  const sign = side > 0 ? 1 : -1;
+  return { x: b.x - (dy / len) * clear * sign * reach, y: b.y + (dx / len) * clear * sign * reach };
+}
+
+/** Punctul din listă cel mai apropiat de `from`. */
+const nearest = (from: Vec, points: readonly Vec[]): Vec => points.reduce((a, b) => (dist(from, b) < dist(from, a) ? b : a));
 
 /** Culori de rezervă pentru jucătorii care au aceeași civilizație cu altcineva. */
 const EXTRA_COLORS = ['#e67e22', '#1abc9c', '#ecf0f1', '#e84393'];

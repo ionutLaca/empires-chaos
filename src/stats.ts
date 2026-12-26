@@ -12,7 +12,7 @@ const METRICS: { id: Metric; name: string; unit: string }[] = [
   { id: 'army', name: 'Army size', unit: 'units on the map' },
   { id: 'kills', name: 'Kills', unit: 'enemy units killed' },
   { id: 'goldEarned', name: 'Gold earned', unit: 'total gold' },
-  { id: 'defenses', name: 'Defenses', unit: '% of castle and tower health left' },
+  { id: 'defenses', name: 'Defenses', unit: '% of castle, tower and barracks health left' },
 ];
 
 /** Un rând din tabel: valoarea pentru fiecare jucător și cum o afișăm. */
@@ -40,7 +40,8 @@ function ordinal(n: number): string {
 
 const trained = (p: PlayerState) => UNIT_KINDS.reduce((sum, k) => sum + p.stats.unitsTrained[k], 0);
 const spent = (p: PlayerState) => p.stats.goldOnUpgrades + p.stats.goldOnHeroes;
-const upgrades = (p: PlayerState) => Object.values(p.levels).reduce((sum, l) => sum + l, 0);
+/** Nivelurile cumpărate la castel și la toate barăcile. */
+const upgrades = (p: PlayerState) => [p.levels, ...p.barracks.map((b) => b.levels)].flatMap((l) => Object.values(l)).reduce((sum, l) => sum + l, 0);
 
 function rowGroups(sim: Simulation): { title: string; rows: Row[] }[] {
   // Cât a supraviețuit fiecare; cine e încă în joc are timpul de acum.
@@ -84,6 +85,7 @@ function rowGroups(sim: Simulation): { title: string; rows: Row[] }[] {
         { label: 'Damage to units', value: (p) => p.stats.damageToUnits, best: 'high' },
         { label: 'Damage to buildings', value: (p) => p.stats.damageToBuildings, best: 'high' },
         { label: 'Towers destroyed', value: (p) => p.stats.towersDestroyed, best: 'high' },
+        { label: 'Barracks destroyed', value: (p) => p.stats.barracksDestroyed, best: 'high' },
         { label: 'Castles destroyed', value: (p) => p.stats.castlesDestroyed, best: 'high' },
       ],
     },
@@ -91,7 +93,7 @@ function rowGroups(sim: Simulation): { title: string; rows: Row[] }[] {
       title: 'Economy',
       rows: [
         { label: 'Gold earned', hint: 'Income plus bounties', value: (p) => p.stats.goldEarned, best: 'high' },
-        { label: 'Spent on upgrades', value: (p) => p.stats.goldOnUpgrades },
+        { label: 'Spent on upgrades', hint: 'Rebuilt barracks included', value: (p) => p.stats.goldOnUpgrades },
         { label: 'Spent on heroes', value: (p) => p.stats.goldOnHeroes, title: (p) => `Hero summoned ${p.heroesBought} time${p.heroesBought === 1 ? '' : 's'}` },
         {
           label: 'Gold left unspent',
@@ -102,7 +104,8 @@ function rowGroups(sim: Simulation): { title: string; rows: Row[] }[] {
           label: 'Upgrades bought',
           value: upgrades,
           best: 'high',
-          format: (v, p) => `${v} · Tier ${p.levels.tier + 1}`,
+          // Tier-ul celei mai bune barăci (fiecare îl are pe al ei).
+          format: (v, p) => `${v} · Tier ${Math.max(...p.barracks.map((b) => b.levels.tier)) + 1}`,
         },
       ],
     },

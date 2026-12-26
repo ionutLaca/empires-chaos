@@ -1,4 +1,4 @@
-import { BASE, LANE_WIDTH, MAP_MARGIN, PLAZA_RADIUS, TOWER, WORLD_SIZE } from './config';
+import { BARRACKS, BASE, LANE_WIDTH, MAP_MARGIN, PLAZA_RADIUS, TOWER, WORLD_SIZE } from './config';
 
 export interface Vec {
   x: number;
@@ -63,6 +63,11 @@ export const LANE_NAMES = ['Left', 'Middle', 'Right'];
 /** Baza de la capătul fiecărui culoar, în ordinea din LANE_NAMES. */
 export function lanesLeftToRight(slot: number): number[] {
   return [(slot + 1) % 4, (slot + 2) % 4, (slot + 3) % 4];
+}
+
+/** Numele culoarului care duce de la baza `slot` la baza `lane`, văzut din castelul bazei `slot`. */
+export function laneName(slot: number, lane: number): string {
+  return LANE_NAMES[lanesLeftToRight(slot).indexOf(lane)];
 }
 
 /**
@@ -160,13 +165,19 @@ export function pathLength(nodes: number[]): number {
   return total;
 }
 
-// ---------------------------------------------------------------- cetățile: porți și turnuri
+// ---------------------------------------------------------------- cetățile: porți, turnuri și barăci
 
 export interface GateLayout {
-  /** Direcția culoarului care iese pe poartă (vector unitar, dinspre castel). */
+  /** Baza spre care duce culoarul care iese pe poartă (una din laneTargets). */
+  lane: number;
+  /** Direcția culoarului (vector unitar, dinspre castel). */
   dir: Vec;
   /** Pozițiile celor două turnuri care păzesc poarta, de o parte și de alta a culoarului. */
   towers: [Vec, Vec];
+  /** Baraca din care ies valurile culoarului: pe mijlocul lui, între cele două turnuri. */
+  barracks: Vec;
+  /** Mijlocul celor două treceri, dintre baracă și fiecare turn (pe unde se intră și se iese când baraca e în picioare). */
+  passages: [Vec, Vec];
 }
 
 /**
@@ -176,13 +187,16 @@ export interface GateLayout {
 export function baseGates(slot: number): GateLayout[] {
   const c = CASTLE_POS[slot];
   return LANE_EDGES.filter(([a, b]) => a === slot || b === slot).map(([a, b]) => {
-    const o = NODES[a === slot ? b : a];
+    const end = a === slot ? b : a;
+    const lane = laneTargets(slot).find((target) => laneRoute(slot, target)[1] === end)!;
+    const o = NODES[end];
     const len = Math.hypot(o.x - c.x, o.y - c.y);
     const dir = { x: (o.x - c.x) / len, y: (o.y - c.y) / len };
     const ahead = BASE.wallRadius + BASE.towerAhead;
-    const side = LANE_WIDTH / 2 + TOWER.radius * 0.3;
-    const at = (s: number): Vec => ({ x: c.x + dir.x * ahead - dir.y * side * s, y: c.y + dir.y * ahead + dir.x * side * s });
-    return { dir, towers: [at(-1), at(1)] };
+    const at = (side: number): Vec => ({ x: c.x + dir.x * ahead - dir.y * side, y: c.y + dir.y * ahead + dir.x * side });
+    const passage = BARRACKS.radius + BASE.gatePassage / 2;
+    const tower = BARRACKS.radius + BASE.gatePassage + TOWER.radius;
+    return { lane, dir, towers: [at(-tower), at(tower)], barracks: at(0), passages: [at(-passage), at(passage)] };
   });
 }
 

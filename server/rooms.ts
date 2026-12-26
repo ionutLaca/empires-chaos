@@ -252,7 +252,8 @@ class Room {
   command(socket: WebSocket, msg: ClientMsg): void {
     const slot = this.slotOf(socket);
     if (slot < 0 || !this.sim) return;
-    if (msg.t === 'buy' && isUpgradeId(msg.id)) this.sim.buy(slot, msg.id);
+    if (msg.t === 'buy' && isUpgradeId(msg.id)) this.sim.buy(slot, msg.id, Number.isInteger(msg.lane) ? msg.lane : undefined);
+    else if (msg.t === 'rebuild' && Number.isInteger(msg.lane)) this.sim.rebuild(slot, msg.lane);
     else if (msg.t === 'reinforce') this.sim.callReinforcements(slot);
     else if (msg.t === 'wrath') this.sim.castWrath(slot);
     else if (msg.t === 'hero' && Number.isInteger(msg.lane)) this.sim.buyHero(slot, msg.lane);
@@ -528,6 +529,7 @@ export class RoomServer {
         return room.start(ws);
       }
       case 'buy':
+      case 'rebuild':
       case 'reinforce':
       case 'wrath':
       case 'hero':

@@ -6,6 +6,8 @@ const PITCH = THREE.MathUtils.degToRad(56);
 const MIN_DIST = 110;
 const MAX_DIST = 2600;
 const ROTATE_SPEED = 1.6;
+/** Câți pixeli se poate mișca mouse-ul sau degetul între apăsare și ridicare ca să fie tot un click, nu o tragere a hărții. */
+const CLICK_SLOP = { mouse: 6, touch: 10 };
 /**
  * Vederea castelului propriu: depărtarea camerei, aleasă ca să încapă toată cetatea, monumentul din spatele ei
  * și piața din centru, unde se întâlnesc primele valuri.
@@ -48,6 +50,7 @@ export function castleView(slot: number): CameraView {
  * - rotire: Q / E, tragi cu click dreapta, iar pe telefon rotești două degete
  *   sau ții apăsat butoanele ⟲ / ⟳ de pe hartă
  * - H: revine la vederea de la începutul meciului
+ * O apăsare scurtă, fără mișcare, nu e un gest al camerei (`dragged`): cu ea se aleg clădirile (Renderer3D).
  */
 export class RtsCamera {
   readonly camera = new THREE.PerspectiveCamera(40, 1, 5, 8000);
@@ -59,6 +62,10 @@ export class RtsCamera {
   private readonly pointers = new Map<number, { x: number; y: number; button: number }>();
   private pinchDist = 0;
   private pinchAngle = 0;
+  /** Unde a început apăsarea de acum (sau ultima). */
+  private pressedAt = { x: 0, y: 0 };
+  /** True dacă apăsarea de acum (sau ultima) a mișcat camera: ai tras sau ai folosit două degete, deci nu e un click. */
+  dragged = false;
   /** Rotire din butoanele de pe ecran (telefon): -1, 0 sau 1. */
   private buttonSpin = 0;
   private readonly abort = new AbortController();
@@ -155,6 +162,8 @@ export class RtsCamera {
   private onPointerDown = (e: PointerEvent): void => {
     this.dom.setPointerCapture?.(e.pointerId);
     this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, button: e.button });
+    this.dragged = this.pointers.size > 1;
+    this.pressedAt = { x: e.clientX, y: e.clientY };
     if (this.pointers.size === 2) this.startPinch();
   };
 
@@ -165,6 +174,8 @@ export class RtsCamera {
     const dy = e.clientY - p.y;
     p.x = e.clientX;
     p.y = e.clientY;
+    const slop = e.pointerType === 'mouse' ? CLICK_SLOP.mouse : CLICK_SLOP.touch;
+    if (Math.hypot(e.clientX - this.pressedAt.x, e.clientY - this.pressedAt.y) > slop) this.dragged = true;
     if (this.pointers.size === 2) {
       // Două degete: depărtarea lor face zoom, rotirea lor rotește camera.
       const spread = this.pointerSpread();

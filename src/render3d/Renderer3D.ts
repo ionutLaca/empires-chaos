@@ -1,5 +1,7 @@
 import * as THREE from 'three';
+import type { FortressBuilding } from '../fortress';
 import type { MatchLike } from '../match';
+import { BuildingPicker } from './buildingPicker';
 import { MAP_VIEW, RtsCamera, type CameraView } from './camera';
 import { CastleView } from './castles';
 import { PRANK_TEXT, PrankText } from './prank';
@@ -20,6 +22,8 @@ export class Renderer3D {
   private readonly castles: CastleView[];
   private readonly units: UnitsView;
   private readonly wrath: WrathEffect[];
+  /** Alegerea clădirilor tale de pe hartă; null în modul spectator (n-ai clădiri). */
+  private readonly picker: BuildingPicker | null;
   private readonly heroFx = new HeroFx();
   private readonly prank: PrankText | null = PRANK_TEXT ? new PrankText(PRANK_TEXT) : null;
   private readonly resizeObserver: ResizeObserver;
@@ -34,6 +38,8 @@ export class Renderer3D {
     tag: (slot: number) => string = (slot) => (slot === match.localSlot ? 'You' : ''),
     /** Vederea de la începutul meciului (tot la ea revine și tasta H). */
     startView: CameraView = MAP_VIEW,
+    /** Jucătorul a apăsat una din clădirile lui (castelul sau o baracă). */
+    onPick: (building: FortressBuilding) => void = () => {},
   ) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -72,6 +78,8 @@ export class Renderer3D {
     if (this.prank) this.scene.add(this.prank.mesh);
 
     this.rts = new RtsCamera(this.renderer.domElement, startView);
+    this.picker = match.localSlot >= 0 ? new BuildingPicker(match.sim.players[match.localSlot]) : null;
+    if (this.picker) this.listenForPicks(this.picker, onPick);
     this.lastSimTime = match.sim.time;
 
     this.resizeObserver = new ResizeObserver(() => this.resize());
@@ -83,6 +91,34 @@ export class Renderer3D {
   /** Readuce camera la vederea de la începutul meciului. */
   resetCamera(): void {
     this.rts.reset();
+  }
+
+  /** Click (sau atingere) pe o clădire proprie: o alege. O tragere a hărții sau două degete nu aleg nimic. */
+  private listenForPicks(picker: BuildingPicker, onPick: (building: FortressBuilding) => void): void {
+    this.scene.add(picker.group);
+    const canvas = this.renderer.domElement;
+    const under = (e: MouseEvent) => picker.at(e.clientX, e.clientY, this.rts.camera, canvas.getBoundingClientRect());
+    canvas.addEventListener('click', (e) => {
+      const building = this.rts.dragged ? null : under(e);
+      if (building !== null) onPick(building);
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (e.pointerType !== 'mouse') return;
+      const building = e.buttons === 0 ? under(e) : null;
+      picker.hover(building);
+      canvas.classList.toggle('over-building', building !== null);
+    });
+    canvas.addEventListener('pointerleave', () => picker.hover(null));
+  }
+
+  /** Arată pe hartă ce clădire e aleasă în panou. */
+  selectBuilding(building: FortressBuilding): void {
+    this.picker?.select(building);
+  }
+
+  /** La primul meci: inele la toate clădirile tale, până alegi una. */
+  hintBuildings(on: boolean): void {
+    this.picker?.hint(on);
   }
 
   /** Efectul abilității „Castle Wrath” a unui castel. */
@@ -137,6 +173,7 @@ export class Renderer3D {
     for (const c of this.castles) c.update(animDt);
     this.units.update(animDt, this.rts.camera);
     for (const w of this.wrath) w.update(realDt);
+    this.picker?.update(realDt);
     this.heroFx.update(realDt);
     this.prank?.update(this.match.sim.time);
     this.renderer.render(this.scene, this.rts.camera);

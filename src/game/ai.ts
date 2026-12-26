@@ -4,7 +4,7 @@
 
 import { CASTLE_WRATH, WAVE_INTERVAL } from './config';
 import type { FormationPick } from './formations';
-import { UPGRADE_BY_ID, type UpgradeId } from './economy';
+import { UPGRADE_BY_ID, isBarracksUpgrade, type BarracksUpgradeId, type UpgradeId } from './economy';
 import { CASTLE_POS, NODES, laneRoute, laneTargets } from './map';
 import type { Rng } from './rng';
 import type { Simulation } from './sim';
@@ -13,14 +13,19 @@ export type Personality = 'aggressive' | 'defensive' | 'economic' | 'balanced';
 export const PERSONALITIES: Personality[] = ['aggressive', 'defensive', 'economic', 'balanced'];
 
 /**
- * Ce poate cumpăra calculatorul: un upgrade sau eroul. Conscription („levy”) aduce soldații într-o ordine fixă,
- * ca la jucător; cât e blocat (așteaptă Barracks), calculatorul trece la următorul pas din plan.
+ * Ce cumpără calculatorul după plan: un upgrade sau eroul. Conscription („levy”) aduce soldații într-o ordine fixă,
+ * ca la jucător; cât e blocat (așteaptă tier-ul barăcii), calculatorul trece la următorul pas din plan.
  * Abilitățile (Castle Wrath, Reinforcements) sunt gratuite și le folosește separat, când sunt gata.
  */
-export type AiAction = UpgradeId | 'hero';
+type PlanAction = UpgradeId | 'hero';
+/** Tot ce poate cumpăra: și reclădirea unei barăci distruse, care trece înaintea planului. */
+export type AiAction = PlanAction | 'rebuild';
 
-/** Deschiderea: ce cumpără, în ordine, la începutul meciului. Fiecare pas e încă un nivel. */
-const OPENINGS: Record<Personality, AiAction[]> = {
+/**
+ * Deschiderea: ce cumpără, în ordine, la începutul meciului. Fiecare pas e încă un nivel; la upgrade-urile barăcilor
+ * („tier”, „levy”), un pas înseamnă câte un nivel la fiecare baracă în picioare.
+ */
+const OPENINGS: Record<Personality, PlanAction[]> = {
   aggressive: ['attack', 'levy', 'attack', 'tier', 'hero', 'levy', 'armor', 'attack', 'levy', 'tier', 'attack', 'armor'],
   defensive: ['armor', 'fortify', 'attack', 'armor', 'tier', 'trade', 'hero', 'fortify', 'armor', 'attack', 'levy', 'tier', 'fortify'],
   economic: ['trade', 'trade', 'attack', 'armor', 'tier', 'trade', 'hero', 'levy', 'trade', 'attack', 'armor', 'tier', 'trade'],
@@ -28,11 +33,11 @@ const OPENINGS: Record<Personality, AiAction[]> = {
 };
 
 /** După deschidere, cumpără pe rând din lista asta, la nesfârșit (sare peste ce e deja la nivel maxim). */
-const LATE_GAME: Record<Personality, AiAction[]> = {
-  aggressive: ['attack', 'hero', 'levy', 'armor', 'attack', 'fortify'],
-  defensive: ['armor', 'fortify', 'hero', 'attack', 'levy', 'armor'],
-  economic: ['trade', 'attack', 'hero', 'armor', 'levy', 'fortify'],
-  balanced: ['attack', 'armor', 'hero', 'levy', 'fortify'],
+const LATE_GAME: Record<Personality, PlanAction[]> = {
+  aggressive: ['tier', 'attack', 'hero', 'levy', 'armor', 'attack', 'fortify'],
+  defensive: ['tier', 'armor', 'fortify', 'hero', 'attack', 'levy', 'armor'],
+  economic: ['tier', 'trade', 'attack', 'hero', 'armor', 'levy', 'fortify'],
+  balanced: ['tier', 'attack', 'armor', 'hero', 'levy', 'fortify'],
 };
 
 const THINK_INTERVAL = 1;
@@ -51,13 +56,13 @@ const HP_LOSS_ALARM = 0.05;
 const DEFENSE_COOLDOWN = 15;
 /** Câți inamici în zona abilității castelului merită o folosire. */
 const WRATH_ENEMIES = 12;
-/** Cu mai puțini inamici, o folosește doar ca să nu piardă un turn sau castelul. */
+/** Cu mai puțini inamici, o folosește doar ca să nu piardă o clădire. */
 const WRATH_ENEMIES_SAVE = 3;
 /** Cât de des verifică momentul pentru Castle Wrath (mai des decât restul deciziilor, ca să nu-l scape). */
 const WRATH_CHECK = 0.25;
 /** Pe câte secunde măsoară cât de repede pierde viață fiecare clădire. */
 const WRATH_DPS_WINDOW = 2;
-/** Folosește abilitatea dacă un turn sau castelul ar cădea în mai puțin de atâtea secunde. */
+/** Folosește abilitatea dacă o clădire ar cădea în mai puțin de atâtea secunde. */
 const WRATH_SAFETY = 3;
 /** Sau dacă o clădire lovită a coborât sub atâta din viața maximă. */
 const WRATH_LOW_HP = 0.2;
@@ -76,6 +81,7 @@ export const ACTION_NAMES: Record<AiAction, string> = {
   fortify: UPGRADE_BY_ID.fortify.name,
   trade: UPGRADE_BY_ID.trade.name,
   hero: 'Hero',
+  rebuild: 'Rebuild Barracks',
 };
 
 const FORMATION_BY_PERSONALITY: Record<Personality, FormationPick> = {
@@ -88,16 +94,20 @@ const FORMATION_BY_PERSONALITY: Record<Personality, FormationPick> = {
 export class AiPlayer {
   /** Ce vrea să cumpere acum (pentru panoul din modul spectator). */
   goal: AiAction | null = null;
+  /** Baraca la care cumpără (baza spre care duce culoarul ei); null dacă ce vrea nu ține de o baracă. */
+  goalLane: number | null = null;
   /** True cât timp baza e atacată și calculatorul cumpără doar pentru apărare. */
   defending = false;
-  private readonly opening: AiAction[];
+  private readonly opening: PlanAction[];
   private step = 0;
   private lateStep = 0;
+  /** La pasul curent din plan, la câte barăci a cumpărat deja upgrade-ul. */
+  private barracksDone = 0;
   private nextThink = 0;
   private defenseReadyAt = 0;
   private readonly hpHistory: { t: number; hp: number }[] = [];
   private nextWrathCheck = 0;
-  /** Viața fiecărei clădiri (castelul, apoi turnurile), în ultimele WRATH_DPS_WINDOW secunde. */
+  /** Viața fiecărei clădiri (castelul, turnurile, barăcile), în ultimele WRATH_DPS_WINDOW secunde. */
   private readonly buildingHp: { t: number; hp: number[] }[] = [];
   /** De când are zona destui inamici cât să merite abilitatea (null = încă nu are). */
   private wrathWaitSince: number | null = null;
@@ -128,25 +138,41 @@ export class AiPlayer {
     const danger = this.assessDanger(sim);
     this.useReinforcements(sim, danger.enemiesNear);
     this.defending = danger.underAttack && sim.time >= this.defenseReadyAt;
-    if (this.defending) {
-      // Apărarea are prioritate: strânge aur doar pentru ea, până o cumpără sau trece pericolul.
-      this.goal = this.defenseAction(sim, danger.enemiesNear, danger.hpLost);
-      if (this.goal && this.tryBuy(sim, this.goal)) this.defenseReadyAt = sim.time + DEFENSE_COOLDOWN;
-      if (this.goal) return;
+
+    // O baracă distrusă înseamnă un culoar fără valuri: o reclădește înaintea oricărei alte cumpărături, când e loc liber.
+    const ruined = laneTargets(this.slot).find((l) => sim.rebuildCost(this.slot, l) !== null && !sim.rebuildBlocked(this.slot, l));
+    if (ruined !== undefined) {
+      this.goal = 'rebuild';
+      this.goalLane = ruined;
+      sim.rebuild(this.slot, ruined);
+      return;
     }
 
-    this.goal = this.planAction(sim);
-    if (this.goal && this.tryBuy(sim, this.goal)) {
-      if (this.step < this.opening.length) this.step++;
-      else this.lateStep++;
+    if (this.defending) {
+      // Apărarea are prioritate: strânge aur doar pentru ea, până o cumpără sau trece pericolul.
+      const action = this.defenseAction(sim, danger.enemiesNear, danger.hpLost);
+      if (action) {
+        this.goal = action;
+        if (this.tryBuy(sim, action)) this.defenseReadyAt = sim.time + DEFENSE_COOLDOWN;
+        return;
+      }
     }
+
+    const action = this.planAction(sim);
+    this.goal = action;
+    if (!action || !this.tryBuy(sim, action)) return;
+    // La upgrade-urile barăcilor, pasul e gata când a cumpărat la fiecare baracă în picioare.
+    if (action !== 'hero' && isBarracksUpgrade(action) && ++this.barracksDone < sim.barracksAlive(this.slot)) return;
+    this.barracksDone = 0;
+    if (this.step < this.opening.length) this.step++;
+    else this.lateStep++;
   }
 
   /**
    * Abilitatea castelului („Castle Wrath”) se reîncarcă greu, așa că o păstrează pentru un atac mare și,
    * când îl vede venind, așteaptă să intre cât mai mulți inamici în zonă: cât timp mai sosesc alții
    * (numărul crește sau sunt încă pe drum, aproape), până la WRATH_MAX_WAIT secunde.
-   * Nu așteaptă niciodată cu prețul unei clădiri: dacă un turn sau castelul ar cădea în câteva secunde,
+   * Nu așteaptă niciodată cu prețul unei clădiri: dacă un turn, o baracă sau castelul ar cădea în câteva secunde,
    * o folosește pe loc, chiar și pe câțiva inamici.
    */
   private useWrath(sim: Simulation): void {
@@ -181,12 +207,12 @@ export class AiPlayer {
   }
 
   /**
-   * True dacă un turn sau castelul e pe cale să cadă: la ritmul în care pierde viață acum
+   * True dacă o clădire a cetății e pe cale să cadă: la ritmul în care pierde viață acum
    * ar ajunge la zero în mai puțin de WRATH_SAFETY secunde, sau e lovit și are deja viața foarte mică.
    */
   private buildingThreat(sim: Simulation): boolean {
     const p = sim.players[this.slot];
-    const buildings = [p.castle, ...p.towers];
+    const buildings = [p.castle, ...p.towers, ...p.barracks];
     this.buildingHp.push({ t: sim.time, hp: buildings.map((b) => (b.alive ? b.hp : 0)) });
     while (this.buildingHp.length > 1 && this.buildingHp[0].t < sim.time - WRATH_DPS_WINDOW) this.buildingHp.shift();
     const first = this.buildingHp[0];
@@ -219,10 +245,10 @@ export class AiPlayer {
   }
 
   /**
-   * Culoarul pe care trimite eroul: dacă baza e asediată, culoarul de unde vin cei mai mulți inamici;
-   * altfel, spre inamicul cu cetatea cea mai slăbită (eroul ajută la dărâmat turnurile și castelul).
+   * Culoarul cel mai important acum (pe el trimite eroul și la baraca lui cumpără întâi): dacă baza e asediată, cel de unde
+   * vin cei mai mulți inamici; altfel, cel spre inamicul cu cetatea cea mai slăbită (acolo e mai ușor de dărâmat ceva).
    */
-  chooseHeroLane(sim: Simulation): number {
+  chooseLane(sim: Simulation): number {
     const lanes = laneTargets(this.slot);
     const home = CASTLE_POS[this.slot];
     const near = lanes.map(() => 0);
@@ -265,10 +291,11 @@ export class AiPlayer {
     for (const u of sim.units) {
       if (u.owner !== this.slot && u.alive && Math.hypot(u.x - c.x, u.y - c.y) < DANGER_RADIUS) enemiesNear++;
     }
-    // Viața cetății: castelul plus turnurile (inamicii lovesc întâi turnurile).
-    const towers = sim.players[this.slot].towers;
-    const hp = c.hp + towers.reduce((s, t) => s + Math.max(0, t.hp), 0);
-    const maxHp = c.maxHp + towers.reduce((s, t) => s + t.maxHp, 0);
+    // Viața cetății: castelul plus turnurile și barăcile (inamicii pe ele le lovesc întâi).
+    const { towers, barracks } = sim.players[this.slot];
+    const buildings = [c, ...towers, ...barracks];
+    const hp = buildings.reduce((s, b) => s + Math.max(0, b.hp), 0);
+    const maxHp = buildings.reduce((s, b) => s + b.maxHp, 0);
     this.hpHistory.push({ t: sim.time, hp });
     while (this.hpHistory.length > 0 && this.hpHistory[0].t < sim.time - HP_WINDOW) this.hpHistory.shift();
     const peak = Math.max(...this.hpHistory.map((h) => h.hp));
@@ -276,7 +303,7 @@ export class AiPlayer {
     return { underAttack: enemiesNear >= DANGER_UNITS || hpLost >= HP_LOSS_ALARM, enemiesNear, hpLost };
   }
 
-  private defenseAction(sim: Simulation, enemiesNear: number, hpLost: number): AiAction | null {
+  private defenseAction(sim: Simulation, enemiesNear: number, hpLost: number): PlanAction | null {
     const c = sim.players[this.slot].castle;
     // Un atac mare: eroul iese din castel și se bate întâi cu cei care asediază cetatea.
     const hero = sim.heroCost(this.slot);
@@ -288,30 +315,48 @@ export class AiPlayer {
   }
 
   /** Pasul curent din plan: întâi deschiderea, apoi lista de joc târziu, la rând. */
-  private planAction(sim: Simulation): AiAction | null {
+  private planAction(sim: Simulation): PlanAction | null {
     while (this.step < this.opening.length) {
       const a = this.opening[this.step];
       if (this.available(sim, a)) return a;
       this.step++;
+      this.barracksDone = 0;
     }
     const loop = LATE_GAME[this.personality];
     for (let i = 0; i < loop.length; i++) {
       const a = loop[(this.lateStep + i) % loop.length];
       if (this.available(sim, a)) {
         this.lateStep += i;
+        if (i > 0) this.barracksDone = 0;
         return a;
       }
     }
     return null;
   }
 
-  private available(sim: Simulation, a: AiAction): boolean {
+  private available(sim: Simulation, a: PlanAction): boolean {
     if (a === 'hero') return sim.heroCost(this.slot) !== null;
-    return sim.upgradeCost(this.slot, a) !== null;
+    return isBarracksUpgrade(a) ? this.upgradeLane(sim, a) !== null : sim.upgradeCost(this.slot, a) !== null;
   }
 
-  private tryBuy(sim: Simulation, a: AiAction): boolean {
-    if (a === 'hero') return sim.buyHero(this.slot, this.chooseHeroLane(sim));
-    return sim.buy(this.slot, a);
+  private tryBuy(sim: Simulation, a: PlanAction): boolean {
+    this.goalLane = a !== 'hero' && isBarracksUpgrade(a) ? this.upgradeLane(sim, a) : null;
+    if (a === 'hero') return sim.buyHero(this.slot, this.chooseLane(sim));
+    return sim.buy(this.slot, a, this.goalLane ?? undefined);
+  }
+
+  /**
+   * Baraca la care cumpără următorul nivel: cea rămasă în urmă; la egalitate, cea de pe culoarul cel mai important acum.
+   * Null dacă upgrade-ul nu se poate cumpăra la niciuna (distruse, blocate până la alt tier, la nivel maxim).
+   */
+  private upgradeLane(sim: Simulation, id: BarracksUpgradeId): number | null {
+    const lanes = laneTargets(this.slot).filter((l) => sim.upgradeCost(this.slot, id, l) !== null);
+    if (lanes.length === 0) return null;
+    const lowest = Math.min(...lanes.map((l) => sim.upgradeLevel(this.slot, id, l)));
+    const behind = lanes.filter((l) => sim.upgradeLevel(this.slot, id, l) === lowest);
+    if (behind.length === 1) return behind[0];
+    const first = this.chooseLane(sim);
+    return behind.includes(first) ? first : behind[0];
   }
 }
+

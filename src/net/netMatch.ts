@@ -3,7 +3,7 @@ import { heroHpFactor } from '../game/heroes';
 import type { Projectile, SimEvent, Unit } from '../game/sim';
 import { Simulation } from '../game/sim';
 import type { MatchLike } from '../match';
-import { PROJ_FIELDS, UNIT_FIELDS, applyPlayers, type ServerMsg, type Snapshot } from './protocol';
+import { PROJ_FIELDS, TARGET_TYPES, UNIT_FIELDS, applyPlayers, type ServerMsg, type Snapshot } from './protocol';
 
 /**
  * Cu cât rămânem în urma serverului: desenăm mereu între două stări deja primite,
@@ -129,7 +129,7 @@ export class NetMatch implements MatchLike {
       p.target = (
         targetType === 0
           ? { isBuilding: false, x: j === undefined ? tx : lerp(a.proj[j + 5], tx), y: j === undefined ? ty : lerp(a.proj[j + 6], ty) }
-          : { isBuilding: true, type: targetType === 1 ? 'castle' : 'tower', x: tx, y: ty }
+          : { isBuilding: true, type: TARGET_TYPES[targetType], x: tx, y: ty }
       ) as Projectile['target'];
       p.visual = stone ? 'stone' : 'arrow';
       p.source = source === 0 ? 'unit' : source === 1 ? 'castle' : 'tower';
