@@ -9,6 +9,7 @@ import { LEVY_ORDER, UPGRADES, type UpgradeDef, type UpgradeId } from './game/ec
 import { HERO } from './game/heroes';
 import { laneName, lanesLeftToRight } from './game/map';
 import type { Building, Simulation } from './game/sim';
+import { describeSpecialty, specialtyLine, specialtyNow } from './game/specialties';
 import { infoBody, infoIcon } from './infoTip';
 
 /** O clădire a cetății: castelul, sau baraca de pe culoarul spre baza cu numărul dat. */
@@ -31,8 +32,8 @@ export interface FortressActions {
 /** Un card din magazin: se creează o singură dată pe meci și apoi doar se actualizează (altfel s-ar pierde click-uri). */
 interface Card {
   el: HTMLButtonElement;
-  /** Prețul (sau „MAX”), rândul mic de sub nume și textul de la „i”. */
-  show(cost: string, detail: string, info: string, canBuy: boolean): void;
+  /** Prețul (sau „MAX”), rândul mic de sub nume, textul de la „i” și, la unele upgrade-uri, rândul cu specialitatea imperiului. */
+  show(cost: string, detail: string, info: string, canBuy: boolean, specialty?: string | null): void;
 }
 
 export class FortressPanel {
@@ -199,10 +200,15 @@ export class FortressPanel {
 
   private updateUpgrade(card: Card, def: UpgradeDef, lane: number | undefined): void {
     const { sim, slot } = this;
-    const civ = sim.players[slot].civ;
+    const { civ, levels } = sim.players[slot];
     const level = sim.upgradeLevel(slot, def.id, lane);
+    // La upgrade-ul de care ține specialitatea imperiului: un rând în plus pe card, iar la „i” regula și cât aduce acum.
+    const line = specialtyLine(civ, levels, def.id);
+    const rule = line && `${civ.specialty!.name} (${civ.name} only): ${describeSpecialty(civ)} ${specialtyNow(sim.players[slot])}`.trim();
+    const info = (text: string) => (rule ? `${text} ${rule}` : text);
     if (level >= def.maxLevel) {
-      card.show('MAX', def.id === 'tier' ? `Tier ${level + 1} / ${def.maxLevel + 1}` : `Level ${level} / ${def.maxLevel}`, 'Fully upgraded.', false);
+      const reached = def.id === 'tier' ? `Tier ${level + 1} / ${def.maxLevel + 1}` : `Level ${level} / ${def.maxLevel}`;
+      card.show('MAX', reached, info('Fully upgraded.'), false, line);
       card.el.classList.add('maxed');
       return;
     }
@@ -214,12 +220,13 @@ export class FortressPanel {
       def.id === 'tier' ? `Tier ${level + 1} / ${def.maxLevel + 1}` : `Level ${level} / ${def.maxLevel}`,
       ...(needed !== null ? [`needs Tier ${needed + 1}`] : next ? [`next: ${next}`] : []),
     ].join(' · ');
-    const describe = `${def.describe(level, civ)}.`;
+    const describe = info(`${def.describe(level, civ)}.`);
     card.show(
-      `${def.cost(level)} g`,
+      `${sim.upgradeCost(slot, def.id, lane) ?? def.cost(level)} g`,
       detail,
       needed === null ? describe : `First upgrade these barracks to Tier ${needed + 1}. Then: ${describe}`,
       sim.canBuy(slot, def.id, lane),
+      line,
     );
   }
 
@@ -228,7 +235,7 @@ export class FortressPanel {
     el.className = `upgrade ${className}`.trim();
     el.innerHTML = `
       <span class="up-top"><span class="up-name"><b></b></span><span class="up-cost"></span></span>
-      <span class="up-level"></span>`;
+      <span class="up-level"></span><span class="up-specialty hidden"></span>`;
     el.querySelector('b')!.textContent = name;
     // Iconița stă în dreapta cardului, după preț, ca la abilități.
     el.querySelector('.up-top')!.appendChild(infoIcon('', `About ${name}`));
@@ -236,9 +243,12 @@ export class FortressPanel {
     $('hud-shop').append(el);
     return {
       el,
-      show(cost, detail, info, canBuy) {
+      show(cost, detail, info, canBuy, specialty = null) {
         setText(el.querySelector('.up-cost')!, cost);
         setText(el.querySelector('.up-level')!, detail);
+        setText(el.querySelector('.up-specialty')!, specialty ?? '');
+        el.querySelector('.up-specialty')!.classList.toggle('hidden', !specialty);
+        el.classList.toggle('special', !!specialty);
         setText(infoBody(el), info);
         setOff(el, !canBuy);
       },

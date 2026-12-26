@@ -28,6 +28,8 @@ export const EFFECTS = {
   fortifyRegenPerLevel: 4,
   /** Viață refăcută pe secundă de fiecare turn de apărare și baracă, pentru fiecare nivel de „Fortify Castle”. */
   fortifyTowerRegenPerLevel: 2,
+  /** Cu cât mai puține daune iau soldații tăi care luptă lângă cetatea ta, pentru fiecare nivel de „Fortify Castle”. */
+  fortifyGuardPerLevel: 0.06,
 };
 
 /** Upgrade-urile de la castel: ajută toată armata și cetatea. */
@@ -82,6 +84,12 @@ export function levyCount(level: number, kind: WaveKind): number {
   return n;
 }
 
+/**
+ * Prețul upgrade-urilor de luptă de la castel, același la toate trei (Forged Weapons, Tempered Armor, Fortify Castle):
+ * apărarea trebuie să fie o alegere la fel de bună ca atacul.
+ */
+const battlePrice = (level: number) => 100 + 70 * level;
+
 export const UPGRADES: UpgradeDef[] = [
   {
     id: 'tier',
@@ -113,7 +121,7 @@ export const UPGRADES: UpgradeDef[] = [
     at: 'castle',
     name: 'Forged Weapons',
     maxLevel: 10,
-    cost: (l) => 100 + 70 * l,
+    cost: battlePrice,
     describe: () => `+${Math.round(EFFECTS.attackPerLevel * 100)}% damage for all your units`,
   },
   {
@@ -121,7 +129,7 @@ export const UPGRADES: UpgradeDef[] = [
     at: 'castle',
     name: 'Tempered Armor',
     maxLevel: 10,
-    cost: (l) => 100 + 70 * l,
+    cost: battlePrice,
     describe: () => `+${EFFECTS.armorPerLevel} armor for all your units`,
   },
   {
@@ -129,10 +137,11 @@ export const UPGRADES: UpgradeDef[] = [
     at: 'castle',
     name: 'Fortify Castle',
     maxLevel: 5,
-    cost: (l) => 200 + 120 * l,
+    cost: battlePrice,
     describe: (l) =>
       `+${Math.round(EFFECTS.fortifyHpPerLevel * 100)}% health for your castle, towers and barracks, +${Math.round(EFFECTS.fortifyDamagePerLevel * 100)}% damage for ` +
-      `your castle and towers; castle regenerates ${EFFECTS.fortifyRegenPerLevel * (l + 1)} HP/s, towers and barracks ${EFFECTS.fortifyTowerRegenPerLevel * (l + 1)} HP/s`,
+      `your castle and towers; castle regenerates ${EFFECTS.fortifyRegenPerLevel * (l + 1)} HP/s, towers and barracks ${EFFECTS.fortifyTowerRegenPerLevel * (l + 1)} HP/s. ` +
+      `Your units take ${Math.round(EFFECTS.fortifyGuardPerLevel * 100)}% less damage while they fight near your fortress (as far as Castle Wrath reaches)`,
   },
   {
     id: 'trade',

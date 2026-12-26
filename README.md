@@ -23,7 +23,7 @@ Alte comenzi:
 | `npm run build` | Verifică tipurile, creează versiunea finală în `dist/` și o comprimă dinainte (`.br`, `.gz`), ca serverul să nu mai comprime nimic cât rulează meciuri |
 | `npm start` | Pornește serverul de producție: jocul din `dist/` + camerele de multiplayer, pe portul 8787 (sau `PORT`); așa rulează și pe Render |
 | `npm test` | Rulează testele simulării și ale serverului de multiplayer |
-| `npx tsx tests/balance.ts 40` | Simulează 40 de meciuri între 4 calculatoare și arată câte victorii are fiecare civilizație (meciurile se împart pe nucleele procesorului) |
+| `npx tsx tests/balance.ts 40` | Simulează 40 de meciuri între 4 calculatoare și arată câte victorii are fiecare civilizație, cu fiecare stil de joc (meciurile se împart pe nucleele procesorului) |
 
 ## Joacă online
 
@@ -164,6 +164,9 @@ propriul joc. Dacă vom avea vreodată clasament, se numără doar meciurile rul
   pornesc spre următorul inamic.
 - Pe un culoar de pe margine spre o bază distrusă, unitățile trec prin ea și merg mai departe pe margine, în același sens,
   până la primul inamic (ruta lungă). Astfel, și când rămân doar două castele vecine, fiecare atacă pe toate cele 3 culoare.
+- **Se poate câștiga în mai multe feluri:** atacând devreme (Forged Weapons, Conscription), apărându-te și contraatacând
+  când ceilalți sunt slăbiți (Fortify Castle, Tempered Armor) sau strângând întâi aur, ca apoi să cumperi mai mult decât
+  toți (Trade Routes). Fiecare imperiu e cel mai bun la unul din ele (vezi „Specialitățile”).
 - Un singur nivel de dificultate: toți jucătorii, inclusiv calculatorul, au exact statisticile civilizației lor (x1),
   fără bonusuri ascunse. Singura excepție e civilizația de test (Atlanteans).
 
@@ -261,8 +264,10 @@ La **castel**, pentru tot imperiul:
 |---|---|---|---|
 | Forged Weapons | +10% daune pentru toate unitățile tale (și cele deja pe hartă) | 100 + 70 × nivel | 10 |
 | Tempered Armor | +1 armură pentru toate unitățile tale (și cele deja pe hartă) | 100 + 70 × nivel | 10 |
-| Fortify Castle | +25% viață pentru castel, turnuri și barăci (se și repară cu atât), +20% daune pentru castel și turnuri; castelul își reface 4 viață pe secundă, turnurile și barăcile câte 2, pe nivel | 200 + 120 × nivel | 5 |
+| Fortify Castle | +25% viață pentru castel, turnuri și barăci (se și repară cu atât), +20% daune pentru castel și turnuri; castelul își reface 4 viață pe secundă, turnurile și barăcile câte 2, pe nivel; soldații și eroul tău iau cu 6% mai puține daune cât luptă lângă cetatea ta (în zona Castle Wrath) | 100 + 70 × nivel | 5 |
 | Trade Routes | +1,5 aur pe secundă | 120 + 90 × nivel | 5 |
+
+Fiecare imperiu mai primește ceva, doar el, de la unul dintre ele (vezi „Specialitățile”).
 
 La **fiecare baracă**, doar pentru culoarul ei (barăcile se îmbunătățesc separat):
 
@@ -356,7 +361,7 @@ Jocul se oprește și fiecare jucător alege, într-un pop-up, una din variantel
 | Wedge | Agresivă | Formă de V, cu grele și pedestrași în vârf; pasul mediu al grupului; +20% daune în primele 4 secunde ale fiecărei lupte; −1 armură |
 | Battle Line | Balansată | Rânduri de câte 3, pedestrașii în față, arcașii și preoții în spate; pasul celui mai lent soldat; +5% daune, +1 armură |
 | Shield Wall | Defensivă | Pedestrașii în formă de U (un rând în față, restul pe laturi), arcașii și preoții înăuntru, niciun pedestraș în spate; +3 armură; soldații nu urmăresc departe inamicii; merge cu 10% sub pasul celui mai lent, iar cât are mașini de asediu merge cu pasul lor (fără să le aștepte) |
-| War Chest | Fără formație | Aur în loc de formație: 150 + 40 × numărul valului |
+| War Chest | Fără formație | Aur în loc de formație: 500 + 200 × numărul valului (nu contează ca aur câștigat, deci nu ridică un Victory Monument) |
 
 Când formația dă de inamici la care se poate ajunge pe jos, se sparge: toți soldații ei atacă inamicii cu care se luptă tovarășii lor.
 Dacă lupta e după colț, cei care n-au drum drept până la ea (de exemplu arcașii din spate) merg acolo pe culoar, prin colț,
@@ -374,10 +379,13 @@ merge mai departe singur, pe culoare, pe drumul formației. Cifrele sunt provizo
 ### Calculatorul
 
 Calculatorul nu trișează: are același aur, aceleași prețuri și aceleași unități ca tine. Fiecare imperiu
-controlat de el are o personalitate (agresiv, defensiv, economic sau echilibrat), adică un **plan de joc**:
+controlat de el are o personalitate (agresiv, defensiv, economic sau echilibrat), adică un **plan de joc**. O primește la
+întâmplare la fiecare meci, nu pe cea la care imperiul lui e cel mai bun (vezi „Specialitățile”), ca meciurile să nu semene
+între ele:
 
 - **Deschiderea:** o ordine fixă a cumpărăturilor la începutul meciului, cu mici variații de la un meci la altul.
-  De exemplu, cel economic începe cu Trade Routes, cel agresiv cu Forged Weapons și Conscription.
+  De exemplu, cel economic începe cu Trade Routes, cel agresiv cu Forged Weapons și Conscription, iar cel defensiv cu
+  Fortify Castle și Tempered Armor.
 - **Jocul târziu:** după deschidere, cumpără pe rând dintr-o listă, la nesfârșit. Când upgrade-urile ajung la
   maxim, îi rămâne de cumpărat doar eroul.
 - **Apărare:** când baza e atacată (cel puțin 8 inamici lângă castel sau cetatea, adică castelul plus turnurile și barăcile,
@@ -488,6 +496,20 @@ o atingi. Pe telefonul ținut pe lat, panoul stă în dreapta hărții, ca pe ca
 | Vikings | Berserker | Spear Thrower | Gothi | Huscarl (infantry) | Stone Thrower | Viață mare, atac rapid |
 | Atlanteans *(TEST)* | Titan Guard | Storm Caller | Oracle of Poseidon | Leviathan Knight (cavalry) | Tide Engine | Mult prea puternică, doar pentru testare |
 
+### Specialitățile
+
+Fiecare imperiu primește ceva în plus, doar el, de la un upgrade de la castel, așa că fiecare e cel mai bun la alt fel de
+a juca. Cuvântul de pe cardul lui din meniu îl spune, dar nu obligă pe nimeni: orice imperiu se poate juca oricum.
+
+| Imperiu | Se descurcă cel mai bine la | Specialitatea | Ce face | De unde vine |
+|---|---|---|---|---|
+| Romans | apărare (*Defense*) | Great Shields | Fiecare nivel de Fortify Castle micșorează cu 8% daunele pe care săgețile (ale arcașilor și ale turnurilor) le fac armatei | [Scutumul](https://en.wikipedia.org/wiki/Scutum), scutul mare al legionarilor, și *testudo*, formația în care îl lipeau de ale vecinilor |
+| Dacians | echilibru (*Balance*) | United Tribes | Cât timp cele patru upgrade-uri de la castel sunt la cel mult un nivel distanță unul de altul, fiecare costă cu 20% mai puțin (cele ajunse la nivelul maxim nu mai contează) | [Burebista](https://en.wikipedia.org/wiki/Burebista), primul rege care a unit triburile geto-dace |
+| Egyptians | economie (*Economy*) | Gold of Valor | Fiecare nivel de Trade Routes aduce cu 6% mai mult aur pentru fiecare unitate inamică ucisă | „Aurul vitejiei”, cu care faraonul își răsplătea ostașii pentru dușmanii uciși; l-a primit și [Ahmose, fiul lui Ebana](https://en.wikipedia.org/wiki/Ahmose,_son_of_Ebana) |
+| Vikings | atac (*Attack*) | Plunder | Loviturile în clădirile inamice aduc aur: 2 la fiecare 100 de daune, pentru fiecare nivel de Forged Weapons | Raidurile după pradă: în 845, la Paris, regele francilor a scăpat de ei cu [7.000 de livre](https://www.fordham.edu/halsall/source/843bertin.asp) |
+
+Cifrele sunt la fiecare imperiu, în `src/game/civs.ts` (`specialty`), iar regulile în `src/game/specialties.ts`.
+
 **Viteze:** depind de cât de grea e echiparea, cât mai aproape de realitate.
 
 | Tip | Viteză | Unități |
@@ -525,6 +547,7 @@ src/
     config.ts  constante: dimensiunea hărții, valuri, castel, cetate, turnuri și barăci
     civs.ts    civilizațiile, statisticile unităților și vrăjile preoților
     economy.ts aurul și upgrade-urile de la castel și de la barăci (costuri, efecte, texte din magazin)
+    specialties.ts specialitatea fiecărui imperiu: ce primește în plus de la un upgrade de la castel, cu textele ei
     heroes.ts  eroii: statistici, aure, abilități, nivele
     formations.ts evenimentul „Battle Formations”: formele și bonusurile lor
     counters.ts clasele unităților și tabelul de counter-e
@@ -584,6 +607,7 @@ scripts/
 tests/
   sim.test.ts          simularea: luptă, economie, eroi, formații, AI
   priests.test.ts      preoții: valuri, vindecare, fulger, grindină, vrăjile trimise în multiplayer
+  specialties.test.ts  specialitățile imperiilor: scuturi, aur pentru ucideri, pradă, prețuri, textele lor
   camera.test.ts       camera la începutul meciului, pentru fiecare poziție de pe hartă, butonul cu castelul și clădirile
                        tale apăsate pe hartă
   multiplayer.test.ts  camerele, cu clienți WebSocket adevărați

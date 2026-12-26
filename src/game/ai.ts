@@ -25,20 +25,26 @@ export type AiAction = PlanAction | 'rebuild';
 /**
  * Deschiderea: ce cumpără, în ordine, la începutul meciului. Fiecare pas e încă un nivel; la upgrade-urile barăcilor
  * („tier”, „levy”), un pas înseamnă câte un nivel la fiecare baracă în picioare.
+ * Planurile sunt alese din meciuri între calculatoare, ca fiecare stil să câștige cam la fel de des: fiecare se apleacă
+ * spre stilul lui, dar cumpără și restul (cine merge pe un singur lucru pierde), iar eroul vine pe la mijloc (cumpărat
+ * printre primele, lasă armata fără upgrade-uri).
  */
 const OPENINGS: Record<Personality, PlanAction[]> = {
-  aggressive: ['attack', 'levy', 'attack', 'tier', 'hero', 'levy', 'armor', 'attack', 'levy', 'tier', 'attack', 'armor'],
-  defensive: ['armor', 'fortify', 'attack', 'armor', 'tier', 'trade', 'hero', 'fortify', 'armor', 'attack', 'levy', 'tier', 'fortify'],
-  economic: ['trade', 'trade', 'attack', 'armor', 'tier', 'trade', 'hero', 'levy', 'trade', 'attack', 'armor', 'tier', 'trade'],
-  balanced: ['attack', 'armor', 'trade', 'tier', 'hero', 'levy', 'attack', 'armor', 'trade', 'levy', 'tier', 'attack', 'armor'],
+  aggressive: ['attack', 'levy', 'tier', 'attack', 'armor', 'levy', 'attack', 'tier', 'hero', 'levy', 'attack', 'armor', 'levy', 'attack'],
+  defensive: ['trade', 'fortify', 'levy', 'armor', 'tier', 'fortify', 'armor', 'attack', 'hero', 'levy', 'fortify', 'tier', 'attack', 'armor', 'levy', 'attack'],
+  economic: ['trade', 'trade', 'levy', 'tier', 'attack', 'armor', 'trade', 'levy', 'tier', 'hero', 'attack', 'armor', 'trade', 'levy', 'attack'],
+  balanced: [
+    'trade', 'attack', 'armor', 'levy', 'fortify', 'tier', 'levy', 'attack', 'armor', 'hero',
+    'trade', 'fortify', 'levy', 'tier', 'attack', 'armor', 'trade', 'levy', 'fortify',
+  ],
 };
 
 /** După deschidere, cumpără pe rând din lista asta, la nesfârșit (sare peste ce e deja la nivel maxim). */
 const LATE_GAME: Record<Personality, PlanAction[]> = {
-  aggressive: ['tier', 'attack', 'hero', 'levy', 'armor', 'attack', 'fortify'],
-  defensive: ['tier', 'armor', 'fortify', 'hero', 'attack', 'levy', 'armor'],
-  economic: ['tier', 'trade', 'attack', 'hero', 'armor', 'levy', 'fortify'],
-  balanced: ['tier', 'attack', 'armor', 'hero', 'levy', 'fortify'],
+  aggressive: ['tier', 'attack', 'levy', 'armor', 'hero', 'attack', 'levy'],
+  defensive: ['tier', 'armor', 'attack', 'levy', 'fortify', 'hero', 'armor', 'attack', 'levy'],
+  economic: ['tier', 'attack', 'armor', 'levy', 'trade', 'hero', 'attack', 'levy'],
+  balanced: ['tier', 'attack', 'armor', 'trade', 'fortify', 'levy', 'hero', 'levy'],
 };
 
 const THINK_INTERVAL = 1;
