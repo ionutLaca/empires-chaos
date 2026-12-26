@@ -4,6 +4,7 @@
 // depinde de celelalte, deci rezultatul e același oricâte nuclee ar avea calculatorul; doar durează mai puțin.
 import { availableParallelism } from 'node:os';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
+import { PERSONALITIES } from '../src/game/ai';
 import { PLAYABLE_CIVS, type CivId } from '../src/game/civs';
 import { SIM_DT } from '../src/game/config';
 import { Rng } from '../src/game/rng';
@@ -22,10 +23,14 @@ interface Job {
 }
 
 function playGame(g: number): GameResult {
-  // Altă sămânță decât a simulării: cu aceeași sămânță, civilizațiile și personalitățile calculatorului ar fi
-  // amestecate la fel, iar fiecare civilizație ar primi mereu aceeași personalitate.
-  const civs = new Rng(500000 + g * 7919).shuffle(PLAYABLE_CIVS.map((c) => c.id)) as CivId[];
-  const sim = new Simulation({ civs, humanSlot: -1, seed: 1000 + g });
+  const ids = PLAYABLE_CIVS.map((c) => c.id);
+  const civs = new Rng(500000 + g * 7919).shuffle(ids) as CivId[];
+  // Stilul calculatorului contează mai mult decât civilizația (câștigă aproape mereu cel agresiv sau cel echilibrat),
+  // deci la fiecare 4 meciuri fiecare civilizație joacă o dată fiecare stil. Împărțite la întâmplare, civilizația care
+  // nimerește mai des stilul agresiv ar părea mai puternică decât e.
+  const turns = new Rng(900000 + Math.floor(g / 4) * 6101).shuffle(ids);
+  const personalities = civs.map((c) => PERSONALITIES[(turns.indexOf(c) + g) % PERSONALITIES.length]);
+  const sim = new Simulation({ civs, humanSlot: -1, seed: 1000 + g, personalities });
   for (let i = 0; i < (40 * 60) / SIM_DT && !sim.isOver; i++) sim.step(SIM_DT);
   return { winner: sim.isOver ? sim.players[sim.winner!].civ.name : null, time: sim.time };
 }

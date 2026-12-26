@@ -57,7 +57,7 @@ export const FORMATIONS: Record<FormationId, FormationDef> = {
     id: 'line',
     name: 'Battle Line',
     style: 'Balanced',
-    describe: 'Ranks of three: melee in front, archers behind. Marches at the pace of the slowest soldier, with a small bonus to damage and armor.',
+    describe: 'Ranks of three: melee in front, archers and priests behind. Marches at the pace of the slowest soldier, with a small bonus to damage and armor.',
     pace: (s) => Math.min(...s),
     bonus: { damageMult: 1.05, armor: 1 },
     leash: 1,
@@ -69,7 +69,7 @@ export const FORMATIONS: Record<FormationId, FormationDef> = {
     name: 'Shield Wall',
     style: 'Defensive',
     describe:
-      'A tight U of shields: melee in front and on the flanks, archers inside. Slower, but much better armored, and the soldiers hold their ranks instead of chasing. With siege engines, it marches at their pace.',
+      'A tight U of shields: melee in front and on the flanks, archers and priests inside. Slower, but much better armored, and the soldiers hold their ranks instead of chasing. With siege engines, it marches at their pace.',
     // 10% sub pasul celui mai lent soldat; cu mașini de asediu, exact pasul lor (sunt oricum cele mai lente).
     pace: (s) => Math.min(...s) * 0.9,
     waitsForSiege: true,
@@ -99,12 +99,12 @@ export interface Rank {
   side: number;
 }
 
-/** Linia de luptă a unui tip de unitate: 0 = grele și pedestrași, 1 = arcași, 2 = mașini de asediu. */
+/** Linia de luptă a unui tip de unitate: 0 = grele și pedestrași, 1 = arcași și preoți, 2 = mașini de asediu. */
 const lineOf = (k: UnitKind) => (k === 'siege' ? 2 : isRangedKind(k) ? 1 : 0);
 
 /**
  * Locurile soldaților unui grup în formație, în ordinea în care vin (`kinds` e deja ordonat:
- * grele, pedestrași, arcași, asediu). Punctul de conducere e la mijlocul primului rând.
+ * grele, pedestrași, arcași, preoți, asediu). Punctul de conducere e la mijlocul primului rând.
  */
 export function formationRanks(id: FormationId, kinds: UnitKind[]): Rank[] {
   const s = FORMATIONS[id].spacing;

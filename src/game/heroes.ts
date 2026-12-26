@@ -138,7 +138,7 @@ export function scaleEffect<T extends BuffEffect>(e: T, power: number): T {
 
 type HeroStatsBase = Pick<UnitStats, 'name' | 'model' | 'unitClass' | 'hp' | 'damage' | 'armor' | 'attackCooldown' | 'speed'>;
 /** Eroul e desenat mai mare decât un soldat obișnuit, deci are și raza mai mare. */
-const RADIUS: Record<UnitModel, number> = { infantry: 6.5, archer: 6, rider: 9, brute: 8, catapult: 9 };
+const RADIUS: Record<UnitModel, number> = { infantry: 6.5, archer: 6, priest: 6, rider: 9, brute: 8, catapult: 9 };
 const hero = (s: HeroStatsBase): UnitStats => ({
   ...s,
   kind: 'hero',

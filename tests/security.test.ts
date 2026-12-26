@@ -2,7 +2,7 @@
 // (linkuri stricate, mesaje falsificate, prea multe conexiuni) și verifică că serverul rămâne în picioare.
 import { mkdirSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { connect, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -11,7 +11,7 @@ import { createGameServer, type GameServer } from '../server/app';
 import { compressedCacheSize, pickEncoding, precompress } from '../server/compress';
 import { LoadMeter, gamesFor } from '../server/load';
 import { RoomServer, type RoomLimits } from '../server/rooms';
-import { CLOSE_BUSY, CLOSE_FLOOD, CLOSE_ROOM_ERROR, MP_PATH, readServerMsg, type ServerMsg } from '../src/net/protocol';
+import { CLOSE_BUSY, CLOSE_FLOOD, CLOSE_ROOM_ERROR, MP_PATH, MP_VERSION, readServerMsg, type ServerMsg } from '../src/net/protocol';
 
 let server: GameServer | null = null;
 let tmp = '';
@@ -72,7 +72,7 @@ interface TestClient {
 
 /** Un client WebSocket; `headers` simulează alt site (Origin) sau altă adresă IP (X-Forwarded-For). */
 async function client(port: number, headers: Record<string, string> = {}): Promise<TestClient> {
-  const ws = new WebSocket(`ws://127.0.0.1:${port}${MP_PATH}`, { headers });
+  const ws = new WebSocket(`ws://127.0.0.1:${port}${MP_PATH}${MP_VERSION}`, { headers });
   sockets.push(ws);
   const inbox: ServerMsg[] = [];
   const closed = new Promise<{ code: number; reason: string }>((r) => ws.on('close', (code, reason) => r({ code, reason: reason.toString() })));
@@ -216,6 +216,20 @@ describe('server security', { timeout: 20_000 }, () => {
     await client(port, { Origin: 'https://game.example' });
   });
 
+  it('a refused connection that breaks off right away does not stop the server', async () => {
+    const port = await start();
+    const upgrade = `GET ${MP_PATH} HTTP/1.1\r\nHost: x\r\nOrigin: https://evil.example\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n`;
+    for (let i = 0; i < 5; i++) {
+      await new Promise<void>((done) => {
+        const s = connect(port, '127.0.0.1', () => s.write(upgrade, () => setImmediate(() => s.resetAndDestroy())));
+        s.on('error', () => {});
+        s.on('close', () => done());
+      });
+    }
+    await sleep(100);
+    expect(await alive(port)).toBe(true);
+  });
+
   it('limits connections from one address and in total', async () => {
     const port = await start({ maxConnectionsPerIp: 3, maxConnections: 5 });
     const ip1 = { 'X-Forwarded-For': '203.0.113.1' };
@@ -256,6 +270,27 @@ describe('server security', { timeout: 20_000 }, () => {
     const full = await client(port, { 'X-Forwarded-For': '203.0.113.3' });
     full.send({ t: 'create', name: 'R', token: 'token-full-1' });
     expect(((await full.next('error')) as Extract<ServerMsg, { t: 'error' }>).message).toMatch(/server is full/);
+  });
+
+  it('a message that is too long closes only the connection it came from, never the whole server', async () => {
+    const port = await start();
+    const ana = await client(port);
+    ana.send({ t: 'create', name: 'Ana', token: 'token-ana-123' });
+    await ana.next('lobby');
+    const tooLong = 'x'.repeat(5000);
+    const rude = await client(port);
+    rude.send(tooLong);
+    expect((await rude.closed).code).toBe(1009);
+    // La fel și pe o conexiune pe care serverul tocmai o închide (o pagină veche).
+    const old = new WebSocket(`ws://127.0.0.1:${port}${MP_PATH}`);
+    sockets.push(old);
+    old.on('error', () => {});
+    old.on('open', () => old.send(tooLong));
+    await new Promise((r) => old.on('close', r));
+    await sleep(100);
+    expect(await alive(port)).toBe(true);
+    ana.send({ t: 'civ', civ: 'daci' });
+    await ana.next('lobby');
   });
 
   it('cuts off a client that floods the server with messages', async () => {

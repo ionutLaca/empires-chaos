@@ -55,13 +55,14 @@ export const PROJECTILE_SPEED = 420;
 
 /**
  * Cât de tare lovește fiecare clasă de unități clădirile (castelul și turnurile).
- * Pedestrașii și arcașii abia zgârie piatra, deci o cetate rezistă mult în fața lor;
+ * Pedestrașii, arcașii și preoții abia zgârie piatra, deci o cetate rezistă mult în fața lor;
  * cavaleria (șarja) și mai ales mașinile de asediu sunt cele care dărâmă cetățile.
  * Mașinile de asediu au multiplicatorul lor (`buildingMult` din civs.ts), care îl înlocuiește pe acesta.
  */
 export const BUILDING_DAMAGE_BY_CLASS = {
   infantry: 0.6,
   archer: 0.35,
+  priest: 0.35,
   cavalry: 3,
   siege: 5,
 } as const;
@@ -113,14 +114,23 @@ export const MONUMENT = {
 /** Poziția jucătorului uman: 0 = sus, 1 = dreapta, 2 = jos, 3 = stânga. */
 export const HUMAN_SLOT = 2;
 
+/** Câți soldați de fiecare fel aduce un val pe un culoar, înainte de upgrade-uri. */
+export interface WaveComposition {
+  melee: number;
+  ranged: number;
+  priest: number;
+}
+
 /**
  * Câte unități pe culoar are un val, în funcție de numărul valului (0, 1, 2, ...).
  * Creșterea de bază e mică: diferențele vin din upgrade-urile cumpărate cu aur
  * (Conscription adaugă soldați, Barracks adaugă unități grele și mașini de asediu).
  */
-export function waveComposition(wave: number): { melee: number; ranged: number } {
+export function waveComposition(wave: number): WaveComposition {
   return {
     melee: Math.min(3 + Math.floor(wave / 4), 8),
     ranged: Math.min(2 + Math.floor(wave / 6), 5),
+    // Un singur preot, la orice val: mai mulți vin doar din Conscription.
+    priest: 1,
   };
 }
