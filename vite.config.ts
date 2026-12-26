@@ -1,4 +1,5 @@
 import { defineConfig, type Plugin } from 'vite';
+import { VitePWA } from 'vite-plugin-pwa';
 import { contentSecurityPolicy } from './server/app';
 import { RoomServer } from './server/rooms';
 
@@ -59,11 +60,58 @@ function pageSecurityPolicy(): Plugin {
   };
 }
 
+/**
+ * Jocul ca aplicație instalabilă care merge și offline (PWA): un service worker păstrează în browser fișierele
+ * jocului (o singură dată pe versiune), deci singleplayer-ul pornește fără internet, iar vizitele următoare nu mai
+ * descarcă nimic de pe server. Panoul de debug (fișierele „debug-*”) nu intră: se descarcă doar dacă e cerut.
+ * Înregistrarea e în src/pwa.ts.
+ */
+function offlineApp() {
+  return VitePWA({
+    registerType: 'autoUpdate',
+    // Înregistrăm noi service worker-ul (src/pwa.ts), fără script pus direct în pagină (politica CSP îl refuză).
+    injectRegister: false,
+    manifest: {
+      name: 'Empires Chaos',
+      short_name: 'Empires Chaos',
+      description: 'Four empires, four fronts, one survivor. A 3D strategy game in your browser.',
+      start_url: './',
+      scope: './',
+      display: 'fullscreen',
+      display_override: ['fullscreen', 'standalone'],
+      orientation: 'any',
+      background_color: '#15181c',
+      theme_color: '#15181c',
+      icons: [
+        { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+        { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' },
+        { src: 'icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+      ],
+    },
+    workbox: {
+      globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'],
+      globIgnores: ['**/debug-*.js'],
+      // Fișierele comprimate de scripts/compress-dist.ts (.gz, .br) le alege serverul; nu le păstrăm de două ori.
+      cleanupOutdatedCaches: true,
+      clientsClaim: true,
+      skipWaiting: true,
+      // Adresele serverului (starea, multiplayer-ul) merg mereu la server, nu la pagina păstrată.
+      navigateFallbackDenylist: [/^\/health/, /^\/mp/],
+    },
+  });
+}
+
 // base './' face ca build-ul să meargă și pe GitHub Pages (https://<user>.github.io/empires-chaos/)
 export default defineConfig({
   base: './',
-  plugins: [multiplayer(), pageSecurityPolicy()],
+  plugins: [multiplayer(), pageSecurityPolicy(), offlineApp()],
   build: {
     chunkSizeWarningLimit: 2000,
+    rollupOptions: {
+      output: {
+        // Panoul de debug primește un nume ușor de recunoscut, ca service worker-ul să-l lase deoparte.
+        chunkFileNames: (chunk) => (chunk.name.toLowerCase().includes('debug') ? 'assets/debug-[hash].js' : 'assets/[name]-[hash].js'),
+      },
+    },
   },
 });
