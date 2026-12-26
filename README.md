@@ -237,15 +237,17 @@ Castle Wrath unui erou e `MAX_UNIT_HP`, în `src/game/civs.ts`.
 - **Nivele, fără limită:** eroul primește experiență când dă el lovitura de grație (atac sau abilitate), cât aurul
   pe care îl aduce victima: 5–15 pentru unități, 150 pentru un erou, 80 pentru un turn, 250 pentru un castel.
   Nivelul 2 cere 30 de experiență, fiecare nivel următor cu 15 mai mult (45, 60, 75...).
-- **Puțină experiență și de la restul armatei:** cât e în viață, oriunde ar fi pe hartă, eroul primește și **10%** din
-  experiența victimelor ucise de altcineva de-ai tăi: soldați, turnuri, castel sau Castle Wrath (0,5–1,5 pentru o
-  unitate, 15 pentru un erou, 8 pentru un turn, 25 pentru un castel). Cât e mort sau necumpărat, nu primește nimic.
+- **Puțină experiență și de la restul armatei:** când altcineva de-ai tăi (soldați, turnuri, castel sau Castle Wrath)
+  ucide aproape de erou, el primește **10%** din experiența victimei (0,5–1,5 pentru o unitate, 15 pentru un erou,
+  8 pentru un turn, 25 pentru un castel). „Aproape” înseamnă că victima moare la cel mult 200 de unități de hartă
+  (≈ 24 m) de erou, puțin peste cât bat arcașii și turnurile: se pune lupta din jurul lui, nu ce se întâmplă în restul
+  hărții. Cât e mort sau necumpărat, nu primește nimic.
 - Fiecare nivel: **+8% viață maximă și daune** și **+10% putere pentru abilități și aură** (daune, vindecare,
   bonusuri; reducerea daunelor primite merge până la cel mult -80%). La trecerea de nivel eroul primește și viața câștigată.
 - **Nivelul rămâne și după moarte:** eroul cumpărat din nou vine cu nivelul la care ajunsese, deci un erou ținut
   în viață și trimis unde are ce ucide devine tot mai greu de oprit (dar se și așteaptă mai mult după el).
-- În meciurile între calculatoare, eroii ajung de obicei la nivelul 5–8 până la final, iar cel mai bun ajunge
-  și la 10+; câștigătorul are de regulă unul dintre cei doi eroi cu cel mai mare nivel.
+- În meciurile între calculatoare, eroii ajung de obicei la nivelul 4–7 până la final, iar cel mai bun la 7–9,
+  uneori și la 10+; câștigătorul are de regulă unul dintre cei doi eroi cu cel mai mare nivel.
 - Constantele sunt în `src/game/heroes.ts` (`HERO`, `HERO_LEVELS`).
 
 ### Victory Monument (cel prea bun valorează mai mult)
