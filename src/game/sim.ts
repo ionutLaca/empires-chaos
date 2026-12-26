@@ -652,7 +652,7 @@ export class Simulation {
 
   /**
    * Nivelul barăcii (0 = Tier 1) de care e nevoie ca să cumperi următorul nivel, dacă încă nu-l are;
-   * null dacă upgrade-ul nu e blocat (de ex. Conscription după al 4-lea nivel, până la Tier 2).
+   * null dacă upgrade-ul nu e blocat (Conscription e blocat, de exemplu, după primul bloc de soldați, până la Tier 2).
    */
   upgradeLocked(slot: number, id: UpgradeId, lane?: number): number | null {
     const def = UPGRADE_BY_ID[id];

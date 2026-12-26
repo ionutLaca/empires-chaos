@@ -194,9 +194,10 @@ const ROMANS: Architecture = {
   ],
   wall: (len, i) => [
     box(10, 34, len, 0, 0, 0, i % 5 === 0 ? ROMAN.stoneDark : ROMAN.stone),
-    box(10.6, 1.8, len, 0, 11, 0, ROMAN.brick),
-    box(10.6, 1.8, len, 0, 23, 0, ROMAN.brick),
-    box(12.4, 1.6, len, 0, 32.4, 0, ROMAN.stoneDark),
+    // brâiele și cornișa ies puțin din piatră pe toate părțile: în același plan, cele două culori ar face pete
+    box(10.6, 1.8, len + 0.6, 0, 11, 0, ROMAN.brick),
+    box(10.6, 1.8, len + 0.6, 0, 23, 0, ROMAN.brick),
+    box(12.4, 1.9, len + 0.6, 0, 32.4, 0, ROMAN.stoneDark),
     ...(i % 2 === 0 ? [box(3, 5.5, len * 0.72, 4.6, 34, 0, ROMAN.stone)] : []),
   ],
   rubble: [ROMAN.stoneDark, ROMAN.brick],
@@ -216,6 +217,8 @@ const DACIAN = { stone: 0xd6ccb6, stoneDark: 0xbfb59f, joint: 0x8f8672, brick: 0
 function murus(w: number, h: number, d: number, x: number, y: number, z: number): Part[] {
   const rows = Math.max(1, Math.round(h / 6));
   const rowH = h / rows;
+  // Rosturile se opresc puțin sub marginea de sus: în același plan cu piatra, cele două culori ar face pete.
+  const jointH = rowH - 0.25;
   /** Rosturile dintre blocurile unui rând, pe o latură de lungime `len`. */
   const joints = (len: number, i: number) => {
     const n = Math.max(2, Math.round(len / 11));
@@ -225,8 +228,8 @@ function murus(w: number, h: number, d: number, x: number, y: number, z: number)
     const [rw, rd, ry] = [w - i * 0.5, d - i * 0.5, y + i * rowH];
     return [
       box(rw, rowH, rd, x, ry, z, i % 2 ? DACIAN.stoneDark : DACIAN.stone),
-      ...joints(d, i).map((dz) => box(rw + 0.3, rowH, 0.6, x, ry, z + dz, DACIAN.joint)),
-      ...joints(w, i).map((dx) => box(0.6, rowH, rd + 0.3, x + dx, ry, z, DACIAN.joint)),
+      ...joints(d, i).map((dz) => box(rw + 0.3, jointH, 0.6, x, ry, z + dz, DACIAN.joint)),
+      ...joints(w, i).map((dx) => box(0.6, jointH, rd + 0.3, x + dx, ry, z, DACIAN.joint)),
     ];
   });
 }
@@ -269,7 +272,7 @@ const draco = (x: number, y: number, z: number, h: number, team: number): Part[]
 const DACIANS: Architecture = {
   castle: (team) => [
     ...murus(88, 16, 84, -2, 0, 0),
-    ...[0, 1, 2, 3].map((i) => box(4, 14 - i * 3.6, 20, 43.5 + i * 3.4, 0, 0, i % 2 ? DACIAN.stoneDark : DACIAN.stone)),
+    ...[0, 1, 2, 3].map((i) => box(3.4, 14 - i * 3.6, 20, 43.5 + i * 3.4, 0, 0, i % 2 ? DACIAN.stoneDark : DACIAN.stone)),
     // Soarele de andezit: discul cu zece raze
     post(10, 1.3, 30, 16, 0, DACIAN.andesite, 10, 24),
     post(2.6, 0.8, 30, 17.3, 0, DACIAN.stone, 2.6, 12),
@@ -322,18 +325,18 @@ const DACIANS: Architecture = {
     box(1.8, 1.6, 31, -3, 38, 0, WOOD_DARK),
     ...SIDES.map((s) => beam([-3, 38.4, s * 15], [-3, 42, s * 18], 1.6, WOOD_DARK)),
     // pridvorul din față, cu ușa
-    box(0.8, 10, 7, 10.4, 5.5, 0, DARK),
+    box(0.8, 10, 7, 10.7, 5.5, 0, DARK),
     ...SIDES.map((s) => box(1.8, 13, 1.8, 20, 0, s * 6.6, WOOD_DARK)),
     ...turn([taper(18, 8, 17, 0, 17, 0, 0, 0, mix(DACIAN.roof, team, 0.6))], Math.PI / 2, 14, 13, 0),
     box(9, 4, 9, 18.5, 0, 0, DACIAN.stone),
-    ...SIDES.flatMap((s) => [box(0.8, 5, 4, 10.4, 9, s * 13, DARK)]),
+    ...SIDES.flatMap((s) => [box(0.8, 5, 4, 10.7, 9, s * 13, DARK)]),
     ...draco(18.5, 0, -19, 36, team),
   ],
   wall: (len, i) => [
     // trei rânduri de blocuri, cu rosturile decalate
     ...[0, 1, 2].flatMap((row) => [
       box(11.6 - row * 0.5, 7, len, 0, row * 7, 0, (i + row) % 2 ? DACIAN.stone : DACIAN.stoneDark),
-      box(11.9 - row * 0.5, 7, 0.6, 0, row * 7, row % 2 ? 0 : len / 2, DACIAN.joint),
+      box(11.9 - row * 0.5, 6.75, 0.6, 0, row * 7, row % 2 ? 0 : len / 2, DACIAN.joint),
     ]),
     box(7, 1.4, len, -2.2, 21, 0, WOOD),
     // parapet din pari ascuțiți
@@ -434,8 +437,8 @@ const EGYPTIANS: Architecture = {
   ],
   wall: (len, i) => [
     taper(14, 31, len + 0.4, 9.4, len, 0, 0, 0, i % 3 ? EGYPT.lime : mix(EGYPT.lime, EGYPT.shade, 0.35)),
-    taper(16, 5, len + 0.5, 13.6, len + 0.4, 0, 0, 0, EGYPT.shade),
-    box(11, 1.4, len, 0, 30.4, 0, EGYPT.shade),
+    taper(16, 5, len + 1, 13.6, len + 0.9, 0, 0, 0, EGYPT.shade),
+    box(11, 1.4, len + 0.6, 0, 30.4, 0, EGYPT.shade),
     roundMerlon(len * 0.82, 2.8, 3.6, 31.6, 0),
     // contraforturi pătrate din loc în loc
     ...(i % 6 === 3 ? [taper(10, 35, len * 1.2, 7.4, len, 6.4, 0, 0, EGYPT.lime), box(8.4, 1.6, len * 1.1, 6, 34.6, 0, EGYPT.shade)] : []),
@@ -474,8 +477,9 @@ function longhouse(w: number, wallH: number, roofH: number, len: number, y: numb
   const ridge = (z: number) => y + wallH + roofH * (1 - 0.26 * end(z) ** 2);
   const roof = mix(VIKING.shingle, team, 0.6);
   // `out` lățește streașina, `t` spune cât urcă fâșia pe pantă: trei fâșii suprapuse par rânduri de șindrilă.
+  // Cu cât e mai sus, cu atât iese puțin mai în față la frontoane (în același plan, culorile lor ar face pete).
   const strip = (from: number, to: number, out: number, color: number): Part => {
-    const geo = new THREE.BoxGeometry(1, 1, len + 6, 1, 1, 14);
+    const geo = new THREE.BoxGeometry(1, 1, len + 6 + from, 1, 1, 14);
     return bend(geo, color, (v) => {
       const t = v.y > 0 ? to : from;
       const eave = half(v.z) + 4;
@@ -522,7 +526,7 @@ const VIKINGS: Architecture = {
     ...Array.from({ length: 52 }, (_, i) => (i / 52) * Math.PI * 2)
       .filter((a) => Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) > 0.32)
       .map((a) => stake(2.3, 28, Math.cos(a) * 43, 5, Math.sin(a) * 43, VIKING.oak)),
-    ...[0, 1, 2, 3, 4].map((i) => box(4, 18 - i * 3.6, 20, 41 + i * 2.8, 0, 0, i % 2 ? WOOD : VIKING.oak)),
+    ...[0, 1, 2, 3, 4].map((i) => box(2.8, 18.4 - i * 3.6, 20, 41 + i * 2.8, 0, 0, i % 2 ? WOOD : VIKING.oak)),
     ...longhouse(42, 20, 48, 70, 18.6, team),
     // pridvorul intrării, cu dragon
     box(16, 21, 15, 24, 18.6, 0, VIKING.oak),
