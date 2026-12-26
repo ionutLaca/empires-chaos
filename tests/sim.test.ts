@@ -2013,19 +2013,21 @@ describe('evenimentul formațiilor de luptă', () => {
   it('un soldat din cetatea proprie trece prin ea la lupta tovarășilor de pe alt culoar', () => {
     const { sim } = humanWave('line');
     const c = sim.players[HUMAN].castle;
-    // Formația culoarului din mijloc stă în poarta ei; un inamic (care nu moare) e pe culoarul de jos al cetății.
+    // Formația culoarului din mijloc stă în poarta ei; un inamic (care nu moare) e pe culoarul de jos, chiar lângă turnuri.
     const f = sim.formations.find((x) => x.owner === HUMAN && Math.abs(Math.sin(x.heading)) < 0.1)!;
-    f.x = c.x + 180;
+    f.x = c.x + 170;
     f.y = c.y;
     const soldier = f.members.find((m) => m.kind === 'melee')!;
     const archer = f.members.find((m) => m.kind === 'ranged')!;
     for (const u of sim.units) if (u !== soldier && u !== archer) u.alive = false;
-    const enemy = sim.spawnUnit(0, 'melee', c.x, c.y + 290);
+    const enemy = sim.spawnUnit(0, 'melee', c.x + 36, c.y + 200);
     enemy.hp = 1e9;
     enemy.stats = { ...enemy.stats, speed: 0, damage: 0 };
     // Arcașul îl vede și trage în el; soldatul e la locul lui, iar drumul drept până la inamic trece peste iarbă.
-    [archer.x, archer.y] = [c.x + 15, c.y + 180];
+    [archer.x, archer.y] = [c.x + 30, c.y + 78];
     [soldier.x, soldier.y] = [f.x, f.y + 10];
+    const s = sim as unknown as { walkLineClear(from: unknown, t: unknown): boolean };
+    expect(s.walkLineClear(soldier, enemy)).toBe(false);
     archer.retargetIn = 0;
     run(sim, 0.5);
     expect(archer.target).toBe(enemy);

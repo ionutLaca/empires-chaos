@@ -52,7 +52,8 @@ export const BASE = {
 };
 
 export const TOWER = {
-  hp: 1400,
+  // După turnuri mai e de dărâmat și baraca dintre ele: cu 1400, meciurile între calculatoare țin cu un minut mai mult.
+  hp: 1100,
   armor: 5,
   radius: 15,
   damage: 22,
@@ -67,7 +68,7 @@ export const TOWER = {
  * vine pe culoarul ei, din castel); ce s-a cumpărat la ea se păstrează.
  */
 export const BARRACKS = {
-  // Stă între turnuri și castel, deci prelungește fiecare asalt: cu 3000, meciurile între calculatoare țineau cu 3 minute mai mult.
+  // Lungește fiecare asalt, fiindcă apără castelul: cu 3000 (și turnuri de 1400), meciurile între calculatoare țin 11 minute.
   hp: 1500,
   armor: 4,
   radius: 26,
