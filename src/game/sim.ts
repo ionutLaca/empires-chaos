@@ -1827,7 +1827,8 @@ export class Simulation {
    * `pure`: daune fără armură și fără efectele de protecție (de exemplu Castle Wrath).
    * `source`: unitatea care lovește direct (atac de aproape sau abilitate). Dacă e un erou și dă lovitura de grație,
    * primește experiență cât aurul pe care îl aduce victima. Dacă ucide altcineva din armata lui (soldat, turn, castel,
-   * Castle Wrath), eroul primește doar o parte (HERO_LEVELS.allyXpShare), oriunde ar fi pe hartă, cât e în viață.
+   * Castle Wrath), eroul primește doar o parte (HERO_LEVELS.allyXpShare), și doar dacă e în viață și victima moare
+   * aproape de el (HERO_LEVELS.allyXpRange).
    */
   private dealDamage(
     t: Target,
@@ -1854,8 +1855,12 @@ export class Simulation {
     t.hp = 0;
     t.alive = false;
     const bounty = !t.isBuilding ? this.unitBounty(t) : t.type === 'tower' ? ECONOMY.towerBounty : ECONOMY.castleBounty;
-    const hero = source?.kind === 'hero' ? source : this.heroOf(by);
-    if (hero?.alive) this.giveHeroXp(hero, hero === source ? bounty : bounty * HERO_LEVELS.allyXpShare);
+    if (source?.kind === 'hero') {
+      if (source.alive) this.giveHeroXp(source, bounty);
+    } else {
+      const hero = this.heroOf(by);
+      if (hero && dist(hero, t) - t.radius <= HERO_LEVELS.allyXpRange) this.giveHeroXp(hero, bounty * HERO_LEVELS.allyXpShare);
+    }
     // Un jucător eliminat nu mai are ce face cu aurul (nu mai poate cumpăra nimic).
     if (attacker.castle.alive) this.earn(attacker, bounty);
     if (t.isBuilding && t.type === 'tower') {
