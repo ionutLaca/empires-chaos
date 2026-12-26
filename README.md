@@ -41,11 +41,11 @@ forma `45c290f8-a055-4191-8a0b-c0f22148bca4`). Ceilalți îl lipesc la **Join ro
 (mai mulți jucători pot alege aceeași civilizație: primesc culori diferite și un număr, de ex. „Romans II”), iar cine a creat camera (★) pornește meciul. Locurile rămase goale le joacă
 calculatorul, cu civilizațiile pe care nu le-a ales nimeni.
 
-La începutul meciului, camera arată o clipă toată harta, cu castelul tău jos, ca să vezi unde sunt ceilalți, apoi
-coboară singură, într-o secundă, la castelul tău. Așa fiecare își vede castelul în prim plan, oriunde ar fi pe hartă:
-camera stă în spatele lui, cu fața spre centru. Dacă miști camera în timpul coborârii, sare direct la castel și te
-ascultă pe tine. Pornește direct pe castel cine reintră într-un meci început, are jocul în alt tab când pornește meciul
-sau și-a setat sistemul pe mișcare redusă.
+La începutul meciului, camera arată o clipă toată harta, cu castelul tău jos, ca să vezi unde sunt ceilalți (pe o
+tabletă ținută în picioare încap doar castelul tău și cel din față), apoi coboară singură, într-o secundă, la castelul
+tău. Așa fiecare își vede castelul în prim plan, oriunde ar fi pe hartă: camera stă în spatele lui, cu fața spre centru.
+Dacă miști camera în timpul coborârii, sare direct la castel și te ascultă pe tine. Pornește direct pe castel cine
+reintră într-un meci început, are jocul în alt tab când pornește meciul sau și-a setat sistemul pe mișcare redusă.
 
 Restul hărții se vede cu zoom out, iar **H** (pe telefon și tabletă, butonul cu un castel din stânga jos a hărții)
 readuce camera la castel. Harta fiind rotită altfel pentru fiecare, butoanele eroului spun **Left / Middle / Right**,

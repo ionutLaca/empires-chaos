@@ -14,10 +14,14 @@ const CASTLE_VIEW_DIST = 1150;
 /** Cât de mult în fața castelului, spre centru, e mijlocul ecranului (așa castelul stă jos, nu pe mijloc). */
 const CASTLE_VIEW_AHEAD = 205;
 /**
- * Coborârea de la începutul meciului. De sus: puțin mai departe decât MAP_VIEW, ca pe telefon să încapă întregi și
- * castelele din lateral.
+ * Coborârea de la începutul meciului pornește puțin mai de sus decât MAP_VIEW, ca pe harta pătrată de pe telefon să
+ * încapă întregi și castelele din lateral.
  */
 const INTRO_DIST = 2400;
+/** Pe o hartă mai îngustă de atât (lățime / înălțime; de ex. jocul pe jumătate de ecran) pornește de și mai sus... */
+const INTRO_ASPECT = 0.83;
+/** ...dar nu din ceață. Pe o tabletă ținută în picioare, castelele din lateral rămân deci în afara ecranului. */
+const INTRO_MAX_DIST = 3200;
 /**
  * Cât stă camera sus, ca să vezi unde sunt ceilalți (secunde). Pe ecran se văd cam 0,5: primele două cadre, cât se
  * construiește scena, consumă până la 0,2.
@@ -148,10 +152,11 @@ export class RtsCamera {
     if (this.introTime === null) return;
     this.introTime += dt;
     const { x, z, distance, yaw } = this.home;
+    const top = Math.min(INTRO_MAX_DIST, INTRO_DIST * Math.max(1, INTRO_ASPECT / this.camera.aspect));
     const k = THREE.MathUtils.smoothstep(this.introTime, INTRO_HOLD, INTRO_HOLD + INTRO_DESCENT);
     this.tx = THREE.MathUtils.lerp(Math.sin(yaw) * MAP_VIEW.z, x, k);
     this.tz = THREE.MathUtils.lerp(Math.cos(yaw) * MAP_VIEW.z, z, k);
-    this.distance = THREE.MathUtils.lerp(INTRO_DIST, distance, k);
+    this.distance = THREE.MathUtils.lerp(top, distance, k);
     if (k === 1) this.introTime = null;
   }
 
@@ -206,9 +211,9 @@ export class RtsCamera {
   private onPointerMove = (e: PointerEvent): void => {
     const p = this.pointers.get(e.pointerId);
     if (!p) return;
-    this.skipIntro();
     const dx = e.clientX - p.x;
     const dy = e.clientY - p.y;
+    if (dx || dy) this.skipIntro();
     p.x = e.clientX;
     p.y = e.clientY;
     if (this.pointers.size === 2) {
@@ -306,6 +311,10 @@ export class RtsCamera {
     if (this.home === MAP_VIEW) return;
     const castle = button(CASTLE_ICON, 'Move camera to your castle');
     castle.addEventListener('click', () => this.reset(), opts);
+    // Cu alt deget deja pe hartă, sau când atingerea închide o explicație „i”, `click` nu mai ajunge la buton.
+    castle.addEventListener('pointerup', (e) => {
+      if (castle.contains(document.elementFromPoint(e.clientX, e.clientY))) this.reset();
+    }, opts);
     place('cam-castle', castle);
   }
 }
