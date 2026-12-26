@@ -7,6 +7,7 @@ import { buildTerrain } from './terrain';
 import { UnitsView } from './units';
 import { WrathEffect } from './wrath';
 import { HeroFx } from './heroFx';
+import { SpellFx } from './spellFx';
 import type { HeroAbility } from '../game/heroes';
 
 /**
@@ -21,6 +22,7 @@ export class Renderer3D {
   private readonly units: UnitsView;
   private readonly wrath: WrathEffect[];
   private readonly heroFx = new HeroFx();
+  private readonly spellFx: SpellFx;
   private readonly prank: PrankText | null = PRANK_TEXT ? new PrankText(PRANK_TEXT) : null;
   private readonly resizeObserver: ResizeObserver;
   private frameId = 0;
@@ -71,6 +73,8 @@ export class Renderer3D {
     this.wrath = match.sim.players.map((p) => new WrathEffect(p));
     for (const w of this.wrath) this.scene.add(w.group);
     this.scene.add(this.heroFx.group);
+    this.spellFx = new SpellFx(match.sim);
+    this.scene.add(this.spellFx.group);
     if (this.prank) this.scene.add(this.prank.mesh);
 
     this.rts = new RtsCamera(this.renderer.domElement, homeView, intro);
@@ -100,6 +104,7 @@ export class Renderer3D {
   dispose(): void {
     cancelAnimationFrame(this.frameId);
     this.heroFx.dispose();
+    this.spellFx.dispose();
     this.prank?.dispose();
     for (const w of this.wrath) w.dispose();
     this.resizeObserver.disconnect();
@@ -140,6 +145,7 @@ export class Renderer3D {
     this.units.update(animDt, this.rts.camera);
     for (const w of this.wrath) w.update(realDt);
     this.heroFx.update(realDt);
+    this.spellFx.update(animDt, this.rts.camera);
     this.prank?.update(this.match.sim.time);
     this.renderer.render(this.scene, this.rts.camera);
   };

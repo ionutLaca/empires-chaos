@@ -4,12 +4,18 @@
 import { CIV_BY_ID, UNIT_KINDS, type CivId } from '../game/civs';
 import { UPGRADE_BY_ID, type UpgradeId, type UpgradeLevels } from '../game/economy';
 import { FORMATION_PICKS, type FormationId, type FormationPick } from '../game/formations';
-import type { FormationChoice, PlayerStats, SimEvent, Simulation, StatsSample } from '../game/sim';
+import type { Building, FormationChoice, PlayerStats, SimEvent, Simulation, SpellCast, StatsSample } from '../game/sim';
 
 /** Câți jucători are un meci. */
 export const ROOM_SIZE = 4;
 /** Calea pe care ascultă serverul conexiunile WebSocket. */
 export const MP_PATH = '/mp';
+/**
+ * Versiunea mesajelor, pusă de pagină la sfârșitul adresei. Crește numărul când schimbi mesajele sau UNIT_KINDS (tipul
+ * unei unități se trimite ca număr din listă): un tab deschis dinainte de publicare ar desena alte unități decât cele
+ * trimise, așa că serverul îl roagă să reîncarce pagina.
+ */
+export const MP_VERSION = '?v=2';
 /** La câți pași de simulare (1/30 s) trimite serverul o stare nouă: 2 = de 15 ori pe secundă. */
 export const SNAPSHOT_EVERY = 2;
 /** La câte secunde (din timpul jocului) se trimit și statisticile jucătorilor (folosite doar la grafice și la final). */
@@ -27,6 +33,8 @@ export const CLOSE_ROOM_ERROR = 4001;
 export const CLOSE_BUSY = 4002;
 /** Clientul a trimis mult prea multe mesaje. */
 export const CLOSE_FLOOD = 4003;
+/** Pagina și serverul au versiuni diferite ale mesajelor (vezi MP_VERSION). */
+export const CLOSE_OUTDATED = 4004;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isRoomId = (s: unknown): s is string => typeof s === 'string' && UUID_RE.test(s);
@@ -112,6 +120,11 @@ export interface Snapshot {
   units: number[];
   /** Proiectilele, câte PROJ_FIELDS numere la rând. */
   proj: number[];
+  /**
+   * Vrăjile folosite de preoți de la starea trimisă înainte: [preotul, ținta, ținta, ...] (vezi SpellCast).
+   * O unitate e id-ul ei, o clădire un număr negativ (vezi buildingAt). Lipsește dacă nu e nicio vrajă.
+   */
+  casts?: number[][];
   /** Evenimentele noi de la starea trimisă înainte. */
   events: SimEvent[];
   /** „Fotografiile” noi pentru grafice (`sim.history`) de la starea trimisă înainte. */
@@ -126,8 +139,24 @@ const r1 = (n: number) => Math.round(n * 10) / 10;
 /** Timpii (cooldown-uri) cu două zecimale, nu „243.39999999999216”. */
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
-/** `withStats`: false lasă statisticile afară (sunt cea mai mare parte din datele jucătorilor și se schimbă rar). */
-export function encodeSnapshot(sim: Simulation, online: boolean[], events: SimEvent[], history: StatsSample[], withStats = true): Snapshot {
+/** Toate clădirile meciului, mereu în aceeași ordine (și cele căzute rămân în listă). */
+const buildings = (sim: Simulation): Building[] => sim.players.flatMap((p) => [p.castle, ...p.towers]);
+
+/** Clădirea trimisă ca -1 (prima din listă), -2 (a doua) și așa mai departe. */
+export const buildingAt = (sim: Simulation, ref: number): Building => buildings(sim)[-1 - ref];
+
+/**
+ * `withStats`: false lasă statisticile afară (sunt cea mai mare parte din datele jucătorilor și se schimbă rar).
+ * `casts`: vrăjile preoților de la starea trimisă înainte (cineva care abia intră în meci nu are nevoie de ele).
+ */
+export function encodeSnapshot(
+  sim: Simulation,
+  online: boolean[],
+  events: SimEvent[],
+  history: StatsSample[],
+  withStats = true,
+  casts: SpellCast[] = [],
+): Snapshot {
   const units: number[] = [];
   for (const u of sim.units) {
     if (!u.alive) continue;
@@ -135,6 +164,7 @@ export function encodeSnapshot(sim: Simulation, online: boolean[], events: SimEv
     // id, owner, tip, x, y, viață, atacă acum (1/0), ținta x, ținta y (NaN nu există în JSON, deci -1 = fără țintă)
     units.push(u.id, u.owner, UNIT_KINDS.indexOf(u.kind), r1(u.x), r1(u.y), r1(u.hp), u.attackFlash > 0 ? 1 : 0, t ? r1(t.x) : -1, t ? r1(t.y) : -1);
   }
+  const castRefs = casts.map((c) => [c.priest.id, ...c.targets.map((t) => (t.isBuilding ? -1 - buildings(sim).indexOf(t) : t.id))]);
   const proj: number[] = [];
   for (const p of sim.projectiles) {
     if (!p.alive) continue;
@@ -174,6 +204,7 @@ export function encodeSnapshot(sim: Simulation, online: boolean[], events: SimEv
     })),
     units,
     proj,
+    ...(castRefs.length > 0 ? { casts: castRefs } : {}),
     events,
     history,
   };

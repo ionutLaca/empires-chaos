@@ -1,6 +1,6 @@
 import './style.css';
 import { ACTION_NAMES } from './game/ai';
-import { CIVS, MAX_UNIT_HP, PLAYABLE_CIVS, type CivDef, type CivId } from './game/civs';
+import { CIVS, MAX_UNIT_HP, PLAYABLE_CIVS, describeSpell, type CivDef, type CivId } from './game/civs';
 import { HUMAN_SLOT, MONUMENT } from './game/config';
 import { CLASS_NAMES, COUNTER_RULES } from './game/counters';
 import { HERO, HERO_LEVELS, heroDamageFactor, heroHpFactor, heroPower, heroRespawnTime, heroXpToNext } from './game/heroes';
@@ -54,9 +54,13 @@ function renderMenu(): void {
       <ul>
         <li>${civ.units.melee.name} <span class="cls">${CLASS_NAMES[civ.units.melee.unitClass]}</span></li>
         <li>${civ.units.ranged.name} <span class="cls">${CLASS_NAMES[civ.units.ranged.unitClass]}</span></li>
+        <li class="priest">${civ.units.priest.name} <span class="cls">${CLASS_NAMES[civ.units.priest.unitClass]}</span></li>
         <li>Tier 2: ${civ.units.heavy.name} <span class="cls">${CLASS_NAMES[civ.units.heavy.unitClass]}</span></li>
         <li>Tier 3: ${civ.units.siege.name} <span class="cls">${CLASS_NAMES[civ.units.siege.unitClass]}</span></li>
       </ul>`;
+    // Preoții au alt rol la fiecare imperiu, așa că ce fac e explicat lângă numele lor.
+    const { priest } = civ.units;
+    card.querySelector('.priest')!.append(infoIcon(`<b>${escHtml(priest.spell!.name)}</b>: ${escHtml(describeSpell(priest))}.`, `About the ${priest.name}`));
     card.addEventListener('click', () => {
       selectedCiv = civ.id;
       cards.querySelectorAll('.civ-card').forEach((c) => c.classList.toggle('selected', c === card));
@@ -111,6 +115,9 @@ function showMatch(m: MatchLike): void {
   // Textele din ajutor despre cameră: în multiplayer „acasă” e castelul tău.
   document.querySelectorAll('.mp-only').forEach((el) => el.classList.toggle('hidden', !net));
   document.querySelectorAll('.solo-only').forEach((el) => el.classList.toggle('hidden', !!net));
+  // Tot acolo, ce face preotul tău: în multiplayer nu ai trecut prin meniul în care scrie asta.
+  const priest = me()?.civ.units.priest;
+  $('hud-priest').innerHTML = priest ? `<br /><b>Your priest (${escHtml(priest.name)}):</b> ${escHtml(describeSpell(priest))}.` : '';
 
   // În multiplayer fiecare are altă poziție pe hartă, deci camera îi arată castelul lui în prim plan. La începutul
   // meciului coboară acolo de la toată harta, ca să vadă și unde sunt ceilalți. Pornește direct pe castel cine reintră

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { RoomServer } from '../server/rooms';
 import { heroXpToNext } from '../src/game/heroes';
-import { MP_PATH, readServerMsg, type ClientMsg, type ServerMsg } from '../src/net/protocol';
+import { MP_PATH, MP_VERSION, readServerMsg, type ClientMsg, type ServerMsg } from '../src/net/protocol';
 
 let http: Server;
 let rooms: RoomServer;
@@ -16,7 +16,7 @@ async function startServer(): Promise<string> {
   rooms = new RoomServer();
   rooms.attach(http);
   await new Promise<void>((r) => http.listen(0, r));
-  return `ws://127.0.0.1:${(http.address() as AddressInfo).port}${MP_PATH}`;
+  return `ws://127.0.0.1:${(http.address() as AddressInfo).port}${MP_PATH}${MP_VERSION}`;
 }
 
 afterEach(async () => {
@@ -55,6 +55,19 @@ async function client(url: string) {
 }
 
 describe('multiplayer rooms', { timeout: 15_000 }, () => {
+  it('asks a page that was open since before the last update to reload, instead of letting it draw the wrong units', async () => {
+    const url = await startServer();
+    for (const old of [url.split('?')[0], `${url.split('?')[0]}?v=1`]) {
+      const ws = new WebSocket(old);
+      sockets.push(ws);
+      const reason = await new Promise<string>((resolve, reject) => {
+        ws.on('close', (_code, why) => resolve(why.toString()));
+        setTimeout(() => reject(new Error('the server kept the old page connected')), 1500);
+      });
+      expect(reason).toMatch(/updated.*Reload the page/);
+    }
+  });
+
   it('creates a room with a UUID, others join with it, AI fills the empty places', async () => {
     const url = await startServer();
     const a = await client(url);
@@ -181,6 +194,35 @@ describe('multiplayer rooms', { timeout: 15_000 }, () => {
     rooms.rooms.get(room)!.sim!.players[0].heroXp = heroXpToNext(1) - 0.05;
     const snap = await a.next('snap', (m) => m.players[0].heroXp > 0);
     expect(snap.players[0].heroXp).toBe(heroXpToNext(1) - 1);
+  });
+
+  it('sends every spell of the priests exactly once', async () => {
+    const url = await startServer();
+    const a = await client(url);
+    a.send({ t: 'create', name: 'Ana', token: 'token-ana-123' });
+    const { room } = await a.next('lobby');
+    a.send({ t: 'civ', civ: 'daci' });
+    a.send({ t: 'start' });
+    await a.next('start');
+
+    // Un preot și doi răniți, înainte de primul val: cinci vrăji, câte una la fiecare zecime de secundă.
+    const sim = rooms.rooms.get(room)!.sim!;
+    const priest = sim.spawnUnit(0, 'priest', 900, 900);
+    priest.stats = { ...priest.stats, speed: 0, attackCooldown: 0.1 };
+    priest.cooldown = 0;
+    const wounded = sim.spawnUnit(0, 'melee', 930, 900);
+    wounded.stats = { ...wounded.stats, speed: 0 };
+    const spell = priest.stats.spell!;
+    if (spell.type !== 'heal') throw new Error('the Dacian priest should heal');
+    wounded.hp = wounded.maxHp - 5 * spell.amount;
+
+    const healedAt: number[] = [];
+    await a.next('snap', (m) => {
+      for (const [caster, ...healed] of m.casts ?? []) if (caster === priest.id && healed.includes(wounded.id)) healedAt.push(m.time);
+      return m.time > 1.5;
+    });
+    expect(wounded.hp).toBe(wounded.maxHp);
+    expect(healedAt).toHaveLength(5);
   });
 
   it('rejects unknown room codes', async () => {

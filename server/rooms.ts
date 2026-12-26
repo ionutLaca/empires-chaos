@@ -19,8 +19,10 @@ import {
   CLOSE_BUSY,
   CLOSE_FLOOD,
   CLOSE_OTHER_TAB,
+  CLOSE_OUTDATED,
   CLOSE_ROOM_ERROR,
   MP_PATH,
+  MP_VERSION,
   ROOM_SIZE,
   SNAPSHOT_EVERY,
   STATS_EVERY,
@@ -142,6 +144,8 @@ class Room {
   private sentHistory = 0;
   /** Timpul jocului la care s-au trimis ultima dată statisticile jucătorilor. */
   private statsSentAt = -Infinity;
+  /** Timpul jocului la ultima stare trimisă: vrăjile preoților de după ea sunt noi pentru browsere. */
+  private sentAt = 0;
   private pendingEvents: SimEvent[] = [];
   emptySince: number | null = null;
 
@@ -279,7 +283,9 @@ class Room {
     // Statisticile (pentru grafice și ecranul de final) doar o dată pe secundă și la final.
     const withStats = sim.time - this.statsSentAt >= STATS_EVERY || sim.isOver;
     if (withStats) this.statsSentAt = sim.time;
-    const snap = encodeSnapshot(sim, this.online(), this.pendingEvents, sim.history.slice(this.sentHistory), withStats);
+    const casts = sim.casts.filter((c) => c.time > this.sentAt);
+    this.sentAt = sim.time;
+    const snap = encodeSnapshot(sim, this.online(), this.pendingEvents, sim.history.slice(this.sentHistory), withStats, casts);
     this.pendingEvents = [];
     this.sentHistory = sim.history.length;
     const data = packSnapshot(snap);
@@ -422,6 +428,10 @@ export class RoomServer {
     }
     const fromIp = this.connectionsPerIp.get(ip) ?? 0;
     // Conexiunea e deja deschisă, dar o închidem imediat cu un motiv pe care browserul îl poate arăta.
+    if (!req.url?.endsWith(MP_VERSION)) {
+      ws.close(CLOSE_OUTDATED, 'The game was just updated. Reload the page. If you still see this, try again in a few minutes.');
+      return;
+    }
     if (this.wss.clients.size > this.limits.maxConnections) {
       ws.close(CLOSE_BUSY, 'The server is busy right now, try again in a few minutes.');
       return;

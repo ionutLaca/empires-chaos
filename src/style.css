@@ -167,6 +167,18 @@ button.active {
   white-space: nowrap;
 }
 
+/* Iconița „i” cu ce face preotul stă pe rândul cu numele lui, în marginea din dreapta a cardului. */
+.civ-card .priest {
+  position: relative;
+  padding-right: 22px;
+}
+
+.civ-card .priest .info {
+  position: absolute;
+  top: 1px;
+  right: 0;
+}
+
 #btn-start {
   font-size: 1.15rem;
   padding: 0.7rem 2rem;
@@ -892,6 +904,17 @@ button.active {
 
   .touch-only {
     display: inline;
+  }
+
+  /* După ce atingi „i”-ul preotului, telefonul lasă cardul ca sub mouse, cu chenar auriu, și pare ales. */
+  .civ-card:hover:not(.selected) {
+    border-color: var(--border);
+    border-top-color: var(--civ);
+  }
+
+  /* „i”-ul din card cere un deget precis: alături, atingerea alege civilizația. */
+  .civ-card .priest .info::after {
+    inset: -14px;
   }
 
   /* Abilitățile se apasă în plină luptă, deci butoanele lor sunt cât un deget (minimum 44 px). */

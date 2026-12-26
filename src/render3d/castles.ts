@@ -16,6 +16,8 @@ const HP_COLORS = { good: 0x4cd137, mid: 0xfbc531, low: 0xe84118 };
 const WALL_H = 34;
 const KEEP_H = 120;
 const TOWER_H = 58;
+/** Până unde ajunge vârful acoperișului (acolo lovesc vrăjile preoților). */
+export const ROOF_TOP: Record<Building['type'], number> = { castle: KEEP_H + 34, tower: TOWER_H + 31 };
 
 /**
  * Cetatea unui imperiu: castelul (donjonul), zidul cu porți și turnurile de apărare.
