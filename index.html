@@ -20,7 +20,7 @@
           <button id="btn-start" class="primary" disabled>Start game</button>
           <button id="btn-watch" title="Four computer players fight each other">Watch AI match</button>
           <button id="btn-mp" title="Play with friends: create a room and share its code">Multiplayer</button>
-          <button id="btn-settings-menu">Settings</button>
+          <button id="btn-settings-menu">⚙ Settings</button>
         </div>
         <p class="hint how-to">
           How to play
@@ -79,7 +79,10 @@
     <section id="play" class="screen hidden">
       <div id="game-container"></div>
       <aside id="hud">
-        <h1>Empires Chaos</h1>
+        <div class="hud-title">
+          <h1>Empires Chaos</h1>
+          <button id="hud-sound" class="icon-btn" aria-label="Sound on / off">🔊</button>
+        </div>
         <div class="stats">
           <div><span>Time</span><b id="hud-time">0:00</b></div>
           <div><span>Wave</span><b id="hud-wave">0</b></div>

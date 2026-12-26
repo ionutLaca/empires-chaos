@@ -334,8 +334,9 @@ Muzica de fundal e o melodie medievală originală (lăută, flaut, bâzâit de 
 evenimentele importante au efecte: cornul de la fiecare val, turn și castel prăbușit, Castle Wrath, eroul trimis, căzut
 sau trecut de nivel, aurul cheltuit, monumentul, formațiile, victoria și înfrângerea. Evenimentele care te privesc se
 aud tare, cele dintre ceilalți mai încet. Totul e sintetizat în browser (Web Audio), deci nu se descarcă niciun fișier
-de sunet. Volumele se reglează din **Settings** (în meniu și ⚙ în panoul meciului); tasta **M** oprește / pornește tot
-sunetul. Setările rămân salvate în browser.
+de sunet. Butonul 🔊 de lângă titlul panoului (sau tasta **M**) oprește / pornește tot sunetul; volumele se reglează
+din **Settings** (în meniu și ⚙ în panoul meciului). În singleplayer, jocul stă pe pauză cât e deschisă fereastra
+Settings. Setările rămân salvate în browser.
 
 ### Efecte vizuale
 
@@ -348,8 +349,8 @@ puțin mai întunecate, iar camera se cutremură când cade un castel sau când 
 După prima vizită, jocul e păstrat în browser (service worker): singleplayer-ul pornește și fără internet, iar
 vizitele următoare nu mai descarcă jocul de pe server. Pe telefon, din meniul browserului alegi „Add to Home screen” /
 „Install app” (pe Android apare și butonul **Install app** în Settings) și jocul se deschide ca o aplicație, pe tot
-ecranul. Multiplayer-ul are nevoie de internet. Când apare o versiune nouă, se încarcă singură la întoarcerea în
-meniu, nu în mijlocul meciului.
+ecranul. Multiplayer-ul are nevoie de internet (fără conexiune, ecranul lui spune asta și butoanele sunt oprite).
+Când apare o versiune nouă, se încarcă singură la întoarcerea în meniu, nu în mijlocul meciului sau în lobby.
 
 ### Panoul de debug și test
 
@@ -389,7 +390,7 @@ deci o unitate ≈ 12 cm.
 | Pauză / viteză | **Space** = pauză, **1 / 2 / 3** = viteză 1x / 2x / 4x |
 | Abilități | **F** = Castle Wrath, **R** = Reinforcements |
 | Statistici | **T** sau butonul **Statistics** (T / Escape le închid) |
-| Sunet pornit / oprit | **M** (volumele, din **Settings**) |
+| Sunet pornit / oprit | **M** sau butonul 🔊 (volumele, din **Settings**) |
 
 Pe ecranele tactile (telefon, tabletă), explicațiile „i” arată doar gesturile, fără taste, iar butoanele celor două
 abilități sunt mai înalte; pe telefonul ținut vertical stau una lângă alta, în panoul de sub hartă. Pe telefonul

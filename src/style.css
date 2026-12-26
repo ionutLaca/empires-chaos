@@ -1266,7 +1266,23 @@ button.active {
   left: 8px !important;
   top: auto !important;
   bottom: 8px;
-  z-index: 40 !important;
+  z-index: 25 !important;
+}
+
+/* Titlul panoului, cu butonul de sunet 🔊 / 🔇 în dreapta (mereu la vedere, fără să derulezi panoul). */
+.hud-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.hud-title .icon-btn {
+  min-width: 44px;
+  min-height: 40px;
+  padding: 0.3rem 0.5rem;
+  font-size: 1.15rem;
+  line-height: 1;
 }
 
 /* Butonul de setări din panoul meciului: doar rotița, ca „Statistics” și „Main menu” să încapă pe un rând. */
@@ -1275,4 +1291,24 @@ button.active {
   min-width: 44px;
   font-size: 1.2rem;
   line-height: 1;
+}
+
+/* Pe ecranele tactile, butoanele de jos din panou și cele din Settings sunt cât un deget (44 px). */
+@media (pointer: coarse), (hover: none) {
+  .hud-buttons button,
+  .settings-box .overlay-buttons button,
+  .hud-title .icon-btn {
+    min-height: 44px;
+  }
+}
+
+/* Pe telefon, contorul de FPS al panoului de debug stă sus în dreapta, nu peste butoanele de jos. */
+@media (max-width: 760px) {
+  .debug-stats {
+    left: auto !important;
+    right: 8px;
+    top: 8px !important;
+    bottom: auto;
+    z-index: 25 !important;
+  }
 }

@@ -83,8 +83,12 @@ export class PostEffects {
   ) {
     // Ținta de randare cu antialiasing (MSAA): fără ea, marginile ar fi zimțate când efectele sunt pornite.
     const size = renderer.getDrawingBufferSize(new THREE.Vector2());
-    const target = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: 4 });
+    // Pe telefon, 2 eșantioane în loc de 4: aproape la fel de netede, cu jumătate din memorie.
+    const touch = window.matchMedia('(pointer: coarse)').matches;
+    const target = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: touch ? 2 : 4 });
     this.composer = new EffectComposer(renderer, target);
+    // Doar scena se desenează în prima țintă; a doua primește imaginea deja netedă, deci n-are nevoie de MSAA.
+    this.composer.renderTarget2.samples = 0;
     this.composer.addPass(new RenderPass(scene, camera));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), FX_SETTINGS.bloomStrength, FX_SETTINGS.bloomRadius, FX_SETTINGS.bloomThreshold);
     const setBloomSize = this.bloom.setSize.bind(this.bloom);

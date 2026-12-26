@@ -26,7 +26,8 @@ export interface DebugHost {
  */
 export class DebugPanel {
   private readonly gui = new GUI({ title: 'Debug' });
-  private readonly stats = new Stats({ trackGPU: true, logsPerSecond: 4, samplesLog: 40, samplesGraph: 10, precision: 1 });
+  /** stats-gl se leagă de un singur renderer, deci la fiecare meci nou facem altul. */
+  private stats = DebugPanel.makeStats();
   private statsFor: Renderer3D | null = null;
   private readonly matchFolder: GUI;
   private readonly state = {
@@ -43,11 +44,8 @@ export class DebugPanel {
     this.gui.domElement.classList.add('debug-gui');
     // Pe telefon, panoul pornește strâns (doar titlul), ca să nu acopere harta.
     if (window.innerWidth < 760) this.gui.close();
-    this.stats.dom.classList.add('debug-stats');
-    document.body.appendChild(this.stats.dom);
-
     const perf = this.gui.addFolder('Performance');
-    perf.add(this.state, 'showStats').name('FPS / CPU / GPU').onChange((v: boolean) => (this.stats.dom.style.display = v ? '' : 'none'));
+    perf.add(this.state, 'showStats').name('FPS / CPU / GPU').onChange(() => this.showStats());
     perf
       .add(this.state, 'resolution', 0.4, 1, 0.05)
       .name('Resolution')
@@ -102,7 +100,7 @@ export class DebugPanel {
         lose: () => {
           const match = local();
           const p = mine();
-          if (!match || !p?.castle.alive) return;
+          if (!match || match.sim.isOver || !p?.castle.alive) return;
           const by = match.sim.aliveSlots().find((s) => s !== p.slot) ?? 1;
           match.sim.debugDestroy(p.castle, by);
         },
@@ -111,6 +109,7 @@ export class DebugPanel {
     ).name('Lose now');
 
     const fx = this.gui.addFolder('Visual effects');
+    fx.close();
     const refresh = () => host.renderer()?.effects.refresh();
     fx.add(FX_SETTINGS, 'bloomStrength', 0, 2, 0.05).name('Glow strength').onChange(refresh);
     fx.add(FX_SETTINGS, 'bloomRadius', 0, 1, 0.05).name('Glow radius').onChange(refresh);
@@ -135,6 +134,10 @@ export class DebugPanel {
     if (r === this.statsFor) return;
     this.statsFor = r;
     if (!r) return;
+    this.stats.dom.remove();
+    this.stats = DebugPanel.makeStats();
+    this.showStats();
+    document.body.appendChild(this.stats.dom);
     void this.stats.init(r.gl);
     // Numărăm tot ce se desenează într-un cadru, nu doar ultima trecere a efectelor.
     const info = r.gl.info;
@@ -152,10 +155,21 @@ export class DebugPanel {
     this.gui.controllersRecursive().forEach((c) => c.updateDisplay());
   }
 
+  private static makeStats(): Stats {
+    const s = new Stats({ trackGPU: true, logsPerSecond: 4, samplesLog: 40, samplesGraph: 10, precision: 1 });
+    s.dom.classList.add('debug-stats');
+    return s;
+  }
+
+  private showStats(): void {
+    this.stats.dom.style.display = this.state.showStats ? '' : 'none';
+  }
+
   private destroyEnemy(kind: 'tower' | 'castle'): void {
     const match = this.host.match();
     if (!match || this.host.online()) return;
     const sim = match.sim;
+    if (sim.isOver) return;
     const by = match.localSlot >= 0 ? match.localSlot : 0;
     const enemy = sim.players[this.state.enemy];
     if (!enemy || enemy.slot === by) return;

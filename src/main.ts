@@ -49,13 +49,43 @@ async function openDebug(): Promise<void> {
   const { DebugPanel } = await import('./debug/debugPanel');
   debugPanel ??= new DebugPanel({ match: () => match, renderer: () => renderer, online: () => !!net, audio });
 }
+/** Ca la statistici: în singleplayer, jocul stă pe pauză cât e deschisă fereastra Settings. */
+let settingsPause: boolean | null = null;
 const settings = initSettings({
   audio,
   graphics,
+  onOpen: () => {
+    if (!match || net || match.sim.isOver) return;
+    settingsPause = match.paused;
+    match.paused = true;
+    updateSpeedButtons();
+  },
+  onClose: () => {
+    if (settingsPause === null) return;
+    if (match) match.paused = settingsPause;
+    settingsPause = null;
+    updateSpeedButtons();
+  },
+  onMute: (muted) => {
+    updateSoundButton();
+    if (match) pushLog(`${fmtTime(match.sim.time)} – Sound ${muted ? 'off' : 'on'}.`);
+  },
   onGraphics: (g) => renderer && (renderer.effects.enabled = g.effects),
   openDebug: DEBUG_URL || import.meta.env.DEV ? () => void openDebug() : null,
 });
-initPwa(() => match !== null && !match.sim.isOver);
+// Cât rulează un meci (și pe ecranul lui de final) sau ești în ecranul de multiplayer / lobby, o versiune nouă
+// nu reîncarcă pagina: se aplică la întoarcerea în meniu.
+/** Butonul 🔊 / 🔇 de sus din panoul meciului arată dacă sunetul e pornit. */
+function updateSoundButton(): void {
+  const b = $('hud-sound');
+  b.textContent = audio.settings.muted ? '🔇' : '🔊';
+  b.setAttribute('aria-pressed', String(audio.settings.muted));
+  b.title = audio.settings.muted ? 'Sound is off (key M)' : 'Sound is on (key M)';
+}
+updateSoundButton();
+$('hud-sound').addEventListener('click', () => settings.toggleMute());
+
+initPwa(() => match !== null || !$('mp').classList.contains('hidden'));
 if (DEBUG_URL) void openDebug();
 
 // ------------------------------------------------------------------ meniu
@@ -728,8 +758,19 @@ function showMultiplayer(): void {
   $('mp').classList.remove('hidden');
   $<HTMLInputElement>('mp-name').value = localStorage.getItem('ec-name') ?? '';
   renderLobby();
+  updateMpOffline();
   window.scrollTo(0, 0);
 }
+
+/** Fără internet, multiplayer-ul nu merge: spunem asta pe ecranul lui și oprim butoanele. */
+function updateMpOffline(): void {
+  const offline = !navigator.onLine;
+  for (const id of ['mp-create', 'mp-join']) $<HTMLButtonElement>(id).disabled = offline;
+  if (offline) setMpStatus("You're offline. Multiplayer needs an internet connection.");
+  else if ($('mp-status').textContent?.startsWith("You're offline")) setMpStatus('');
+}
+window.addEventListener('online', updateMpOffline);
+window.addEventListener('offline', updateMpOffline);
 
 function playerName(): string {
   const name = $<HTMLInputElement>('mp-name').value.trim().slice(0, NAME_MAX);
@@ -922,13 +963,7 @@ if (linkRoom && isRoomId(linkRoom)) {
 // M pornește / oprește tot sunetul, oriunde în joc (nu și când scrii într-un câmp, de exemplu numele).
 document.addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLInputElement && e.target.type !== 'checkbox' && e.target.type !== 'range') return;
-  if (e.code === 'KeyM' && !e.ctrlKey && !e.metaKey && !e.altKey) {
-    audio.toggleMute();
-    settings.syncMute();
-  } else if (e.key === 'Escape' && settings.isOpen()) {
-    settings.close();
-    e.stopImmediatePropagation();
-  }
+  if (e.code === 'KeyM' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) settings.toggleMute();
 });
 
 document.addEventListener('keydown', (e) => {

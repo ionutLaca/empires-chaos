@@ -15,14 +15,14 @@
     "@types/node": "22.20.8",
     "@types/three": "0.188.0",
     "@types/ws": "8.18.2",
+    "lil-gui": "0.21.0",
+    "stats-gl": "4.2.3",
     "typescript": "7.1.2",
     "vite": "8.4.5",
-    "vite-plugin-pwa": "^2.0.0",
+    "vite-plugin-pwa": "2.0.0",
     "vitest": "5.1.2"
   },
   "dependencies": {
-    "lil-gui": "^0.21.0",
-    "stats-gl": "^4.2.3",
     "three": "0.188.0",
     "tsx": "4.23.16",
     "ws": "8.23.4"

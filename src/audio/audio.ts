@@ -42,15 +42,13 @@ export class AudioEngine {
   private battle = false;
 
   constructor() {
+    // Pe telefon, browserele dau voie la sunet abia la ridicarea degetului (touchend / click), nu la atingere.
+    const gestures = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'];
     const unlock = () => {
       this.init();
-      if (this.ctx?.state === 'running') {
-        window.removeEventListener('pointerdown', unlock, true);
-        window.removeEventListener('keydown', unlock, true);
-      }
+      if (this.ctx?.state === 'running') for (const g of gestures) window.removeEventListener(g, unlock, true);
     };
-    window.addEventListener('pointerdown', unlock, true);
-    window.addEventListener('keydown', unlock, true);
+    for (const g of gestures) window.addEventListener(g, unlock, true);
     // Cu pagina ascunsă (alt tab, telefon blocat), sunetul se oprește de tot și nu mai consumă baterie.
     document.addEventListener('visibilitychange', () => {
       if (!this.ctx) return;
@@ -140,6 +138,8 @@ export class AudioEngine {
     if (!this.ctx || !this.musicBus || !this.sfxBus || !this.music) return;
     const { music, sfx, muted } = this.settings;
     const t = this.ctx.currentTime;
+    // Anulează revenirea programată după fanfară (duck), ca să nu sară înapoi la volumul de dinainte.
+    this.musicBus.gain.cancelScheduledValues(t);
     // Volumul urmează urechea (pătratul sliderului), nu liniar: la jumătate pe slider sună pe jumătate de tare.
     this.musicBus.gain.setTargetAtTime(muted ? 0 : music * music * 0.9, t, 0.08);
     this.sfxBus.gain.setTargetAtTime(muted ? 0 : sfx * sfx, t, 0.03);

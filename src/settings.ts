@@ -38,7 +38,11 @@ export function initSettings(opts: {
   onGraphics: (g: GraphicsSettings) => void;
   /** null = panoul de debug nu e disponibil (fără `?debug` în adresă). */
   openDebug: (() => void) | null;
-}): { open: () => void; close: () => void; isOpen: () => boolean; syncMute: () => void } {
+  onOpen: () => void;
+  onClose: () => void;
+  /** Sunetul a fost oprit / pornit (tasta M, butonul 🔊 sau căsuța din fereastră). */
+  onMute: (muted: boolean) => void;
+}): { open: () => void; close: () => void; isOpen: () => boolean; toggleMute: () => void } {
   const { audio, graphics } = opts;
   const modal = $('settings-modal');
   const music = $<HTMLInputElement>('set-music');
@@ -67,7 +71,10 @@ export function initSettings(opts: {
   sfx.addEventListener('input', () => audio.update({ sfx: Number(sfx.value) / 100, muted: false }));
   // Mutând un slider, sunetul pornește din nou: căsuța „Mute” se debifează singură.
   for (const s of [music, sfx]) s.addEventListener('input', () => (mute.checked = false));
-  mute.addEventListener('change', () => audio.update({ muted: mute.checked }));
+  mute.addEventListener('change', () => {
+    audio.update({ muted: mute.checked });
+    opts.onMute(mute.checked);
+  });
   effects.addEventListener('change', () => {
     graphics.effects = effects.checked;
     saveGraphics(graphics);
@@ -82,12 +89,31 @@ export function initSettings(opts: {
   $('set-close').addEventListener('click', () => close());
   // Click pe fundalul întunecat închide fereastra.
   modal.addEventListener('click', (e) => e.target === modal && close());
+  // Tastele apăsate în fereastră (săgețile pe un slider) nu ajung la joc și la cameră; Escape o închide.
+  modal.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Escape') close();
+    else if (e.code === 'KeyM' && !e.repeat) toggleMute();
+  });
   onPwaChange(sync);
 
+  const isOpen = () => !modal.classList.contains('hidden');
   const open = () => {
+    if (isOpen()) return;
     sync();
     modal.classList.remove('hidden');
+    opts.onOpen();
+    $('set-close').focus();
   };
-  const close = () => modal.classList.add('hidden');
-  return { open, close, isOpen: () => !modal.classList.contains('hidden'), syncMute: sync };
+  const close = () => {
+    if (!isOpen()) return;
+    modal.classList.add('hidden');
+    opts.onClose();
+  };
+  const toggleMute = () => {
+    audio.toggleMute();
+    sync();
+    opts.onMute(audio.settings.muted);
+  };
+  return { open, close, isOpen, toggleMute };
 }
