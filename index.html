@@ -74,10 +74,12 @@
     <section id="play" class="screen hidden">
       <div id="game-container">
         <!-- Peste hartă: un anunț de câteva secunde (o baracă distrusă) și, la primul meci, indicația că clădirile se apasă. -->
-        <p id="map-note" class="map-note" role="status" hidden></p>
-        <p id="map-hint" class="map-hint" hidden>
-          <span class="keyboard-only">Click</span><span class="touch-only">Tap</span> your castle or a barracks to buy upgrades
-        </p>
+        <div class="map-messages">
+          <p id="map-note" class="alert" role="status" hidden></p>
+          <p id="map-hint" hidden>
+            <span class="keyboard-only">Click</span><span class="touch-only">Tap</span> your castle or a barracks to buy upgrades
+          </p>
+        </div>
       </div>
       <aside id="hud">
         <h1>Empires Chaos</h1>
@@ -111,13 +113,13 @@
             </button>
           </div>
           <!-- Starea eroului (nu e buton: se trimite de la o baracă). -->
-          <div id="hud-hero" class="hero-row">
+          <div id="hud-hero" class="upgrade hero">
             <span class="up-top"
               ><span class="up-name"><b id="hud-hero-name">Hero</b></span
               ><span class="info" aria-label="About this hero"><span class="info-body" id="hud-hero-desc"></span></span
             ></span>
             <span class="up-level" id="hud-hero-status"></span>
-            <i class="fort-hp" id="hud-hero-hp"><i></i></i>
+            <span class="hpbar" id="hud-hero-hp"><i></i></span>
           </div>
           <section id="hud-fortress" class="fortress">
             <h2 class="hud-section">Your fortress <span class="info" aria-label="About your fortress"><span class="info-body">Pick a building here<span class="keyboard-only">, with its key (<b>X</b>, <b>C</b>, <b>V</b>, <b>B</b>)</span> or on the map to see what you can buy there. Each upgrade can be bought several times, up to its maximum level.</span></span></h2>

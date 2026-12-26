@@ -104,9 +104,10 @@ export class BuildingPicker {
   }
 }
 
+/** Un inel pe sol. `polygonOffset` îl ține deasupra drumurilor (și ele trase spre cameră, în terrain.ts) și de departe. */
 function flatRing(inner: number, outer: number, color: number, opacity: number, y: number): THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> {
   return new THREE.Mesh(
     new THREE.RingGeometry(inner, outer, 64).rotateX(-Math.PI / 2).translate(0, y, 0),
-    new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false }),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }),
   );
 }

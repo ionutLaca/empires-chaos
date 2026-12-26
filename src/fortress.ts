@@ -4,12 +4,11 @@
 
 import { $, isOff, setOff, setText } from './dom';
 import { UNIT_KINDS } from './game/civs';
-import { LEVY_ORDER, UPGRADES, type UpgradeDef } from './game/economy';
+import { LEVY_ORDER, UPGRADES, type UpgradeDef, type UpgradeId } from './game/economy';
 import { HERO } from './game/heroes';
 import { laneName, lanesLeftToRight } from './game/map';
 import type { Building, Simulation } from './game/sim';
 import { infoBody, infoIcon } from './infoTip';
-import type { UpgradeId } from './game/economy';
 
 /** O clădire a cetății: castelul, sau baraca de pe culoarul spre baza cu numărul dat. */
 export type FortressBuilding = 'castle' | number;
@@ -58,11 +57,11 @@ export class FortressPanel {
       tab.setAttribute('role', 'tab');
       tab.setAttribute('aria-controls', 'fort-panel');
       tab.title = `Key ${FORTRESS_KEYS[i]}`;
-      tab.innerHTML = '<span></span><i class="fort-hp"><i></i></i>';
+      tab.innerHTML = '<span></span><span class="hpbar"><i></i></span>';
       setText(tab.firstElementChild!, b === 'castle' ? 'Castle' : laneName(slot, b));
       tab.addEventListener('click', () => this.select(b));
       tabs.append(tab);
-      this.tabs.set(b, { tab, hp: tab.querySelector<HTMLElement>('.fort-hp > i')! });
+      this.tabs.set(b, { tab, hp: tab.querySelector<HTMLElement>('.hpbar i')! });
     });
 
     $('hud-shop').innerHTML = '';

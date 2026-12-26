@@ -357,6 +357,7 @@ function buildFortress(): void {
     },
     HERO_RULES,
   );
+  renderer?.selectBuilding(fortress.building);
   // La primul meci, până apasă o clădire: o indicație pe hartă și câte un inel la clădirile lui.
   const firstTime = localStorage.getItem(PICKED_KEY) === null;
   $('map-hint').hidden = !firstTime;

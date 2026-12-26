@@ -7,6 +7,8 @@ import { merge, paint, place } from './materials';
 const MAX_UNITS = 2500;
 const VISUAL_SCALE = 1.3;
 const MAX_PROJECTILES = 1500;
+/** La ce înălțime lovesc proiectilele o clădire. */
+const TARGET_HEIGHT = { castle: 40, tower: 30, barracks: 14 };
 /** Cel mult un erou pe jucător, deci câteva inele aurii sunt de ajuns. */
 const MAX_HEROES = 16;
 const SKIN = 0xe2b48a;
@@ -399,7 +401,7 @@ export class UnitsView {
       const siege = pr.visual === 'stone' && pr.source === 'unit';
       // Înălțimea de unde pleacă: din vârful donjonului, de pe turn, sau din mâna / catapulta unității.
       const h0 = pr.source === 'castle' ? 120 : pr.source === 'tower' ? 66 : siege ? 9 : 8;
-      const h1 = pr.target.isBuilding ? (pr.target.type === 'castle' ? 40 : 30) : 6;
+      const h1 = pr.target.isBuilding ? TARGET_HEIGHT[pr.target.type] : 6;
       const arc = total * (pr.source !== 'unit' ? 0.1 : siege ? 0.35 : 0.18);
       const y = h0 + (h1 - h0) * t + Math.sin(Math.PI * t) * arc;
       const heading = Math.atan2(ty - pr.y, tx - pr.x);
