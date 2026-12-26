@@ -1,7 +1,7 @@
 // Economia: aur, venit și upgrade-urile pe care le cumpără fiecare imperiu: la castel (pentru toată armata și cetatea)
 // sau la o baracă (doar pentru culoarul ei).
 
-import type { CivDef, WaveKind } from './civs';
+import { describeSpell, type CivDef, type WaveKind } from './civs';
 import { CLASS_NAMES } from './counters';
 
 export const ECONOMY = {
@@ -53,12 +53,13 @@ export interface UpgradeDef {
 /**
  * Conscription: soldații recrutați vin într-o ordine fixă (nu se alege). Fiecare nivel cumpărat la o baracă adaugă
  * încă o unitate de tipul lui la fiecare val de pe culoarul ei. Un bloc începe doar când baraca a ajuns la tier-ul lui:
- * întâi unitatea nou deblocată (cavaleria la Tier 2, asediul la Tier 3), apoi iar pedestraș, arcaș și așa mai departe.
+ * întâi unitatea nou deblocată (cavaleria la Tier 2, asediul la Tier 3), apoi iar pedestraș, arcaș, preot
+ * și așa mai departe.
  */
 export const LEVY_BLOCKS: { tier: number; kinds: WaveKind[] }[] = [
-  { tier: 0, kinds: ['melee', 'ranged', 'melee', 'ranged'] },
-  { tier: 1, kinds: ['heavy', 'melee', 'ranged', 'heavy'] },
-  { tier: 2, kinds: ['siege', 'melee', 'ranged', 'heavy', 'siege'] },
+  { tier: 0, kinds: ['melee', 'ranged', 'priest', 'melee', 'ranged'] },
+  { tier: 1, kinds: ['heavy', 'melee', 'ranged', 'priest', 'heavy'] },
+  { tier: 2, kinds: ['siege', 'melee', 'ranged', 'priest', 'heavy', 'siege'] },
 ];
 
 /** Ce aduce fiecare nivel de Conscription, în ordine (nivelul 1 = LEVY_ORDER[0]). */
@@ -68,9 +69,10 @@ const LEVY_TIER: number[] = LEVY_BLOCKS.flatMap((b) => b.kinds.map(() => b.tier)
 
 /**
  * Prețul unui nivel de Conscription = prețul unității + LEVY_PRICE_STEP pentru fiecare nivel deja cumpărat la aceeași
- * baracă. Unitățile grele costă cât doi soldați, mașinile de asediu și mai mult (ca la aurul primit când mor).
+ * baracă. Preoții costă cât un soldat, unitățile grele cât doi, mașinile de asediu și mai mult (ca la aurul primit când
+ * mor).
  */
-export const LEVY_UNIT_PRICE: Record<WaveKind, number> = { melee: 50, ranged: 50, heavy: 100, siege: 135 };
+export const LEVY_UNIT_PRICE: Record<WaveKind, number> = { melee: 50, ranged: 50, priest: 50, heavy: 100, siege: 135 };
 export const LEVY_PRICE_STEP = 35;
 
 /** Câte unități de un anumit tip adaugă, la fiecare val, primele `level` niveluri de Conscription ale unei barăci. */
@@ -102,7 +104,8 @@ export const UPGRADES: UpgradeDef[] = [
     cost: (l) => LEVY_UNIT_PRICE[LEVY_ORDER[l]] + LEVY_PRICE_STEP * l,
     describe: (l, civ) => {
       const u = civ.units[LEVY_ORDER[l]];
-      return `+1 ${u.name} (${CLASS_NAMES[u.unitClass].toLowerCase()}) in each wave on this lane`;
+      const unit = `+1 ${u.name} (${CLASS_NAMES[u.unitClass].toLowerCase()}) in each wave on this lane`;
+      return u.spell ? `${unit}. ${describeSpell(u)}` : unit;
     },
   },
   {

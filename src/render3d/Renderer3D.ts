@@ -9,6 +9,7 @@ import { buildTerrain } from './terrain';
 import { UnitsView } from './units';
 import { WrathEffect } from './wrath';
 import { HeroFx } from './heroFx';
+import { SpellFx } from './spellFx';
 import { PostEffects } from './effects';
 import type { HeroAbility } from '../game/heroes';
 
@@ -26,6 +27,7 @@ export class Renderer3D {
   /** Alegerea clădirilor tale de pe hartă; null în modul spectator (n-ai clădiri). */
   private readonly picker: BuildingPicker | null;
   private readonly heroFx = new HeroFx();
+  private readonly spellFx: SpellFx;
   private readonly prank: PrankText | null = PRANK_TEXT ? new PrankText(PRANK_TEXT) : null;
   /** Strălucirea, culorile și vigneta de după randare (se pot opri din setări). */
   readonly effects: PostEffects;
@@ -80,6 +82,8 @@ export class Renderer3D {
     this.wrath = match.sim.players.map((p) => new WrathEffect(p));
     for (const w of this.wrath) this.scene.add(w.group);
     this.scene.add(this.heroFx.group);
+    this.spellFx = new SpellFx(match.sim, (b) => this.castles[b.owner].roofOf(b));
+    this.scene.add(this.spellFx.group);
     if (this.prank) this.scene.add(this.prank.mesh);
 
     this.rts = new RtsCamera(this.renderer.domElement, homeView, intro);
@@ -166,6 +170,7 @@ export class Renderer3D {
     cancelAnimationFrame(this.frameId);
     this.effects.dispose();
     this.heroFx.dispose();
+    this.spellFx.dispose();
     this.prank?.dispose();
     for (const w of this.wrath) w.dispose();
     this.resizeObserver.disconnect();
@@ -208,6 +213,7 @@ export class Renderer3D {
     for (const w of this.wrath) w.update(realDt);
     this.picker?.update(realDt);
     this.heroFx.update(realDt);
+    this.spellFx.update(animDt, this.rts.camera);
     this.prank?.update(this.match.sim.time);
     this.effects.render();
     this.onFrame?.();

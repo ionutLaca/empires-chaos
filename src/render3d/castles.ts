@@ -83,6 +83,11 @@ export class CastleView {
     this.monument.update(dt);
   }
 
+  /** Până unde ajunge vârful acoperișului unei clădiri de aici (acolo lovesc vrăjile preoților). */
+  roofOf(b: Building): number {
+    return this.buildings.find((view) => view.b === b)!.height;
+  }
+
   dispose(): void {
     this.group.traverse((o) => {
       if (o instanceof THREE.Mesh || o instanceof THREE.Sprite) {
@@ -120,7 +125,8 @@ interface BuildingLook {
  */
 class BuildingView {
   readonly group = new THREE.Group();
-  private readonly height: number;
+  /** Până unde ajunge vârful acoperișului. */
+  readonly height: number;
   private readonly barH: number;
   private readonly rubble: THREE.Mesh;
   private readonly hpBg: THREE.Sprite;
@@ -132,7 +138,7 @@ class BuildingView {
   private collapse: number;
 
   constructor(
-    private readonly b: Building,
+    readonly b: Building,
     private readonly model: THREE.Mesh,
     rubbleColors: [number, number],
     private readonly look: BuildingLook,
