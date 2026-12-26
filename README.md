@@ -41,9 +41,15 @@ forma `45c290f8-a055-4191-8a0b-c0f22148bca4`). Ceilalți îl lipesc la **Join ro
 (mai mulți jucători pot alege aceeași civilizație: primesc culori diferite și un număr, de ex. „Romans II”), iar cine a creat camera (★) pornește meciul. Locurile rămase goale le joacă
 calculatorul, cu civilizațiile pe care nu le-a ales nimeni.
 
-La începutul meciului, fiecare își vede castelul în prim plan, oriunde ar fi pe hartă: camera stă în spatele lui, cu
-fața spre centru. Restul hărții se vede cu zoom out, iar **H** readuce camera la castel. Harta fiind rotită altfel
-pentru fiecare, butoanele eroului spun **Left / Middle / Right**, cum se văd din castelul tău, nu direcțiile de pe busolă.
+La începutul meciului, camera arată o clipă toată harta, cu castelul tău jos, ca să vezi unde sunt ceilalți (pe o
+tabletă ținută în picioare încap doar castelul tău și cel din față), apoi coboară singură, într-o secundă, la castelul
+tău. Așa fiecare își vede castelul în prim plan, oriunde ar fi pe hartă: camera stă în spatele lui, cu fața spre centru.
+Dacă miști camera în timpul coborârii, sare direct la castel și te ascultă pe tine. Pornește direct pe castel cine
+reintră într-un meci început, are jocul în alt tab când pornește meciul sau și-a setat sistemul pe mișcare redusă.
+
+Restul hărții se vede cu zoom out, iar **H** (pe telefon și tabletă, butonul cu un castel din stânga jos a hărții)
+readuce camera la castel. Harta fiind rotită altfel pentru fiecare, butoanele eroului spun **Left / Middle / Right**,
+cum se văd din castelul tău, nu direcțiile de pe busolă.
 
 În timpul meciului nu există pauză și viteză (meciul e comun). Dacă cineva închide pagina sau pierde conexiunea,
 calculatorul îi preia imperiul până revine: intră din nou în aceeași cameră (același browser) și își primește
@@ -237,15 +243,17 @@ Castle Wrath unui erou e `MAX_UNIT_HP`, în `src/game/civs.ts`.
 - **Nivele, fără limită:** eroul primește experiență când dă el lovitura de grație (atac sau abilitate), cât aurul
   pe care îl aduce victima: 5–15 pentru unități, 150 pentru un erou, 80 pentru un turn, 250 pentru un castel.
   Nivelul 2 cere 30 de experiență, fiecare nivel următor cu 15 mai mult (45, 60, 75...).
-- **Puțină experiență și de la restul armatei:** cât e în viață, oriunde ar fi pe hartă, eroul primește și **10%** din
-  experiența victimelor ucise de altcineva de-ai tăi: soldați, turnuri, castel sau Castle Wrath (0,5–1,5 pentru o
-  unitate, 15 pentru un erou, 8 pentru un turn, 25 pentru un castel). Cât e mort sau necumpărat, nu primește nimic.
+- **Puțină experiență și de la restul armatei:** când altcineva de-ai tăi (soldați, turnuri, castel sau Castle Wrath)
+  ucide aproape de erou, el primește **10%** din experiența victimei (0,5–1,5 pentru o unitate, 15 pentru un erou,
+  8 pentru un turn, 25 pentru un castel). „Aproape” înseamnă că victima moare la cel mult 200 de unități de hartă
+  (≈ 24 m) de erou, puțin peste cât bat arcașii și turnurile: se pune lupta din jurul lui, nu ce se întâmplă în restul
+  hărții. Cât e mort sau necumpărat, nu primește nimic.
 - Fiecare nivel: **+8% viață maximă și daune** și **+10% putere pentru abilități și aură** (daune, vindecare,
   bonusuri; reducerea daunelor primite merge până la cel mult -80%). La trecerea de nivel eroul primește și viața câștigată.
 - **Nivelul rămâne și după moarte:** eroul cumpărat din nou vine cu nivelul la care ajunsese, deci un erou ținut
   în viață și trimis unde are ce ucide devine tot mai greu de oprit (dar se și așteaptă mai mult după el).
-- În meciurile între calculatoare, eroii ajung de obicei la nivelul 5–8 până la final, iar cel mai bun ajunge
-  și la 10+; câștigătorul are de regulă unul dintre cei doi eroi cu cel mai mare nivel.
+- În meciurile între calculatoare, eroii ajung de obicei la nivelul 4–7 până la final, iar cel mai bun la 7–9,
+  uneori și la 10+; câștigătorul are de regulă unul dintre cei doi eroi cu cel mai mare nivel.
 - Constantele sunt în `src/game/heroes.ts` (`HERO`, `HERO_LEVELS`).
 
 ### Victory Monument (cel prea bun valorează mai mult)
@@ -386,7 +394,7 @@ deci o unitate ≈ 12 cm.
 | Mutarea camerei | Tragi cu mouse-ul (click stânga) sau cu un deget, **WASD** / săgeți |
 | Zoom | Rotița mouse-ului (pe telefon: ciupit cu două degete) |
 | Rotirea camerei | **Q / E** sau tragi cu click dreapta; pe telefon rotești două degete sau ții apăsat butoanele ⟲ / ⟳ de pe hartă |
-| Vederea de la început (în multiplayer, castelul tău; în singleplayer, toată harta) | **H** |
+| Înapoi la castelul tău (în multiplayer) sau la toată harta (în singleplayer) | **H**; pe telefon, în multiplayer, butonul cu un castel din stânga jos a hărții |
 | Pauză / viteză | **Space** = pauză, **1 / 2 / 3** = viteză 1x / 2x / 4x |
 | Abilități | **F** = Castle Wrath, **R** = Reinforcements |
 | Statistici | **T** sau butonul **Statistics** (T / Escape le închid) |
@@ -443,7 +451,7 @@ src/
   render3d/    desenarea 3D cu Three.js (nu conține logică de joc)
     Renderer3D.ts  scena, luminile, umbrele și bucla de desenare
     effects.ts     efectele de după randare: strălucire (bloom), culori, vignetă
-    camera.ts      camera de tip RTS (mutare, zoom, rotire, cutremur) și vederea de la începutul meciului
+    camera.ts      camera de tip RTS (mutare, zoom, rotire, cutremur), începutul meciului și butoanele de pe hartă
     terrain.ts     terenul, dealurile, culoarele, terenul cetăților, copacii și pietrele
     castles.ts     cetățile: castelul, zidul cu porți, turnurile (cu ruine când cad), barele de viață și numele
     units.ts       unitățile, animațiile lor, barele de viață și proiectilele
@@ -484,7 +492,7 @@ scripts/
   compress-dist.ts  comprimă dist/ la finalul build-ului
 tests/
   sim.test.ts          simularea: luptă, economie, eroi, formații, AI
-  camera.test.ts       vederea de la începutul meciului, pentru fiecare poziție de pe hartă
+  camera.test.ts       camera la începutul meciului, pentru fiecare poziție de pe hartă, și butonul cu castelul
   multiplayer.test.ts  camerele, cu clienți WebSocket adevărați
   security.test.ts     mesaje falsificate, limite, antete
   audio.test.ts        partitura, ce sunet pornește fiecare eveniment, comenzile panoului de debug

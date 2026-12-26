@@ -166,13 +166,22 @@ function showMatch(m: MatchLike): void {
   // Pe telefon meniul e lung și pagina rămâne derulată în jos după click pe „Start game”.
   window.scrollTo(0, 0);
 
+  // Textele din ajutor despre cameră: în multiplayer „acasă” e castelul tău.
+  document.querySelectorAll('.mp-only').forEach((el) => el.classList.toggle('hidden', !net));
+  document.querySelectorAll('.solo-only').forEach((el) => el.classList.toggle('hidden', !!net));
+
+  // În multiplayer fiecare are altă poziție pe hartă, deci camera îi arată castelul lui în prim plan. La începutul
+  // meciului coboară acolo de la toată harta, ca să vadă și unde sunt ceilalți. Pornește direct pe castel cine reintră
+  // într-un meci început, are jocul în alt tab sau și-a setat sistemul pe mișcare redusă.
+  const intro =
+    !!net && m.sim.time === 0 && !document.hidden && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   // Pe castele: „You” și numele celorlalți oameni (fără „AI”, care s-ar schimba dacă cineva iese).
-  // În multiplayer fiecare are altă poziție pe hartă, deci camera pornește cu castelul lui în prim plan.
   renderer = new Renderer3D(
     $('game-container'),
     m,
     (slot) => (slot === m.localSlot ? 'You' : (net?.names[slot] ?? '')),
     net ? castleView(m.localSlot) : MAP_VIEW,
+    intro,
   );
   renderer.effects.enabled = graphics.effects;
   audio.setBattle(true);
@@ -493,8 +502,8 @@ infoBody($('hud-wrath')).innerHTML =
 infoBody($('hud-hero-rules')).textContent =
   `A hero costs ${HERO.cost} gold and only one can be on the battlefield at a time. When he falls, you wait ` +
   `${HERO_LEVELS.respawnBase} s + ${HERO_LEVELS.respawnPerLevel} s per level before you can summon him again. ` +
-  `His own kills, buildings included, give him full experience (XP). While he is alive, all your other kills ` +
-  `(army, towers, castle, Castle Wrath) give him ${Math.round(HERO_LEVELS.allyXpShare * 100)}%. No level cap: each level gives ` +
+  `His own kills, buildings included, give him full experience (XP). Enemies killed near him (about archer range) ` +
+  `by your soldiers, towers, castle or Castle Wrath give him ${Math.round(HERO_LEVELS.allyXpShare * 100)}%. No level cap: each level gives ` +
   `+${HERO_LEVELS.hpPerLevel * 100}% health and damage and +${HERO_LEVELS.powerPerLevel * 100}% ability and aura strength. ` +
   `He keeps his level when he dies. Heroes hit buildings as hard as cavalry.`;
 
@@ -564,7 +573,7 @@ function updateHero(): void {
       level > 1
       ? `Level ${level}: +${Math.round((heroHpFactor(level) - 1) * 100)}% health, +${Math.round((heroDamageFactor(level) - 1) * 100)}% damage, ` +
             `+${Math.round((power - 1) * 100)}% ability and aura strength. If he falls: ${heroRespawnTime(level)} s wait.`
-        : `Level 1. He gains experience from his kills, and a little from your army's kills. If he falls: ${heroRespawnTime(level)} s wait.`,
+        : `Level 1. He gains experience from his kills, and a little from your army's kills near him. If he falls: ${heroRespawnTime(level)} s wait.`,
     );
   const canBuy = cost !== null && mine.gold >= cost;
   for (const { lane, name, button } of heroLaneButtons) {
