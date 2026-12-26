@@ -385,7 +385,7 @@ controlat de el are o personalitate (agresiv, defensiv, economic sau echilibrat)
   în plus, care se adună lângă castel. După o cumpărătură pentru apărare, revine la plan cel puțin 15 secunde.
 - **Barăcile:** un pas din plan cu tier-ul sau cu Conscription înseamnă câte un nivel la fiecare baracă în picioare, pe
   rând: întâi la cea rămasă în urmă, iar la egalitate pe culoarul de unde e atacat sau, dacă nu e, pe cel spre inamicul cu
-  cetatea cea mai slăbită. O baracă distrusă o reclădește imediat ce poate, înaintea planului.
+  cetatea cea mai slăbită. O baracă distrusă o reclădește înaintea planului, dar cât e atacat se apără întâi.
 - **Conscription:** urmează aceeași ordine fixă ca jucătorul; cât e blocat (așteaptă tier-ul), trece la următorul pas din plan.
 
 ### Modul spectator

@@ -117,10 +117,13 @@ export class FortressPanel {
       building === 'castle'
         ? 'Upgrades here help your whole army and fortress. To strengthen one lane, pick a barracks. ' +
             'Enemies can attack the castle only after they destroy both towers and the barracks of a lane.'
-        : "This lane's waves march out of here. What you buy here counts only for this lane. " +
+        : state.alive
+          ? "This lane's waves march out of here. What you buy here counts only for this lane. " +
             'Enemies can attack the barracks only after both towers next to it have fallen. ' +
             (regen > 0 ? `It repairs itself: ${regen} HP per second. ` : '') +
-            'While enemies are at your fortress, its waves gather by the castle to defend it.',
+            'While enemies are at your fortress, its waves gather by the castle to defend it.'
+          : 'Until you rebuild it, this barracks sells nothing, and it does not repair itself. ' +
+            'Your units from other lanes that chase enemies onto this lane stay on it and march on to its end.',
     );
     this.updateLane();
     this.updateCards(me.castle.alive);
@@ -148,7 +151,8 @@ export class FortressPanel {
     const count = UNIT_KINDS.map((k) => [kinds.filter((x) => x === k).length, k] as const).filter(([n]) => n > 0);
     // Ceasul de sus arată valul următor; pe culoarul unei barăci distruse, al lui poate veni mai târziu.
     const wait = this.stateOf(building as number).alive ? '' : ` here in ${Math.ceil(sim.nextWaveIn(slot, building as number))}s`;
-    setText($('fort-next'), `Next wave${wait}: ${count.map(([n, k]) => `${n}× ${units[k].name}`).join(', ')}`);
+    // Numărul nu se desparte de nume la capătul rândului.
+    setText($('fort-next'), `Next wave${wait}: ${count.map(([n, k]) => `${n}×\u00a0${units[k].name}`).join(', ')}`);
   }
 
   private updateCards(alive: boolean): void {
@@ -183,10 +187,11 @@ export class FortressPanel {
     }
     const cost = sim.rebuildCost(slot, lane);
     const left = sim.rebuildLeft(slot, lane);
+    const detail = gold < BARRACKS.rebuildCost ? `Not enough gold · takes ${BARRACKS.rebuildTime}s` : `Takes ${BARRACKS.rebuildTime}s, even with enemies around`;
     this.rebuildCard.show(
       left === null ? `${BARRACKS.rebuildCost} g` : `${Math.ceil(left)}s`,
-      left === null ? `Takes ${BARRACKS.rebuildTime}s, even with enemies around` : 'Being rebuilt: enemies cannot stop it',
-      `Brings the barracks back at full health, with the tier and soldiers you bought here. It takes ${BARRACKS.rebuildTime} seconds, and enemies cannot stop it. ` +
+      left === null ? detail : 'Being rebuilt: enemies cannot stop it',
+      `Brings the barracks back at full health, with the tier and soldiers you bought here, but without its towers. It takes ${BARRACKS.rebuildTime} seconds, and enemies cannot stop it. ` +
         `Until it is ready, only 1 in ${BARRACKS.ruinedWaveEvery} waves marches on this lane (out of the castle), your hero cannot be sent here, and enemies can attack your castle.`,
       cost !== null && gold >= cost,
     );

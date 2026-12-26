@@ -88,7 +88,7 @@ export interface Barracks extends Building {
   levels: BarracksLevels;
   /** Momentul (timpul jocului) în care se termină reclădirea; null cât nu se reclădește. */
   rebuiltAt: number | null;
-  /** Cât e distrusă: câte valuri la rând n-au mai plecat pe culoarul ei (vezi BARRACKS.ruinedWaveEvery). */
+  /** Câte valuri la rând n-au mai plecat pe culoarul ei, cât a fost distrusă (vezi BARRACKS.ruinedWaveEvery). */
   wavesMissed: number;
 }
 
@@ -722,7 +722,8 @@ export class Simulation {
   /** Secundele rămase până când e gata baraca de pe culoarul `lane`, sau null dacă nu se reclădește acum. */
   rebuildLeft(slot: number, lane: number): number | null {
     const at = this.barracksOf(slot, lane)?.rebuiltAt ?? null;
-    return at === null ? null : Math.max(0, at - this.time);
+    // În multiplayer, ceasul paginii e puțin în urma serverului: la început ar arăta mai mult decât durează.
+    return at === null ? null : Math.min(BARRACKS.rebuildTime, Math.max(0, at - this.time));
   }
 
   /**
@@ -740,11 +741,14 @@ export class Simulation {
     return true;
   }
 
-  /** Ridică barăcile a căror reclădire s-a terminat, cu toată viața și cu ce s-a cumpărat la ele înainte. */
+  /**
+   * Ridică barăcile a căror reclădire s-a terminat, cu toată viața și cu ce s-a cumpărat la ele înainte. Valurile sărite
+   * se uită abia când pleacă unul: dacă baraca e dărâmată iar până atunci, culoarul nu-și pierde rândul.
+   */
   private finishRebuilds(p: PlayerState): void {
     for (const b of p.barracks) {
       if (b.rebuiltAt === null || this.time < b.rebuiltAt) continue;
-      Object.assign(b, { alive: true, hp: b.maxHp, rebuiltAt: null, wavesMissed: 0 });
+      Object.assign(b, { alive: true, hp: b.maxHp, rebuiltAt: null });
       this.events.push({ type: 'barracksRebuilt', slot: p.slot, lane: b.lane });
     }
   }
@@ -1806,8 +1810,10 @@ export class Simulation {
   private stayOnRuinedLane(u: Unit): void {
     const { slot, castle, barracks } = this.players[u.owner];
     if (!castle.alive) return;
-    const b = barracks.find((x) => !x.alive && distToSegment(u, x, NODES[laneRoute(slot, x.lane)[1]]) <= GATE_WIDTH / 2);
-    if (!b || !(u.formation ? this.offFormationRoute(u, u.formation) : this.isOffRoute(u))) return;
+    const endOf = (b: Barracks) => NODES[laneRoute(slot, b.lane)[1]];
+    const b = barracks.find((x) => !x.alive && distToSegment(u, x, endOf(x)) <= GATE_WIDTH / 2);
+    // Dacă drumul ei trece, sau tocmai a trecut, prin capătul culoarului, e deja pe al ei (poate doar în urma formației).
+    if (!b || u.segmentStart === endOf(b) || u.path.includes(endOf(b))) return;
     const to = this.laneFor(slot, b.lane, u.id);
     if (!to) return;
     if (u.formation) u.laneOffset = 0;

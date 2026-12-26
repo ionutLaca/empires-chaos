@@ -641,14 +641,25 @@ button.active {
   background: linear-gradient(135deg, rgb(225 112 85 / 0.35), var(--panel-2));
 }
 
-/* Și când nu se poate (încă) reclădi, trebuie să se citească de ce. */
-.upgrade.rebuild.off {
-  opacity: 0.85;
-}
-
 .upgrade.rebuild .up-level {
   color: #ffb199;
   font-size: 0.8rem;
+}
+
+/* Roșu = se poate apăsa acum. Altfel e stins, dar rândul de jos, care spune de ce, rămâne ușor de citit. */
+.upgrade.rebuild.off {
+  opacity: 1;
+  border-color: var(--border);
+  background: var(--panel-2);
+}
+
+.upgrade.rebuild.off .up-name,
+.upgrade.rebuild.off .up-cost {
+  opacity: 0.6;
+}
+
+.upgrade.rebuild.off .up-level {
+  color: var(--muted);
 }
 
 .upgrade.maxed {

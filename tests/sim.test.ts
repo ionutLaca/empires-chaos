@@ -711,10 +711,10 @@ describe('barăcile', () => {
     const c = sim.players[HUMAN].castle;
     expect(BARRACKS.ruinedWaveEvery).toBeGreaterThan(1);
     for (let round = 0; round < 2; round++) {
+      // Interfața arată dinainte ce și când trimite, oricâte valuri mai sunt până atunci; celelalte barăci trimit la fiecare val.
+      const promised = sim.nextWaveKinds(HUMAN, 3);
       for (let missed = 0; missed < BARRACKS.ruinedWaveEvery; missed++) {
         const last = missed === BARRACKS.ruinedWaveEvery - 1;
-        // Interfața arată dinainte ce și când trimite; celelalte barăci trimit la fiecare val.
-        const promised = sim.nextWaveKinds(HUMAN, 3);
         const wait = sim.nextWaveIn(HUMAN, 3);
         expect(wait).toBeCloseTo(sim.nextWaveAt - sim.time + (BARRACKS.ruinedWaveEvery - 1 - missed) * WAVE_INTERVAL, 5);
         expect(sim.nextWaveIn(HUMAN, 1)).toBeCloseTo(sim.nextWaveAt - sim.time, 5);
@@ -815,6 +815,22 @@ describe('barăcile', () => {
     expect(b.alive).toBe(true);
   });
 
+  it('reclădită și dărâmată iar înainte să trimită vreun val, nu-și pierde rândul', () => {
+    const sim = newSim();
+    while (sim.wave < 1) sim.step(SIM_DT);
+    razeBarracks(sim, HUMAN, 3);
+    for (let i = 1; i < BARRACKS.ruinedWaveEvery; i++) expect(nextWave(sim, HUMAN).has(3)).toBe(false);
+    // Acum le vine rândul și ruinelor.
+    sim.players[HUMAN].gold = BARRACKS.rebuildCost;
+    sim.rebuild(HUMAN, 3);
+    const b = sim.barracksOf(HUMAN, 3)!;
+    b.rebuiltAt = sim.time;
+    sim.step(SIM_DT);
+    expect(b.alive).toBe(true);
+    razeBarracks(sim, HUMAN, 3);
+    expect(nextWave(sim, HUMAN).has(3)).toBe(true);
+  });
+
   it('când cade castelul, reclădirea începută se oprește', () => {
     const sim = newSim();
     sim.nextWaveAt = Infinity;
@@ -883,6 +899,31 @@ describe('barăcile', () => {
         expect(u.targetBase, where).toBe(0);
       }
     }
+  });
+
+  it('cu baza opusă căzută, cei rămași pe culoarul din mijloc se împart la stânga și la dreapta, iar valurile își țin rândul', () => {
+    const sim = newSim();
+    sim.debugDestroy(sim.players[0].castle, 1);
+    const c = sim.players[HUMAN].castle;
+    /** Trimite un val și întoarce partea spre care a luat-o, din centru, cel din mijloc. */
+    const waveSide = () => {
+      sim.nextWaveAt = sim.time;
+      const wave = nextWave(sim, HUMAN);
+      sim.nextWaveAt = Infinity;
+      return [1, 3].find((l) => wave.get(l)!.length === 2 * BASE_WAVE);
+    };
+    const first = waveSide();
+    razeBarracks(sim, HUMAN, 0);
+    const strays = [-20, 0, 20].map((x) => {
+      const u = sim.spawnUnit(HUMAN, 'melee', c.x + x, c.y - BASE.groundRadius);
+      return Object.assign(u, { path: laneRoute(HUMAN, 3).slice(1).map((n) => NODES[n]), waypoint: 0, targetBase: 3, segmentStart: NODES[HUMAN] });
+    });
+    sim.step(SIM_DT);
+    expect(new Set(strays.map((u) => u.targetBase))).toEqual(new Set([1, 3]));
+    for (const u of strays) expect(u.path[0]).toBe(NODES[CENTER_NODE]);
+    Object.assign(sim.barracksOf(HUMAN, 0)!, { hp: BARRACKS.hp, alive: true });
+    expect(first).toBeDefined();
+    expect(waveSide()).toBe(4 - first!);
   });
 
   it('cât timp cetatea e asediată, valurile se adună în curte, apoi ies pe lângă baracă', () => {
@@ -1058,19 +1099,45 @@ describe('barăcile', () => {
     expect(b.alive).toBe(true);
   });
 
-  it('calculatorul nu trimite eroul pe un culoar cu baraca distrusă; fără nicio baracă, își vede de restul planului', () => {
+  it('sub asediu, calculatorul se apără întâi, apoi reclădește baraca distrusă', () => {
     const sim = newSim();
-    const ai = sim.aiFor(0)!;
-    // Cel mai slăbit inamic e în dreapta (1), deci pe acolo ar pleca eroul.
-    sim.players[1].castle.hp = 1;
-    expect(ai.chooseLane(sim)).toBe(1);
-    expect(ai.heroLane(sim)).toBe(1);
+    sim.nextWaveAt = Infinity;
+    const { castle, levels } = sim.players[0];
     razeBarracks(sim, 0, 1);
-    expect([2, 3]).toContain(ai.heroLane(sim));
-    razeBarracks(sim, 0, 2);
-    expect(ai.heroLane(sim)).toBe(3);
-    razeBarracks(sim, 0, 3);
-    expect(ai.heroLane(sim)).toBeNull();
+    castle.hp = castle.maxHp / 2;
+    const enemies = Array.from({ length: 10 }, (_, i) => sim.spawnUnit(1, 'melee', castle.x - 60 + 12 * i, castle.y - 100));
+    for (const u of enemies) Object.assign(u, { stats: { ...u.stats, speed: 0, damage: 0 }, hp: 1e9, maxHp: 1e9 });
+    sim.players[0].gold = BARRACKS.rebuildCost;
+    run(sim, 2);
+    expect(levels.fortify).toBe(1);
+    expect(sim.rebuildLeft(0, 1)).toBeNull();
+    for (const u of enemies) u.alive = false;
+    sim.players[0].gold = BARRACKS.rebuildCost;
+    run(sim, 2);
+    expect(sim.rebuildLeft(0, 1)).not.toBeNull();
+  });
+
+  it('calculatorul trimite eroul doar de la o baracă în picioare; fără niciuna, trece la pasul următor din plan', () => {
+    for (const ruined of [[1], [1, 2, 3]]) {
+      const sim = newSim();
+      sim.nextWaveAt = Infinity;
+      // Cel mai slăbit inamic e în dreapta (1), deci pe acolo ar pleca eroul.
+      sim.players[1].castle.hp = 1;
+      const ai = sim.aiFor(0)!;
+      Object.assign(ai, { opening: ['hero', 'attack'], step: 0 });
+      expect(ai.chooseLane(sim)).toBe(1);
+      sim.players[0].gold = 10_000;
+      for (const lane of ruined) {
+        razeBarracks(sim, 0, lane);
+        // Plătită deja, ca să nu strângă aur pentru ea.
+        expect(sim.rebuild(0, lane)).toBe(true);
+      }
+      run(sim, 3);
+      const hero = sim.heroOf(0);
+      if (ruined.length === 3) expect(hero).toBeUndefined();
+      else expect([2, 3]).toContain(hero!.targetBase);
+      expect(sim.players[0].levels.attack, `${ruined}`).toBeGreaterThan(0);
+    }
   });
 });
 
@@ -2140,18 +2207,20 @@ describe('evenimentul formațiilor de luptă', () => {
   });
 
   it('un soldat din formație ajuns pe un culoar cu baraca distrusă rămâne pe el, nu se întoarce la locul lui', () => {
-    for (const ruined of [false, true]) {
+    for (const state of ['în picioare', 'distrusă', 'căzută odată cu castelul'] as const) {
+      const ruined = state === 'distrusă';
       const { sim } = humanWave('line');
       const c = sim.players[HUMAN].castle;
       // Formația culoarului din mijloc (spre dreapta, baza 1); soldatul a ajuns, după un inamic, pe cel de jos (spre baza 2).
       const f = sim.formations.find((x) => x.owner === HUMAN && Math.abs(Math.sin(x.heading)) < 0.1)!;
       if (ruined) razeBarracks(sim, HUMAN, 2);
+      if (state === 'căzută odată cu castelul') sim.debugDestroy(c, 1);
       sim.nextWaveAt = Infinity;
       for (const u of sim.units) if (!f.members.includes(u)) u.alive = false;
       const u = f.members.find((m) => m.kind === 'melee')!;
       [u.x, u.y] = [c.x, c.y + BASE.groundRadius];
       run(sim, 3);
-      expect(u.formation === f, `baraca ${ruined ? 'distrusă' : 'în picioare'}`).toBe(!ruined);
+      expect(u.formation === f, `baraca ${state}`).toBe(!ruined);
       if (!ruined) continue;
       expect(u.targetBase).toBe(2);
       expect(u.y - c.y).toBeGreaterThan(BASE.groundRadius + 60);
@@ -2161,19 +2230,34 @@ describe('evenimentul formațiilor de luptă', () => {
     }
   });
 
-  it('formația trimisă de o baracă distrusă merge până la capăt pe culoarul ei', () => {
-    const { sim } = humanWave('line');
-    sim.nextWaveAt = Infinity;
-    for (const p of sim.players) p.reinforceReadyAt = Infinity;
-    razeBarracks(sim, HUMAN, 1);
-    // Culoarul din mijloc trece prin centru: acolo nu trebuie să se întoarcă nimeni din drum.
-    const f = sim.formations.find((x) => x.owner === HUMAN && Math.abs(Math.sin(x.heading)) < 0.1)!;
-    for (const u of sim.units) if (!f.members.includes(u)) u.alive = false;
-    const size = f.members.length;
-    for (let t = 0; t < 40 && f.x < MID + 150; t++) run(sim, 1);
-    expect(f.x).toBeGreaterThanOrEqual(MID + 150);
-    expect(f.members).toHaveLength(size);
-  });
+  it('un val mare, plecat pe culoarul unei barăci distruse, trece de colț cu toată formația', () => {
+    for (const type of FORMATION_IDS) {
+      for (const lane of laneTargets(HUMAN)) {
+        const sim = eventSim('off');
+        sim.players[HUMAN].formation = type;
+        const b = sim.barracksOf(HUMAN, lane)!;
+        b.levels = { tier: 2, levy: 12 };
+        razeBarracks(sim, HUMAN, lane);
+        b.wavesMissed = BARRACKS.ruinedWaveEvery - 1;
+        sim.wave = 24;
+        sim.nextWaveAt = sim.time;
+        sim.step(SIM_DT);
+        sim.nextWaveAt = Infinity;
+        const f = sim.formations.find((x) => x.owner === HUMAN && x.targetBase === lane)!;
+        for (const u of sim.units) if (!f.members.includes(u)) u.alive = false;
+        const size = f.members.length;
+        for (let t = 0; t < 60 && f.waypoint === 0; t++) run(sim, 1);
+        expect(f.waypoint).toBeGreaterThan(0);
+        run(sim, 3);
+        // Cine a rămas mult în urmă după colț e tot pe culoarul lui, și dacă formația și-a schimbat ținta.
+        expect(f.members.length, `${type}, culoarul spre ${lane}`).toBe(size);
+        sim.debugDestroy(sim.players[lane].castle, HUMAN);
+        run(sim, 3);
+        expect(f.targetBase).not.toBe(lane);
+        expect(f.members.length, `${type}, culoarul spre ${lane}, cu baza căzută`).toBe(size);
+      }
+    }
+  }, 60_000);
 
   it('după prima luptă, formația se reface fără mașinile de asediu: ele merg pe cont propriu', () => {
     const sim = eventSim();

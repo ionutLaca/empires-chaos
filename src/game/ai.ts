@@ -140,15 +140,6 @@ export class AiPlayer {
     this.useReinforcements(sim, danger.enemiesNear);
     this.defending = danger.underAttack && sim.time >= this.defenseReadyAt;
 
-    // O baracă distrusă înseamnă un culoar cu valuri rare și un castel descoperit: o reclădește înaintea oricărei alte cumpărături.
-    const ruined = laneTargets(this.slot).find((l) => sim.rebuildCost(this.slot, l) !== null);
-    if (ruined !== undefined) {
-      this.goal = 'rebuild';
-      this.goalLane = ruined;
-      sim.rebuild(this.slot, ruined);
-      return;
-    }
-
     if (this.defending) {
       // Apărarea are prioritate: strânge aur doar pentru ea, până o cumpără sau trece pericolul.
       const action = this.defenseAction(sim, danger.enemiesNear, danger.hpLost);
@@ -157,6 +148,16 @@ export class AiPlayer {
         if (this.tryBuy(sim, action)) this.defenseReadyAt = sim.time + DEFENSE_COOLDOWN;
         return;
       }
+    }
+
+    // O baracă distrusă înseamnă un culoar cu valuri rare și un castel descoperit: o reclădește înaintea planului. Sub
+    // asediu se apără întâi: reclădirea durează, iar castelul ar putea cădea până e gata.
+    const ruined = laneTargets(this.slot).find((l) => sim.rebuildCost(this.slot, l) !== null);
+    if (ruined !== undefined) {
+      this.goal = 'rebuild';
+      this.goalLane = ruined;
+      sim.rebuild(this.slot, ruined);
+      return;
     }
 
     const action = this.planAction(sim);

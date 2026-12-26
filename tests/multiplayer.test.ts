@@ -226,7 +226,8 @@ describe('multiplayer rooms', { timeout: 15_000 }, () => {
     const page = new Simulation({ civs: sim.players.map((p) => p.civ.id), humanSlot: -1, formationEvent: 'off' });
     const show = (snap: Snapshot) => {
       applyPlayers(page, snap);
-      page.time = snap.time;
+      // Pagina desenează puțin în urma serverului.
+      page.time = snap.time - 0.1;
       const at = page.barracksOf(0, 2)!;
       return { alive: at.alive, hp: at.hp, missed: at.wavesMissed, left: page.rebuildLeft(0, 2), wave: page.nextWaveIn(0, 2) };
     };
@@ -241,6 +242,7 @@ describe('multiplayer rooms', { timeout: 15_000 }, () => {
     const started = await b.next('snap', (m) => m.events.some((e) => e.type === 'rebuildStarted'));
     expect(started.events).toContainEqual({ type: 'rebuildStarted', slot: 0, lane: 2 });
     expect(show(started).left).toBeGreaterThan(BARRACKS.rebuildTime - 1);
+    expect(show(started).left).toBeLessThanOrEqual(BARRACKS.rebuildTime);
     expect(sim.players[0].gold).toBeLessThan(1000 - BARRACKS.rebuildCost + 50);
     // E gata (aici, fără să așteptăm toată durata).
     ruined.rebuiltAt = sim.time;
