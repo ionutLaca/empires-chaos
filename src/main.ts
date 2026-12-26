@@ -429,8 +429,8 @@ infoBody($('hud-wrath')).innerHTML =
 infoBody($('hud-hero-rules')).textContent =
   `A hero costs ${HERO.cost} gold and only one can be on the battlefield at a time. When he falls, you wait ` +
   `${HERO_LEVELS.respawnBase} s + ${HERO_LEVELS.respawnPerLevel} s per level before you can summon him again. ` +
-  `His own kills, buildings included, give him full experience (XP). Kills near him by the rest of your army ` +
-  `(soldiers, towers, castle, Castle Wrath) give him ${Math.round(HERO_LEVELS.allyXpShare * 100)}%. No level cap: each level gives ` +
+  `His own kills, buildings included, give him full experience (XP). Enemies killed near him (about archer range) ` +
+  `by your soldiers, towers, castle or Castle Wrath give him ${Math.round(HERO_LEVELS.allyXpShare * 100)}%. No level cap: each level gives ` +
   `+${HERO_LEVELS.hpPerLevel * 100}% health and damage and +${HERO_LEVELS.powerPerLevel * 100}% ability and aura strength. ` +
   `He keeps his level when he dies. Heroes hit buildings as hard as cavalry.`;
 

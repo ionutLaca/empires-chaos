@@ -82,7 +82,7 @@ export const HERO_LEVELS = {
   allyXpShare: 0.1,
   /**
    * Cât de departe de erou poate muri victima ca să primească partea de mai sus (până la marginea ei). Puțin peste cât
-   * bat arcașii, turnurile și castelul: se pune lupta în care e și el, nu cele de pe alte culoare.
+   * bat arcașii, turnurile și castelul: se pune lupta din jurul lui, nu cele din restul hărții.
    */
   allyXpRange: 200,
   /** +8% viață maximă și +8% daune pe nivel (față de nivelul 1). */

@@ -239,8 +239,9 @@ Castle Wrath unui erou e `MAX_UNIT_HP`, în `src/game/civs.ts`.
   Nivelul 2 cere 30 de experiență, fiecare nivel următor cu 15 mai mult (45, 60, 75...).
 - **Puțină experiență și de la restul armatei:** când altcineva de-ai tăi (soldați, turnuri, castel sau Castle Wrath)
   ucide aproape de erou, el primește **10%** din experiența victimei (0,5–1,5 pentru o unitate, 15 pentru un erou,
-  8 pentru un turn, 25 pentru un castel). „Aproape” înseamnă cel mult 200 de unități, puțin peste cât bat arcașii și
-  turnurile: se pune lupta în care e și el, nu cele de pe alte culoare. Cât e mort sau necumpărat, nu primește nimic.
+  8 pentru un turn, 25 pentru un castel). „Aproape” înseamnă că victima moare la cel mult 200 de unități de hartă
+  (≈ 24 m) de erou, puțin peste cât bat arcașii și turnurile: se pune lupta din jurul lui, nu ce se întâmplă în restul
+  hărții. Cât e mort sau necumpărat, nu primește nimic.
 - Fiecare nivel: **+8% viață maximă și daune** și **+10% putere pentru abilități și aură** (daune, vindecare,
   bonusuri; reducerea daunelor primite merge până la cel mult -80%). La trecerea de nivel eroul primește și viața câștigată.
 - **Nivelul rămâne și după moarte:** eroul cumpărat din nou vine cu nivelul la care ajunsese, deci un erou ținut

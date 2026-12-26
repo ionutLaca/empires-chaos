@@ -873,6 +873,7 @@ describe('eroii', () => {
   /** Un erou care stă pe loc și nu lovește pe nimeni, ca să ucidă doar restul armatei. */
   const idleHero = (sim: Simulation, slot: number, x: number, y: number) => {
     const hero = sim.spawnUnit(slot, 'hero', x, y);
+    hero.path = [];
     hero.retargetIn = 1e9;
     return hero;
   };
@@ -1059,7 +1060,7 @@ describe('eroii', () => {
         for (const b of [p.castle, ...p.towers]) b.cooldown = b === shooter ? 0 : 1e9;
         const enemy = sim.spawnUnit(1, 'melee', shooter.x, shooter.y + shooter.radius + 40);
         enemy.hp = 1;
-        idleHero(sim, 0, MID, enemy.y + (near ? NEAR : FAR));
+        idleHero(sim, 0, enemy.x + (near ? NEAR : FAR), enemy.y);
         run(sim, 2);
         expect(enemy.alive, type).toBe(false);
         const expected = near ? enemy.stats.bounty * HERO_LEVELS.allyXpShare : 0;
@@ -1101,6 +1102,22 @@ describe('eroii', () => {
     }
   });
 
+  it('la clădiri, distanța se măsoară până la marginea lor: castelul dărâmat de soldații lui', () => {
+    for (const inside of [true, false]) {
+      const sim = human0();
+      razeTowers(sim, 1);
+      const c = sim.players[1].castle;
+      // Pe culoarul spre centru, cu un pas înainte, respectiv după marginea razei.
+      idleHero(sim, 0, c.x - c.radius - HERO_LEVELS.allyXpRange + (inside ? 1 : -1), c.y);
+      const ally = sim.spawnUnit(0, 'heavy', c.x - c.radius - 8, c.y);
+      ally.retargetIn = 0;
+      c.hp = 1;
+      run(sim, 2);
+      expect(c.alive).toBe(false);
+      expect(totalXp(sim, 0)).toBeCloseTo(inside ? ECONOMY.castleBounty * HERO_LEVELS.allyXpShare : 0);
+    }
+  });
+
   it('ce ucide el însuși rămâne experiență întreagă, chiar dacă lovește mai departe de raza aceea', () => {
     // Ramesses al II-lea: „Rain of Arrows” lovește un grup de inamici aflat mai departe decât allyXpRange.
     const sim = new Simulation({ civs: ['egipteni', 'romani', 'daci', 'vikingi'], humanSlot: 0, seed: 3, formationEvent: 'off' });
@@ -1109,7 +1126,7 @@ describe('eroii', () => {
     const hero = sim.spawnUnit(0, 'hero', MID, MID);
     hero.abilityReadyAt = [0, 1e9];
     hero.retargetIn = 0;
-    const away = (HERO_LEVELS.allyXpRange + volley.range) / 2 + 10;
+    const away = (HERO_LEVELS.allyXpRange + volley.range) / 2 + 4;
     const enemies = Array.from({ length: volley.minEnemies }, (_, i) => sim.spawnUnit(1, 'melee', MID, MID + away + i * 2));
     for (const e of enemies) e.hp = 1;
     run(sim, SIM_DT);
