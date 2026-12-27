@@ -91,7 +91,7 @@ function rowGroups(sim: Simulation): { title: string; rows: Row[] }[] {
     {
       title: 'Economy',
       rows: [
-        { label: 'Gold earned', hint: 'Income plus bounties', value: (p) => p.stats.goldEarned, best: 'high' },
+        { label: 'Gold earned', hint: 'Income, bounties and plunder, without the War Chest', value: (p) => p.stats.goldEarned, best: 'high' },
         { label: 'Spent on upgrades', hint: 'Rebuilt barracks included', value: (p) => p.stats.goldOnUpgrades },
         { label: 'Spent on heroes', value: (p) => p.stats.goldOnHeroes, title: (p) => `Hero summoned ${p.heroesBought} time${p.heroesBought === 1 ? '' : 's'}` },
         {

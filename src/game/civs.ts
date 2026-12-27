@@ -1,4 +1,5 @@
 import { HEROES, type HeroDef } from './heroes';
+import { Rng } from './rng';
 import type { Specialty } from './specialties';
 
 export type CivId = 'romani' | 'daci' | 'egipteni' | 'vikingi' | 'atlanti';
@@ -306,6 +307,16 @@ export const CIVS: CivDef[] = CIV_INPUTS.map((c) => ({ ...c, units: { ...c.units
 
 /** Civilizațiile adevărate, pe care le poate primi și calculatorul. */
 export const PLAYABLE_CIVS: CivDef[] = CIVS.filter((c) => !c.testOnly);
+
+/**
+ * Imperiul fiecărui loc dintr-un meci: cel ales de jucător; calculatoarele și cine n-a ales primesc la întâmplare unul
+ * dintre cele nealese. `seed` e sămânța meciului, dar imperiile se amestecă cu alta, făcută din ea: simularea își amestecă
+ * stilurile de joc din `seed`, iar cu aceeași sămânță ieșea aceeași ordine (romanii mereu agresivi, dacii mereu defensivi).
+ */
+export function pickCivs(chosen: (CivId | null)[], seed: number): CivId[] {
+  const free = new Rng((seed ^ 0x9e3779b9) >>> 0).shuffle(PLAYABLE_CIVS.map((c) => c.id).filter((id) => !chosen.includes(id)));
+  return chosen.map((id) => id ?? free.shift()!);
+}
 
 /**
  * Cea mai mare viață a unei unități obișnuite (nu erou) din civilizațiile adevărate. Magazinul nu vinde viață

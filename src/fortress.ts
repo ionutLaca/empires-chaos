@@ -9,7 +9,7 @@ import { LEVY_ORDER, UPGRADES, type UpgradeDef, type UpgradeId } from './game/ec
 import { HERO } from './game/heroes';
 import { laneName, lanesLeftToRight } from './game/map';
 import type { Building, Simulation } from './game/sim';
-import { describeSpecialty, specialtyLine, specialtyNow } from './game/specialties';
+import { describeSpecialty, specialtyNow, specialtyRow, specialtySetRow, type SpecialtyRow } from './game/specialties';
 import { infoBody, infoIcon } from './infoTip';
 
 /** O clădire a cetății: castelul, sau baraca de pe culoarul spre baza cu numărul dat. */
@@ -32,8 +32,8 @@ export interface FortressActions {
 /** Un card din magazin: se creează o singură dată pe meci și apoi doar se actualizează (altfel s-ar pierde click-uri). */
 interface Card {
   el: HTMLButtonElement;
-  /** Prețul (sau „MAX”), rândul mic de sub nume, textul de la „i” și, la unele upgrade-uri, rândul cu specialitatea imperiului. */
-  show(cost: string, detail: string, info: string, canBuy: boolean, specialty?: string | null): void;
+  /** Prețul (sau „MAX”), rândul mic de sub nume și textul de la „i”. */
+  show(cost: string, detail: string, info: string, canBuy: boolean): void;
 }
 
 export class FortressPanel {
@@ -127,6 +127,11 @@ export class FortressPanel {
             'Your units from other lanes that chase enemies onto this lane stay on it and march on to its end.',
     );
     this.updateLane();
+    // Specialitatea care ține de toate upgrade-urile de la castel (la daci) stă o singură dată, deasupra cardurilor.
+    const set = building === 'castle' && me.castle.alive ? specialtySetRow(me.civ, me.levels) : null;
+    $('fort-specialty').classList.toggle('hidden', !set);
+    setText($('fort-set'), set ?? '');
+    if (set) this.showRule(infoBody($('fort-specialty')));
     this.updateCards(me.castle.alive);
   }
 
@@ -202,13 +207,10 @@ export class FortressPanel {
     const { sim, slot } = this;
     const { civ, levels } = sim.players[slot];
     const level = sim.upgradeLevel(slot, def.id, lane);
-    // La upgrade-ul de care ține specialitatea imperiului: un rând în plus pe card, iar la „i” regula și cât aduce acum.
-    const line = specialtyLine(civ, levels, def.id);
-    const rule = line && `${civ.specialty!.name} (${civ.name} only): ${describeSpecialty(civ)} ${specialtyNow(sim.players[slot])}`.trim();
-    const info = (text: string) => (rule ? `${text} ${rule}` : text);
+    this.showSpecialty(card, specialtyRow(civ, levels, def.id));
     if (level >= def.maxLevel) {
       const reached = def.id === 'tier' ? `Tier ${level + 1} / ${def.maxLevel + 1}` : `Level ${level} / ${def.maxLevel}`;
-      card.show('MAX', reached, info('Fully upgraded.'), false, line);
+      card.show('MAX', reached, 'Fully upgraded.', false);
       card.el.classList.add('maxed');
       return;
     }
@@ -220,14 +222,32 @@ export class FortressPanel {
       def.id === 'tier' ? `Tier ${level + 1} / ${def.maxLevel + 1}` : `Level ${level} / ${def.maxLevel}`,
       ...(needed !== null ? [`needs Tier ${needed + 1}`] : next ? [`next: ${next}`] : []),
     ].join(' · ');
-    const describe = info(`${def.describe(level, civ)}.`);
+    const describe = `${def.describe(level, civ)}.`;
     card.show(
       `${def.cost(level)} g`,
       detail,
       needed === null ? describe : `First upgrade these barracks to Tier ${needed + 1}. Then: ${describe}`,
       sim.canBuy(slot, def.id, lane),
-      line,
     );
+  }
+
+  /** La upgrade-ul de care ține specialitatea imperiului: un rând în plus pe card (gri dacă o slăbește), iar la „i” și regula ei. */
+  private showSpecialty(card: Card, row: SpecialtyRow | null): void {
+    const line = card.el.querySelector('.up-specialty')!;
+    setText(line, row?.text ?? '');
+    line.classList.toggle('hidden', !row);
+    line.classList.toggle('loss', !!row?.loss);
+    card.el.classList.toggle('special', !!row);
+    const rule = card.el.querySelector('.info-rule')!;
+    rule.classList.toggle('hidden', !row);
+    if (row) this.showRule(rule);
+  }
+
+  /** Regula specialității și cât aduce acum, la „i”: cu numele îngroșat, ca în meniu (elementul are un <b> și un <span>). */
+  private showRule(el: Element): void {
+    const me = this.sim.players[this.slot];
+    setText(el.firstElementChild!, me.civ.specialty!.name);
+    setText(el.lastElementChild!, ` (${me.civ.name} only): ${describeSpecialty(me.civ)} ${specialtyNow(me)}`.trimEnd());
   }
 
   private makeCard(name: string, onClick: () => void, className = ''): Card {
@@ -238,18 +258,15 @@ export class FortressPanel {
       <span class="up-level"></span><span class="up-specialty hidden"></span>`;
     el.querySelector('b')!.textContent = name;
     // Iconița stă în dreapta cardului, după preț, ca la abilități.
-    el.querySelector('.up-top')!.appendChild(infoIcon('', `About ${name}`));
+    el.querySelector('.up-top')!.appendChild(infoIcon('<span></span><span class="info-rule hidden"><b></b><span></span></span>', `About ${name}`));
     el.addEventListener('click', () => !isOff(el) && performance.now() >= this.guardUntil && onClick());
     $('hud-shop').append(el);
     return {
       el,
-      show(cost, detail, info, canBuy, specialty = null) {
+      show(cost, detail, info, canBuy) {
         setText(el.querySelector('.up-cost')!, cost);
         setText(el.querySelector('.up-level')!, detail);
-        setText(el.querySelector('.up-specialty')!, specialty ?? '');
-        el.querySelector('.up-specialty')!.classList.toggle('hidden', !specialty);
-        el.classList.toggle('special', !!specialty);
-        setText(infoBody(el), info);
+        setText(infoBody(el).firstElementChild!, info);
         setOff(el, !canBuy);
       },
     };

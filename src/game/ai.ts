@@ -4,7 +4,7 @@
 
 import { CASTLE_WRATH, WAVE_INTERVAL } from './config';
 import { FORMATION_EVENT, type FormationPick } from './formations';
-import { UPGRADE_BY_ID, isBarracksUpgrade, type BarracksUpgradeId, type UpgradeId } from './economy';
+import { UPGRADES, UPGRADE_BY_ID, isBarracksUpgrade, type BarracksUpgradeId, type UpgradeId } from './economy';
 import { HERO } from './heroes';
 import { CASTLE_POS, NODES, laneRoute, laneTargets } from './map';
 import type { Rng } from './rng';
@@ -254,7 +254,7 @@ export class AiPlayer {
   /**
    * Ce alege la evenimentul formațiilor de la valul `wave`, după personalitate: agresivul pana, defensivul zidul de
    * scuturi, echilibratul linia de bătaie, iar cel economic ia aurul. La un eveniment târziu ia și el linia de bătaie:
-   * atunci mai are puține upgrade-uri de cumpărat, iar în lupta finală i-ar lipsi formația.
+   * aurul ar însemna doar cât câștigă oricum în vreo două minute, iar în lupta finală i-ar lipsi formația.
    */
   chooseFormation(wave: number): FormationPick {
     const pick = FORMATION_BY_PERSONALITY[this.personality];
@@ -335,7 +335,7 @@ export class AiPlayer {
     return null;
   }
 
-  /** Pasul curent din plan: întâi deschiderea, apoi lista de joc târziu, la rând. */
+  /** Pasul curent din plan: întâi deschiderea, apoi lista de joc târziu, la rând, iar la urmă orice upgrade rămas. */
   private planAction(sim: Simulation): PlanAction | null {
     while (this.step < this.opening.length) {
       const a = this.opening[this.step];
@@ -352,7 +352,8 @@ export class AiPlayer {
         return a;
       }
     }
-    return null;
+    // Lista s-a terminat: ia și ce i-a mai rămas la castel (agresivul nu are „Fortify Castle” și „Trade Routes” în ea).
+    return UPGRADES.map((u) => u.id).find((id) => this.available(sim, id)) ?? null;
   }
 
   private available(sim: Simulation, a: PlanAction): boolean {

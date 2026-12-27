@@ -507,10 +507,20 @@ button.active {
   color: var(--muted);
 }
 
-/* Ce aduce în plus upgrade-ul, doar imperiului tău (specialitatea lui). */
+/* Ce aduce în plus upgrade-ul, doar imperiului tău (specialitatea lui); gri când o slăbește. */
 .upgrade .up-specialty {
   font-size: 0.76rem;
   color: var(--accent);
+}
+
+.upgrade .up-specialty.loss {
+  color: var(--muted);
+}
+
+/* La „i”, regula specialității începe pe rând nou. */
+.info-rule {
+  display: block;
+  margin-top: 6px;
 }
 
 .upgrade.off {
@@ -683,6 +693,15 @@ button.active {
 
 .fort-lane b {
   color: var(--text);
+}
+
+/* Specialitatea care ține de toate upgrade-urile de la castel (la daci). Are mereu loc de două rânduri, ca după o
+   cumpărătură cardurile de sub ea să nu se mute sub cursor. */
+.fort-specialty {
+  min-height: 2.6em;
+  margin: 0 10px 0 0;
+  font-size: 0.78rem;
+  line-height: 1.3;
 }
 
 .upgrade.rebuild {
@@ -1417,8 +1436,9 @@ button.active {
   border-top: 4px solid var(--civ);
 }
 
+/* Culoarea imperiului, închisă: pe galbenul egiptenilor textul alb nu s-ar vedea. */
 .mp-civs button.active {
-  background: var(--civ);
+  background: color-mix(in srgb, var(--civ) 35%, var(--panel-2));
   color: #fff;
   border-color: var(--civ);
 }
@@ -1442,12 +1462,7 @@ button.active {
 }
 
 .mp-specialty .specialty {
-  justify-content: center;
   margin: 0;
-}
-
-.mp-specialty .specialty > span:first-child {
-  flex: 0 1 auto;
 }
 
 .mp-status {

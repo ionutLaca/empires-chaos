@@ -1,6 +1,6 @@
 import './style.css';
 import { ACTION_NAMES } from './game/ai';
-import { CIVS, MAX_UNIT_HP, PLAYABLE_CIVS, describeSpell, type CivDef, type CivId } from './game/civs';
+import { CIVS, MAX_UNIT_HP, PLAYABLE_CIVS, describeSpell, pickCivs, type CivDef, type CivId } from './game/civs';
 import { BARRACKS, HUMAN_SLOT, MONUMENT } from './game/config';
 import { CLASS_NAMES, COUNTER_RULES } from './game/counters';
 import { HERO, HERO_LEVELS, heroDamageFactor, heroHpFactor, heroPower, heroRespawnTime, heroXpToNext } from './game/heroes';
@@ -8,7 +8,6 @@ import { infoBody, infoIcon, initInfoTips, refreshInfoTip } from './infoTip';
 import { FORMATIONS, FORMATION_IDS, type FormationPick } from './game/formations';
 import { ECONOMY } from './game/economy';
 import { STYLE_TIPS, describeSpecialty, specialtySummary } from './game/specialties';
-import { Rng } from './game/rng';
 import { Simulation, type SimEvent } from './game/sim';
 import { MatchController, type MatchLike } from './match';
 import { MpClient, playerToken } from './net/client';
@@ -163,13 +162,12 @@ function showMenu(): void {
 function startMatch(civId: CivId | null): void {
   stopMatch();
   const seed = Date.now() >>> 0;
-  const others = new Rng(seed).shuffle(PLAYABLE_CIVS.filter((c) => c.id !== civId).map((c) => c.id));
-  const civs: CivId[] = [];
-  for (let slot = 0; slot < 4; slot++) civs.push(slot === HUMAN_SLOT && civId ? civId : others.shift()!);
+  const chosen: (CivId | null)[] = [null, null, null, null];
+  chosen[HUMAN_SLOT] = civId;
 
   watchOnly = civId === null;
   const humanSlot = watchOnly ? -1 : HUMAN_SLOT;
-  showMatch(new MatchController(new Simulation({ civs, humanSlot, seed }), humanSlot));
+  showMatch(new MatchController(new Simulation({ civs: pickCivs(chosen, seed), humanSlot, seed }), humanSlot));
 }
 
 /** Afișează un meci (local sau de multiplayer) și pornește grafica și HUD-ul. */

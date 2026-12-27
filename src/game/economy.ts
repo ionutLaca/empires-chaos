@@ -141,7 +141,7 @@ export const UPGRADES: UpgradeDef[] = [
     describe: (l) =>
       `+${Math.round(EFFECTS.fortifyHpPerLevel * 100)}% health for your castle, towers and barracks, +${Math.round(EFFECTS.fortifyDamagePerLevel * 100)}% damage for ` +
       `your castle and towers; castle regenerates ${EFFECTS.fortifyRegenPerLevel * (l + 1)} HP/s, towers and barracks ${EFFECTS.fortifyTowerRegenPerLevel * (l + 1)} HP/s. ` +
-      `Your units take ${Math.round(EFFECTS.fortifyGuardPerLevel * 100)}% less damage while they fight near your fortress (as far as Castle Wrath reaches)`,
+      `Your units take ${Math.round(EFFECTS.fortifyGuardPerLevel * (l + 1) * 100)}% less damage while they fight near your fortress (as far as Castle Wrath reaches)`,
   },
   {
     id: 'trade',

@@ -1,7 +1,7 @@
 // Formațiile de luptă: un eveniment care poate apărea (sau nu) o dată pe meci.
 // Când apare, jocul se oprește și fiecare jucător alege o formație pentru valurile lui de acum înainte,
 // sau o sumă de aur (și atunci soldații lui merg fiecare cu viteza proprie, ca până atunci).
-// Toate cifrele de aici sunt provizorii (fără balansare deocamdată).
+// Cifrele formațiilor sunt provizorii (fără balansare deocamdată); aurul din „War Chest” e ales din meciuri între calculatoare.
 
 import { isRangedKind, type UnitKind } from './civs';
 import type { BuffEffect } from './heroes';

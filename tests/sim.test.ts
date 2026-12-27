@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CIVS, MAX_UNIT_HP, PLAYABLE_CIVS, UNIT_KINDS, WAVE_KINDS, type CivId, type UnitKind } from '../src/game/civs';
+import { CIVS, MAX_UNIT_HP, PLAYABLE_CIVS, UNIT_KINDS, WAVE_KINDS, pickCivs, type CivId, type UnitKind } from '../src/game/civs';
 import { COUNTERS, STRONG, WEAK, counterMultiplier, strongAgainst, weakAgainst } from '../src/game/counters';
 import { BARRACKS, BASE, BUILDING_DAMAGE_BY_CLASS, CASTLE, CASTLE_WRATH, LANE_WIDTH, MAP_MARGIN, MONUMENT, REINFORCEMENTS, SIM_DT, TOWER, WAVE_INTERVAL, WORLD_SIZE, waveComposition } from '../src/game/config';
 import { ECONOMY, EFFECTS, LEVY_ORDER, UPGRADE_BY_ID, type BarracksUpgradeId, type CastleLevels } from '../src/game/economy';
@@ -213,24 +213,25 @@ describe('economia', () => {
     expect(sim.castleDamage(HUMAN)).toBeGreaterThan(CASTLE.damage);
   });
 
-  it('cu Fortify Castle, soldații care luptă lângă cetatea lor iau mai puține daune; departe de ea, la fel ca înainte', () => {
+  it('cu Fortify Castle, soldații și eroul care luptă lângă cetatea lor iau mai puține daune; departe de ea, la fel ca înainte', () => {
     const sim = new Simulation({ civs: CIVS4, humanSlot: HUMAN, humanSlots: [0, 1, 2, 3], seed: 7, formationEvent: 'off' });
     const { castle, gates, levels } = sim.players[HUMAN];
-    /** Cât pierde un soldat dintr-o lovitură de aproape, la atâta distanță de castelul lui, pe culoarul spre centru. */
-    const hitAt = (distance: number) => {
+    /** Cât pierde un soldat (sau eroul) dintr-o lovitură de aproape, la atâta distanță de castelul lui, pe culoarul spre centru. */
+    const hitAt = (distance: number, kind: 'melee' | 'hero' = 'melee') => {
       sim.units.length = 0;
       const { dir } = gates.find((g) => g.lane === (HUMAN + 2) % 4)!;
       const [x, y] = [castle.x + dir.x * distance, castle.y + dir.y * distance];
-      const mine = sim.spawnUnit(HUMAN, 'melee', x, y);
+      const mine = sim.spawnUnit(HUMAN, kind, x, y);
       const foe = sim.spawnUnit((HUMAN + 1) % 4, 'melee', x + 12, y);
       for (const u of [mine, foe]) u.stats = { ...u.stats, speed: 0 };
       foe.cooldown = 0;
       foe.retargetIn = 0;
       for (let i = 0; i < 30 && mine.hp === mine.maxHp; i++) sim.step(SIM_DT);
-      expect(mine.hp, `la ${distance}`).toBeLessThan(mine.maxHp);
+      expect(mine.hp, `${kind}, la ${distance}`).toBeLessThan(mine.maxHp);
       return mine.maxHp - mine.hp;
     };
     const plain = hitAt(185);
+    const plainHero = hitAt(185, 'hero');
     const far = CASTLE_WRATH.laneReach + 60;
     expect(hitAt(far)).toBeCloseTo(plain, 5);
     for (const level of [1, UPGRADE_BY_ID.fortify.maxLevel]) {
@@ -239,6 +240,7 @@ describe('economia', () => {
       expect(hitAt(185), `nivelul ${level}, în fața porții`).toBeCloseTo(guarded, 5);
       expect(hitAt(CASTLE_WRATH.laneReach - 40), `nivelul ${level}, pe culoar`).toBeCloseTo(guarded, 5);
       expect(hitAt(far), `nivelul ${level}, departe`).toBeCloseTo(plain, 5);
+      expect(hitAt(185, 'hero'), `nivelul ${level}, eroul`).toBeCloseTo(plainHero * (1 - EFFECTS.fortifyGuardPerLevel * level), 5);
     }
     expect(EFFECTS.fortifyGuardPerLevel).toBeGreaterThan(0);
     // Cine și-a pierdut castelul nu mai are ce cetate să apere.
@@ -636,6 +638,47 @@ describe('calculatorul', () => {
     for (const [civ, styles] of seen) expect(styles.size, civ).toBe(PERSONALITIES.length);
   });
 
+  it('nici împărțirea imperiilor nu le leagă de un stil: și la „Watch AI match”, și contra calculatorului, oricare joacă oricum', () => {
+    const MATCHES = 600;
+    // Ca în joc: aceeași sămânță împarte întâi imperiile, apoi, în simulare, stilurile.
+    for (const chosen of [[null, null, null, null], [null, null, 'romani', null]] as (CivId | null)[][]) {
+      const played = new Map<CivId, Map<Personality, number>>();
+      for (let seed = 1; seed <= MATCHES; seed++) {
+        const sim = new Simulation({ civs: pickCivs(chosen, seed), humanSlot: chosen.findIndex((c) => c !== null), seed });
+        for (const { civ, personality } of sim.players) {
+          if (!personality) continue;
+          const styles = played.get(civ.id) ?? played.set(civ.id, new Map()).get(civ.id)!;
+          styles.set(personality, (styles.get(personality) ?? 0) + 1);
+        }
+      }
+      expect(played.size).toBe(chosen.includes('romani') ? 3 : 4);
+      for (const [civ, styles] of played) {
+        const all = [...styles.values()].reduce((a, b) => a + b, 0);
+        for (const style of PERSONALITIES) {
+          const share = (styles.get(style) ?? 0) / all;
+          expect(share, `${civ}, ${style}`).toBeGreaterThan(0.18);
+          expect(share, `${civ}, ${style}`).toBeLessThan(0.32);
+        }
+      }
+    }
+  });
+
+  it('imperiile: cele alese rămân, iar celelalte locuri primesc la întâmplare din cele nealese', () => {
+    const seen = new Set<string>();
+    for (let seed = 1; seed <= 60; seed++) {
+      const civs = pickCivs([null, 'daci', null, 'daci'], seed);
+      expect([civs[1], civs[3]]).toEqual(['daci', 'daci']);
+      expect(new Set([...civs, 'daci']).size).toBe(3);
+      expect(pickCivs([null, 'daci', null, 'daci'], seed)).toEqual(civs);
+      seen.add(`${civs[0]} ${civs[2]}`);
+    }
+    // Trei imperii rămase pe două locuri: toate cele șase așezări apar.
+    expect(seen.size).toBe(6);
+    // Civilizația de test nu o primește nimeni din oficiu, chiar dacă o alege cineva.
+    expect(new Set(pickCivs(['atlanti', null, null, null], 5)).size).toBe(4);
+    expect(pickCivs([null, null, null, null], 5)).not.toContain('atlanti');
+  });
+
   it('fiecare stil se vede din ce cumpără în primele minute', () => {
     const sim = new Simulation({ civs: CIVS4, humanSlot: -1, seed: 23, personalities: PERSONALITIES, formationEvent: 'off' });
     run(sim, 150);
@@ -647,6 +690,20 @@ describe('calculatorul', () => {
     for (const p of others('defensive')) expect(bought.defensive.fortify, `Fortify Castle, defensiv contra ${p}`).toBeGreaterThan(bought[p].fortify);
     for (const p of others('economic')) expect(bought.economic.trade, `Trade Routes, economic contra ${p}`).toBeGreaterThan(bought[p].trade);
     expect(Math.abs(bought.balanced.attack - bought.balanced.armor), 'echilibratul, arme și armuri la fel').toBeLessThanOrEqual(1);
+  });
+
+  it('când și-a terminat lista, cumpără și upgrade-urile rămase la castel, în loc să strângă aur degeaba', () => {
+    const sim = new Simulation({ civs: CIVS4, humanSlot: -1, seed: 23, personalities: PERSONALITIES, formationEvent: 'off' });
+    for (const p of sim.players) {
+      Object.assign(p.levels, { attack: UPGRADE_BY_ID.attack.maxLevel, armor: UPGRADE_BY_ID.armor.maxLevel });
+      for (const b of p.barracks) b.levels = { tier: UPGRADE_BY_ID.tier.maxLevel, levy: UPGRADE_BY_ID.levy.maxLevel };
+      p.gold = 20_000;
+    }
+    run(sim, 40);
+    for (const p of sim.players) {
+      expect(p.levels.fortify, `Fortify Castle, ${p.personality}`).toBe(UPGRADE_BY_ID.fortify.maxLevel);
+      expect(p.levels.trade, `Trade Routes, ${p.personality}`).toBe(UPGRADE_BY_ID.trade.maxLevel);
+    }
   });
 
   it('când baza e atacată, cumpără întâi pentru apărare', () => {
@@ -2011,14 +2068,17 @@ describe('statisticile meciului', () => {
     // Cine a ales aurul la evenimentul formațiilor l-a primit pe lângă ce a câștigat (nu se numără la „Gold earned”).
     const events = sim.takeEvents();
     const offered = events.find((e) => e.type === 'formationChoice')?.gold ?? 0;
+    const chosen = events.findIndex((e) => e.type === 'formationsChosen');
     const picks = events.find((e) => e.type === 'formationsChosen')?.picks;
+    // Cine căzuse deja apare la alegeri cu „gold”, dar nu mai primește nimic.
+    const fallen = events.slice(0, Math.max(0, chosen)).flatMap((e) => (e.type === 'castleDestroyed' ? [e.slot] : []));
     for (const p of sim.players) {
       const st = p.stats;
       const trained = Object.values(st.unitsTrained).reduce((a, b) => a + b, 0);
       expect(trained).toBeGreaterThan(0);
       expect(p.unitsLost).toBeLessThanOrEqual(trained);
       // Aurul de acum = aurul de start + ce a câștigat (și cufărul ales) - ce a cheltuit.
-      const chest = picks?.[p.slot] === 'gold' ? offered : 0;
+      const chest = picks?.[p.slot] === 'gold' && !fallen.includes(p.slot) ? offered : 0;
       expect(p.gold).toBeCloseTo(ECONOMY.startGold + st.goldEarned + chest - st.goldOnUpgrades - st.goldOnHeroes, 3);
       expect(st.peakArmy).toBeGreaterThan(0);
     }

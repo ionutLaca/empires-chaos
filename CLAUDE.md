@@ -105,7 +105,8 @@ care rulează testele ar ascunde exact detaliile de care ai nevoie când pică c
   restul upgrade-urilor sunt ale castelului (`player.levels`). În comenzi, `lane` e baza spre care duce culoarul, nu 0–2.
 - **Fiecare imperiu e cel mai bun la alt stil** (cerut de utilizator): romanii la apărare, egiptenii la economie, vikingii
   la atac, dacii la echilibru, printr-o specialitate legată de upgrade-urile de la castel (`specialties.ts`). Toate cele patru
-  stiluri trebuie să poată câștiga, iar calculatorul își ia stilul la întâmplare, nu pe cel la care e bun imperiul lui. Orice
+  stiluri trebuie să poată câștiga, iar calculatorul își ia stilul la întâmplare, nu mereu pe cel la care e bun imperiul lui
+  (de aceea imperiile se împart cu altă sămânță decât stilurile: `pickCivs()` din `civs.ts`). Orice
   schimbare de cifre se judecă pe tabelul imperiu × stil din `tests/balance.ts`.
 - **Mai mulți jucători pot alege aceeași civilizație** în multiplayer.
 - **Atlanteans e doar pentru teste** (`?test` în adresă); nu apare în meniu.

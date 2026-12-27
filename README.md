@@ -166,7 +166,7 @@ propriul joc. Dacă vom avea vreodată clasament, se numără doar meciurile rul
   până la primul inamic (ruta lungă). Astfel, și când rămân doar două castele vecine, fiecare atacă pe toate cele 3 culoare.
 - **Se poate câștiga în mai multe feluri:** atacând devreme (Forged Weapons, Conscription), apărându-te și contraatacând
   când ceilalți sunt slăbiți (Fortify Castle, Tempered Armor) sau strângând întâi aur, ca apoi să cumperi mai mult decât
-  toți (Trade Routes). Fiecare imperiu e cel mai bun la unul din ele (vezi „Specialitățile”).
+  toți (Trade Routes). Fiecare imperiu e cel mai bun la alt fel de a juca, iar dacii la un amestec din toate (vezi „Specialitățile”).
 - Un singur nivel de dificultate: toți jucătorii, inclusiv calculatorul, au exact statisticile civilizației lor (x1),
   fără bonusuri ascunse. Singura excepție e civilizația de test (Atlanteans).
 
@@ -267,7 +267,7 @@ La **castel**, pentru tot imperiul:
 | Fortify Castle | +25% viață pentru castel, turnuri și barăci (se și repară cu atât), +20% daune pentru castel și turnuri; castelul își reface 4 viață pe secundă, turnurile și barăcile câte 2, pe nivel; soldații și eroul tău iau cu 6% mai puține daune cât luptă lângă cetatea ta (în zona Castle Wrath) | 100 + 70 × nivel | 5 |
 | Trade Routes | +1,5 aur pe secundă | 120 + 90 × nivel | 5 |
 
-Fiecare imperiu mai primește ceva, doar el, de la unul dintre ele (vezi „Specialitățile”).
+Fiecare imperiu mai primește ceva, doar el, de la upgrade-urile de mai sus (vezi „Specialitățile”).
 
 La **fiecare baracă**, doar pentru culoarul ei (barăcile se îmbunătățesc separat):
 
@@ -322,8 +322,8 @@ Castle Wrath unui erou e `MAX_UNIT_HP`, în `src/game/civs.ts`.
   bonusuri; reducerea daunelor primite merge până la cel mult -80%). La trecerea de nivel eroul primește și viața câștigată.
 - **Nivelul rămâne și după moarte:** eroul cumpărat din nou vine cu nivelul la care ajunsese, deci un erou ținut
   în viață și trimis unde are ce ucide devine tot mai greu de oprit (dar se și așteaptă mai mult după el).
-- În meciurile între calculatoare, eroii ajung de obicei la nivelul 4–7 până la final, iar cel mai bun la 7–9,
-  uneori și la 10+; câștigătorul are de regulă unul dintre cei doi eroi cu cel mai mare nivel.
+- În meciurile între calculatoare, eroii ajung de obicei la nivelul 4–8 până la final, iar cel mai bun la 7–11;
+  câștigătorul are de regulă unul dintre cei doi eroi cu cel mai mare nivel.
 - Constantele sunt în `src/game/heroes.ts` (`HERO`, `HERO_LEVELS`).
 
 ### Victory Monument (cel prea bun valorează mai mult)
@@ -331,7 +331,7 @@ Castle Wrath unui erou e `MAX_UNIT_HP`, în `src/game/civs.ts`.
 Ca jocul să nu fie decis prea devreme, cine o ia mult înaintea celorlalți devine o țintă mai bănoasă:
 
 - La fiecare 5 secunde (după primele 2 minute) se compară **tot aurul câștigat de la începutul meciului**
-  (venit și recompense) al fiecărui imperiu încă în joc. Cel de pe primul loc e „prea bun” dacă are cu cel puțin
+  (venit, recompense și pradă, fără War Chest) al fiecărui imperiu încă în joc. Cel de pe primul loc e „prea bun” dacă are cu cel puțin
   **800 de aur** mai mult decât al doilea și:
 
 | Nivel | Aur câștigat față de al doilea | Unitățile lui (și eroul) valorează |
@@ -355,8 +355,8 @@ Fără formație, fiecare unitate merge cu viteza ei, iar grupul se întinde pe 
 o singură dată, evenimentul formațiilor: devreme (înaintea unuia din valurile 3–6) sau târziu (valurile 12–18).
 Jocul se oprește și fiecare jucător alege, într-un pop-up, una din variantele de mai jos. Jocul rămâne oprit până aleg toți
 (și în multiplayer); calculatoarele aleg pe loc, după personalitate: agresivul Wedge, echilibratul Battle Line, defensivul
-Shield Wall, iar cel economic War Chest. La un eveniment târziu ia și el Battle Line: are deja aproape toate upgrade-urile,
-iar în lupta finală i-ar lipsi formația.
+Shield Wall, iar cel economic War Chest. La un eveniment târziu ia și el Battle Line: aurul ar însemna atunci doar cât câștigă
+oricum în vreo două minute, iar în lupta finală i-ar lipsi formația.
 
 | Alegere | Stil | Ce face |
 |---|---|---|
@@ -376,20 +376,21 @@ Fiecare soldat ține doar de formația cu care a ieșit din baracă: oricât s-a
 cu alte grupuri, se întoarce la locul lui din ea, prin colțul prin care a trecut formația dacă drumul drept trece peste iarbă.
 Doar pe un culoar al cetății lui cu baraca distrusă rămâne și merge mai departe singur (vezi „Cetatea ta”).
 Dacă nu are drum înapoi (nici până la acel colț) sau stă blocat câteva secunde departe de locul lui, iese din formație și
-merge mai departe singur, pe culoare, pe drumul formației. Cifrele sunt provizorii (fără balansare).
+merge mai departe singur, pe culoare, pe drumul formației. Cifrele formațiilor sunt provizorii (fără balansare); doar aurul din
+War Chest e ales din meciuri între calculatoare.
 
 ### Calculatorul
 
 Calculatorul nu trișează: are același aur, aceleași prețuri și aceleași unități ca tine. Fiecare imperiu
 controlat de el are o personalitate (agresiv, defensiv, economic sau echilibrat), adică un **plan de joc**. O primește la
-întâmplare la fiecare meci, nu pe cea la care imperiul lui e cel mai bun (vezi „Specialitățile”), ca meciurile să nu semene
-între ele:
+întâmplare la fiecare meci, oricare i-ar fi imperiul, deci nu mereu pe cea la care acela e cel mai bun (vezi „Specialitățile”),
+ca meciurile să nu semene între ele:
 
 - **Deschiderea:** o ordine fixă a cumpărăturilor la începutul meciului, cu mici variații de la un meci la altul.
   De exemplu, cel economic începe cu Trade Routes, cel agresiv cu Forged Weapons și Conscription, cel defensiv cu
   Fortify Castle, iar cel echilibrat ia pe rând câte un nivel din fiecare upgrade de la castel.
-- **Jocul târziu:** după deschidere, cumpără pe rând dintr-o listă, la nesfârșit. Când upgrade-urile ajung la
-  maxim, îi rămâne de cumpărat doar eroul.
+- **Jocul târziu:** după deschidere, cumpără pe rând dintr-o listă, la nesfârșit, iar când a terminat-o, și upgrade-urile
+  de la castel care nu erau în ea. Când toate ajung la maxim, îi rămâne de cumpărat doar eroul.
 - **Apărare:** când baza e atacată (cel puțin 8 inamici lângă castel sau cetatea, adică castelul plus turnurile și barăcile,
   pierde peste 5% din viață în 10 secunde), cumpără întâi Fortify Castle sau Tempered Armor. La un atac mare (12+ inamici), trimite un val
   în plus, care se adună lângă castel. După o cumpărătură pentru apărare, revine la plan cel puțin 15 secunde.
@@ -510,6 +511,7 @@ a juca. Cuvântul de pe cardul lui din meniu îl spune, dar nu obligă pe nimeni
 | Egyptians | economie (*Economy*) | Gold of Valor | Fiecare nivel de Trade Routes aduce cu 20% mai mult aur pentru fiecare unitate inamică ucisă | „Aurul vitejiei”, cu care faraonul își răsplătea ostașii pentru dușmanii uciși; l-a primit și [Ahmose, fiul lui Ebana](https://en.wikipedia.org/wiki/Ahmose,_son_of_Ebana) |
 | Vikings | atac (*Attack*) | Plunder | Loviturile în clădirile inamice aduc aur: 20 la fiecare 1.000 de daune pentru fiecare nivel de Forged Weapons de peste Trade Routes (ori pradă, ori comerț) | Raidurile după pradă: în 845, la Paris, regele francilor a scăpat de ei cu [7.000 de livre](https://www.fordham.edu/halsall/source/843bertin.asp) |
 
+La castel, un rând în plus arată cât primești acum și cât vei primi după nivelul următor, iar la „i” e regula întreagă.
 Cifrele sunt la fiecare imperiu, în `src/game/civs.ts` (`specialty`), iar regulile în `src/game/specialties.ts`.
 
 **Viteze:** depind de cât de grea e echiparea, cât mai aproape de realitate.
