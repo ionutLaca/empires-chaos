@@ -13,7 +13,7 @@ Regulile complete ale jocului sunt în `README.md`; citește de acolo doar secț
 | `npm test` | Toate testele (durează câteva minute) |
 | `npx vitest run tests/sim.test.ts -t "text"` | Doar testele cu textul acela în nume |
 | `npm run build` | Tipuri + versiunea finală în `dist/` |
-| `npx tsx tests/balance.ts 40` | 40 de meciuri între calculatoare: câte câștigă fiecare civilizație |
+| `npx tsx tests/balance.ts 40` | 40 de meciuri între calculatoare: câte câștigă fiecare civilizație, cu fiecare stil de joc |
 
 ## Găsește codul cu Graphify
 
@@ -51,7 +51,8 @@ care rulează testele ar ascunde exact detaliile de care ai nevoie când pică c
 | Vreau să schimb... | Fișierul |
 |---|---|
 | Valuri, castel, turnuri, barăci, Castle Wrath, Reinforcements, Victory Monument (cifre) | `src/game/config.ts` (Wrath contra eroilor: `MAX_UNIT_HP` în `civs.ts`) |
-| Civilizații, statisticile unităților, vrăjile preoților (cifre) | `src/game/civs.ts` |
+| Civilizații, statisticile unităților, vrăjile preoților, specialitatea fiecărui imperiu (cifre) | `src/game/civs.ts` |
+| Specialitățile: regula, când se aplică, textele din meniu și de la castel | `src/game/specialties.ts` |
 | Aur, prețuri, upgrade-uri (la castel sau la o baracă), ordinea Conscription | `src/game/economy.ts` |
 | Eroi: aure, abilități, nivele | `src/game/heroes.ts` |
 | Battle Formations | `src/game/formations.ts` |
@@ -81,7 +82,7 @@ care rulează testele ar ascunde exact detaliile de care ai nevoie când pică c
 | Încărcarea serverului / comprimarea fișierelor | `server/load.ts`, `server/compress.ts`, `scripts/compress-dist.ts` |
 | Publicarea: GitHub Pages / Render | `.github/workflows/deploy.yml`, `render.yaml` |
 | Agenții Claude Code (`explorer`, `reviewer`, `balance`, `ux`) | `.claude/agents/` (câte un fișier `.md` pe agent) |
-| Teste: simulare / preoți / camera / multiplayer / securitate / sunet și debug / echilibru | `tests/sim.test.ts`, `priests.test.ts`, `camera.test.ts`, `multiplayer.test.ts`, `security.test.ts`, `audio.test.ts`, `balance.ts` |
+| Teste: simulare / preoți / specialități / camera / multiplayer / securitate / sunet și debug / echilibru | `tests/sim.test.ts`, `priests.test.ts`, `specialties.test.ts`, `camera.test.ts`, `multiplayer.test.ts`, `security.test.ts`, `audio.test.ts`, `balance.ts` |
 | Verificările de pe PR (teste, typecheck, build) | `.github/workflows/ci.yml` |
 
 ## Reguli care nu se văd ușor din cod
@@ -102,6 +103,11 @@ care rulează testele ar ascunde exact detaliile de care ai nevoie când pică c
   altul rămâne pe el (`stayOnRuinedLane()` din `sim.ts`).
 - **Tier-ul și Conscription sunt ale fiecărei barăci** (`player.barracks[].levels`) și contează doar pe culoarul ei;
   restul upgrade-urilor sunt ale castelului (`player.levels`). În comenzi, `lane` e baza spre care duce culoarul, nu 0–2.
+- **Fiecare imperiu e cel mai bun la alt stil** (cerut de utilizator): romanii la apărare, egiptenii la economie, vikingii
+  la atac, dacii la echilibru, printr-o specialitate legată de upgrade-urile de la castel (`specialties.ts`). Toate cele patru
+  stiluri trebuie să poată câștiga, iar calculatorul își ia stilul la întâmplare, nu mereu pe cel la care e bun imperiul lui
+  (de aceea imperiile se împart cu altă sămânță decât stilurile: `pickCivs()` din `civs.ts`). Orice
+  schimbare de cifre se judecă pe tabelul imperiu × stil din `tests/balance.ts`.
 - **Mai mulți jucători pot alege aceeași civilizație** în multiplayer.
 - **Atlanteans e doar pentru teste** (`?test` în adresă); nu apare în meniu.
 - **Sunetul e sintetizat, fără fișiere audio**, iar jocul e păstrat offline de service worker: orice fișier nou din

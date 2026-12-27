@@ -3,8 +3,8 @@
 // Nu trișează: are același aur, aceleași prețuri și aceleași unități ca jucătorul uman.
 
 import { CASTLE_WRATH, WAVE_INTERVAL } from './config';
-import type { FormationPick } from './formations';
-import { UPGRADE_BY_ID, isBarracksUpgrade, type BarracksUpgradeId, type UpgradeId } from './economy';
+import { FORMATION_EVENT, type FormationPick } from './formations';
+import { UPGRADES, UPGRADE_BY_ID, isBarracksUpgrade, type BarracksUpgradeId, type UpgradeId } from './economy';
 import { HERO } from './heroes';
 import { CASTLE_POS, NODES, laneRoute, laneTargets } from './map';
 import type { Rng } from './rng';
@@ -25,20 +25,33 @@ export type AiAction = PlanAction | 'rebuild';
 /**
  * Deschiderea: ce cumpără, în ordine, la începutul meciului. Fiecare pas e încă un nivel; la upgrade-urile barăcilor
  * („tier”, „levy”), un pas înseamnă câte un nivel la fiecare baracă în picioare.
+ * Planurile sunt alese din meciuri între calculatoare, ca fiecare stil să câștige cam la fel de des: fiecare se apleacă
+ * spre stilul lui, dar cumpără și restul (cine merge pe un singur lucru pierde), iar eroul vine pe la mijloc (cumpărat
+ * printre primele, lasă armata fără upgrade-uri). Și cel economic ia „Fortify Castle”: fără el își pierdea barăcile
+ * înainte să apuce să cheltuiască aurul strâns.
  */
 const OPENINGS: Record<Personality, PlanAction[]> = {
-  aggressive: ['attack', 'levy', 'attack', 'tier', 'hero', 'levy', 'armor', 'attack', 'levy', 'tier', 'attack', 'armor'],
-  defensive: ['armor', 'fortify', 'attack', 'armor', 'tier', 'trade', 'hero', 'fortify', 'armor', 'attack', 'levy', 'tier', 'fortify'],
-  economic: ['trade', 'trade', 'attack', 'armor', 'tier', 'trade', 'hero', 'levy', 'trade', 'attack', 'armor', 'tier', 'trade'],
-  balanced: ['attack', 'armor', 'trade', 'tier', 'hero', 'levy', 'attack', 'armor', 'trade', 'levy', 'tier', 'attack', 'armor'],
+  aggressive: ['attack', 'levy', 'trade', 'attack', 'tier', 'levy', 'attack', 'armor', 'levy', 'attack', 'tier', 'hero', 'levy', 'attack', 'armor', 'levy'],
+  defensive: [
+    'fortify', 'trade', 'levy', 'armor', 'fortify', 'tier', 'levy', 'fortify', 'armor', 'trade',
+    'levy', 'fortify', 'attack', 'tier', 'hero', 'armor', 'fortify', 'levy', 'attack',
+  ],
+  economic: [
+    'trade', 'trade', 'levy', 'tier', 'attack', 'armor', 'trade', 'fortify', 'levy',
+    'tier', 'hero', 'attack', 'fortify', 'armor', 'trade', 'levy', 'attack',
+  ],
+  balanced: [
+    'attack', 'armor', 'trade', 'levy', 'fortify', 'tier', 'hero', 'levy', 'attack', 'armor',
+    'trade', 'fortify', 'levy', 'tier', 'attack', 'armor', 'trade', 'levy', 'fortify',
+  ],
 };
 
 /** După deschidere, cumpără pe rând din lista asta, la nesfârșit (sare peste ce e deja la nivel maxim). */
 const LATE_GAME: Record<Personality, PlanAction[]> = {
-  aggressive: ['tier', 'attack', 'hero', 'levy', 'armor', 'attack', 'fortify'],
-  defensive: ['tier', 'armor', 'fortify', 'hero', 'attack', 'levy', 'armor'],
-  economic: ['tier', 'trade', 'attack', 'hero', 'armor', 'levy', 'fortify'],
-  balanced: ['tier', 'attack', 'armor', 'hero', 'levy', 'fortify'],
+  aggressive: ['tier', 'attack', 'levy', 'armor', 'hero', 'attack', 'levy'],
+  defensive: ['tier', 'armor', 'attack', 'levy', 'fortify', 'hero', 'armor', 'attack', 'levy'],
+  economic: ['tier', 'attack', 'armor', 'levy', 'fortify', 'trade', 'hero', 'attack', 'levy'],
+  balanced: ['tier', 'attack', 'armor', 'trade', 'fortify', 'levy', 'hero', 'levy'],
 };
 
 const THINK_INTERVAL = 1;
@@ -239,11 +252,13 @@ export class AiPlayer {
   }
 
   /**
-   * Ce alege la evenimentul formațiilor, după personalitate: agresivul pana, defensivul zidul de scuturi,
-   * echilibratul linia de bătaie, iar cel economic ia aurul.
+   * Ce alege la evenimentul formațiilor de la valul `wave`, după personalitate: agresivul pana, defensivul zidul de
+   * scuturi, echilibratul linia de bătaie, iar cel economic ia aurul. La un eveniment târziu ia și el linia de bătaie:
+   * aurul ar însemna doar cât câștigă oricum în vreo două minute, iar în lupta finală i-ar lipsi formația.
    */
-  chooseFormation(): FormationPick {
-    return FORMATION_BY_PERSONALITY[this.personality];
+  chooseFormation(wave: number): FormationPick {
+    const pick = FORMATION_BY_PERSONALITY[this.personality];
+    return pick === 'gold' && wave >= FORMATION_EVENT.lateWaves[0] ? 'line' : pick;
   }
 
   /**
@@ -320,7 +335,7 @@ export class AiPlayer {
     return null;
   }
 
-  /** Pasul curent din plan: întâi deschiderea, apoi lista de joc târziu, la rând. */
+  /** Pasul curent din plan: întâi deschiderea, apoi lista de joc târziu, la rând, iar la urmă orice upgrade rămas. */
   private planAction(sim: Simulation): PlanAction | null {
     while (this.step < this.opening.length) {
       const a = this.opening[this.step];
@@ -337,7 +352,8 @@ export class AiPlayer {
         return a;
       }
     }
-    return null;
+    // Lista s-a terminat: ia și ce i-a mai rămas la castel (agresivul nu are „Fortify Castle” și „Trade Routes” în ea).
+    return UPGRADES.map((u) => u.id).find((id) => this.available(sim, id)) ?? null;
   }
 
   private available(sim: Simulation, a: PlanAction): boolean {

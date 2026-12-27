@@ -28,6 +28,7 @@ import {
   type CastleLevels,
   type UpgradeId,
 } from './economy';
+import { armyDamageBonus, arrowDamageTaken, killGoldBonus, plunderRate } from './specialties';
 import {
   CASTLE_POS,
   CENTER_NODE,
@@ -278,6 +279,8 @@ export interface PlayerStats {
   castlesDestroyed: number;
   /** Tot aurul primit: venitul pe secundă și recompensele pentru ucideri și clădiri. */
   goldEarned: number;
+  /** Partea din `goldEarned` adusă de specialitatea imperiului (vezi specialties.ts). */
+  specialtyGold: number;
   /** Aurul dat pe upgrade-uri și pe reclădirea barăcilor. */
   goldOnUpgrades: number;
   goldOnHeroes: number;
@@ -309,6 +312,7 @@ const emptyStats = (): PlayerStats => ({
   barracksDestroyed: 0,
   castlesDestroyed: 0,
   goldEarned: 0,
+  specialtyGold: 0,
   goldOnUpgrades: 0,
   goldOnHeroes: 0,
   peakArmy: 0,
@@ -541,7 +545,7 @@ export class Simulation {
       const ai = this.makeAi(slot, p.personality);
       this.ais.push(ai);
       // Dacă omul iese chiar când se alege formația, calculatorul alege în locul lui (altfel jocul ar sta pe loc).
-      if (this.formationChoice && this.formationChoice.picks[slot] === null) this.chooseFormation(slot, ai.chooseFormation());
+      if (this.formationChoice && this.formationChoice.picks[slot] === null) this.chooseFormation(slot, ai.chooseFormation(this.wave));
     }
   }
 
@@ -554,7 +558,7 @@ export class Simulation {
     // Jucătorii eliminați nu mai au ce alege.
     this.formationChoice = { wave: this.wave, gold, picks: this.players.map((p) => (p.castle.alive ? null : 'gold')) };
     this.events.push({ type: 'formationChoice', wave: this.wave, gold });
-    for (const ai of this.ais) if (this.players[ai.slot].castle.alive) this.chooseFormation(ai.slot, ai.chooseFormation());
+    for (const ai of this.ais) if (this.players[ai.slot].castle.alive) this.chooseFormation(ai.slot, ai.chooseFormation(this.wave));
   }
 
   /** Alegerea unui jucător la evenimentul formațiilor. Întoarce false dacă nu se poate (nu e eveniment, a ales deja). */
@@ -566,7 +570,7 @@ export class Simulation {
       for (const p of this.players) {
         const choice = c.picks[p.slot]!;
         if (!p.castle.alive) continue;
-        if (choice === 'gold') this.earn(p, c.gold);
+        if (choice === 'gold') p.gold += c.gold; // Nu e aur câștigat: altfel ar ridica un Victory Monument pentru un avans pe care nu-l are.
         else p.formation = choice;
       }
       this.formationChoice = null;
@@ -1060,6 +1064,13 @@ export class Simulation {
     return false;
   }
 
+  /** Cât din daune ajung la o unitate: cu „Fortify Castle”, mai puține cât luptă lângă cetatea ei (în zona Castle Wrath). */
+  private homeGuard(u: Unit): number {
+    const { castle, levels } = this.players[u.owner];
+    if (levels.fortify === 0 || !castle.alive || !this.inWrathZone(u.owner, u)) return 1;
+    return 1 - EFFECTS.fortifyGuardPerLevel * levels.fortify;
+  }
+
   /** Câte unități inamice sunt acum în zona abilității castelului. */
   enemiesInWrathZone(slot: number): number {
     let n = 0;
@@ -1088,11 +1099,12 @@ export class Simulation {
     return true;
   }
 
-  /** Daunele unei unități, cu upgrade-ul „Forged Weapons” (se aplică și unităților deja pe hartă) și nivelul eroului. */
+  /** Daunele unei unități, cu upgrade-ul „Forged Weapons” (se aplică și unităților deja pe hartă), unirea dacilor și nivelul eroului. */
   unitDamage(u: Unit): number {
     const p = this.players[u.owner];
     const level = u.kind === 'hero' ? heroDamageFactor(p.heroLevel) : 1;
-    return u.stats.damage * (1 + EFFECTS.attackPerLevel * p.levels.attack) * this.mods(u).damageMult * level;
+    const upgrades = 1 + EFFECTS.attackPerLevel * p.levels.attack + armyDamageBonus(p.civ, p.levels);
+    return u.stats.damage * upgrades * this.mods(u).damageMult * level;
   }
 
   /** Armura unei entități; la unități include upgrade-ul „Tempered Armor”. */
@@ -1174,6 +1186,13 @@ export class Simulation {
   private earn(p: PlayerState, amount: number): void {
     p.gold += amount;
     p.stats.goldEarned += amount;
+  }
+
+  /** Aurul adus de specialitatea imperiului: cel în plus pentru ucideri, la egipteni, sau prada, la vikingi. */
+  private earnBySpecialty(p: PlayerState, amount: number): void {
+    if (amount <= 0 || !p.castle.alive) return;
+    this.earn(p, amount);
+    p.stats.specialtyGold += amount;
   }
 
   /** Câte unități vii are fiecare jucător pe hartă. */
@@ -2088,7 +2107,10 @@ export class Simulation {
     const stepLen = PROJECTILE_SPEED * dt;
     if (d <= stepLen + p.target.radius * 0.5) {
       p.alive = false;
-      this.dealDamage(p.target, p.damage, p.owner, p.buildingMult, p.attackerClass);
+      // Săgețile se opresc în parte în scuturile mari ale romanilor (specialitatea lor); pietrele, nu.
+      const { civ, levels } = this.players[p.target.owner];
+      const shield = p.visual === 'arrow' && !p.target.isBuilding ? arrowDamageTaken(civ, levels) : 1;
+      this.dealDamage(p.target, p.damage * shield, p.owner, p.buildingMult, p.attackerClass);
       return;
     }
     p.x += (dx / d) * stepLen;
@@ -2128,11 +2150,14 @@ export class Simulation {
       : amount *
         Simulation.armorMultiplier(this.armorOf(t)) *
         Simulation.damageMultiplier(attackerClass, t, buildingMult) *
-        (t.isBuilding ? 1 : this.mods(t).damageTaken);
+        (t.isBuilding ? 1 : this.mods(t).damageTaken * this.homeGuard(t));
     const attacker = this.players[by];
     // La statistici numărăm doar viața luată efectiv (nu și ce trece de zero).
-    if (t.isBuilding) attacker.stats.damageToBuildings += Math.min(dealt, t.hp);
-    else attacker.stats.damageToUnits += Math.min(dealt, t.hp);
+    const taken = Math.min(dealt, t.hp);
+    if (t.isBuilding) attacker.stats.damageToBuildings += taken;
+    else attacker.stats.damageToUnits += taken;
+    // Prada vikingilor: fiecare lovitură într-o clădire aduce aur, nu doar cea care o dărâmă.
+    if (t.isBuilding) this.earnBySpecialty(attacker, taken * plunderRate(attacker.civ, attacker.levels));
     t.hp -= dealt;
     if (t.hp > 0) return;
     t.hp = 0;
@@ -2146,6 +2171,7 @@ export class Simulation {
     }
     // Un jucător eliminat nu mai are ce face cu aurul (nu mai poate cumpăra nimic).
     if (attacker.castle.alive) this.earn(attacker, bounty);
+    if (!t.isBuilding) this.earnBySpecialty(attacker, bounty * killGoldBonus(attacker.civ, attacker.levels));
     if (t.isBuilding && t.type === 'tower') {
       attacker.stats.towersDestroyed++;
       this.events.push({ type: 'towerDestroyed', slot: t.owner, lane: this.players[t.owner].gates[(t as Tower).gate].lane, by });

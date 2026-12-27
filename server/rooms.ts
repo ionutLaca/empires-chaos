@@ -11,9 +11,8 @@ import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocket, WebSocketServer, type RawData } from 'ws';
-import { PLAYABLE_CIVS, type CivId } from '../src/game/civs';
+import { pickCivs, type CivId } from '../src/game/civs';
 import { SIM_DT } from '../src/game/config';
-import { Rng } from '../src/game/rng';
 import { Simulation, type SimEvent } from '../src/game/sim';
 import {
   CLOSE_BUSY,
@@ -225,11 +224,8 @@ class Room {
   start(socket: WebSocket): void {
     if (this.started || this.slotOf(socket) !== this.host) return;
     const seed = (Date.now() ^ (Math.random() * 0x7fffffff)) >>> 0;
-    const rng = new Rng(seed);
     // Cine n-a ales civilizație primește una la întâmplare dintre cele rămase; la fel și AI-ul.
-    const taken = new Set(this.slots.map((m) => m?.civ).filter((c): c is CivId => !!c));
-    const free = rng.shuffle(PLAYABLE_CIVS.map((c) => c.id).filter((c) => !taken.has(c)));
-    const civs = this.slots.map((m) => m?.civ ?? free.shift()!);
+    const civs = pickCivs(this.slots.map((m) => m?.civ ?? null), seed);
     this.slots.forEach((m, i) => m && (m.civ = civs[i]));
     const humans = this.slots.flatMap((m, i) => (m ? [i] : []));
     this.sim = new Simulation({ civs, humanSlot: -1, humanSlots: humans, seed });

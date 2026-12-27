@@ -1,13 +1,13 @@
 import './style.css';
 import { ACTION_NAMES } from './game/ai';
-import { CIVS, MAX_UNIT_HP, PLAYABLE_CIVS, describeSpell, type CivDef, type CivId } from './game/civs';
+import { CIVS, MAX_UNIT_HP, PLAYABLE_CIVS, describeSpell, pickCivs, type CivDef, type CivId } from './game/civs';
 import { BARRACKS, HUMAN_SLOT, MONUMENT } from './game/config';
 import { CLASS_NAMES, COUNTER_RULES } from './game/counters';
 import { HERO, HERO_LEVELS, heroDamageFactor, heroHpFactor, heroPower, heroRespawnTime, heroXpToNext } from './game/heroes';
 import { infoBody, infoIcon, initInfoTips, refreshInfoTip } from './infoTip';
 import { FORMATIONS, FORMATION_IDS, type FormationPick } from './game/formations';
 import { ECONOMY } from './game/economy';
-import { Rng } from './game/rng';
+import { STYLE_TIPS, describeSpecialty, specialtySummary } from './game/specialties';
 import { Simulation, type SimEvent } from './game/sim';
 import { MatchController, type MatchLike } from './match';
 import { MpClient, playerToken } from './net/client';
@@ -98,6 +98,16 @@ if (DEBUG_URL) void openDebug();
  */
 const SHOW_TEST_CIV = new URLSearchParams(location.search).has('test');
 
+/** Specialitatea unui imperiu, pe cardul lui din meniu și în camera de multiplayer: pe scurt, cu regula întreagă la „i”. */
+function specialtyText(civ: CivDef): HTMLElement {
+  const { name, style } = civ.specialty!;
+  const p = document.createElement('p');
+  p.className = 'specialty';
+  p.innerHTML = `<span><b>${escHtml(name)}</b>: ${escHtml(specialtySummary(civ))}</span>`;
+  p.append(infoIcon(`<b>${escHtml(name)}</b> (${escHtml(civ.name)} only): ${escHtml(describeSpecialty(civ))}<br>${escHtml(STYLE_TIPS[style])}`, `About ${name}`));
+  return p;
+}
+
 function renderMenu(): void {
   const cards = $('civ-cards');
   cards.innerHTML = '';
@@ -108,7 +118,6 @@ function renderMenu(): void {
     card.innerHTML = `
       <h3>${civ.name}${civ.testOnly ? ' <span class="badge">TEST</span>' : ''}</h3>
       <p class="bonus">${civ.bonus}</p>
-      <p>${civ.description}</p>
       <ul>
         <li>${civ.units.melee.name} <span class="cls">${CLASS_NAMES[civ.units.melee.unitClass]}</span></li>
         <li>${civ.units.ranged.name} <span class="cls">${CLASS_NAMES[civ.units.ranged.unitClass]}</span></li>
@@ -116,6 +125,13 @@ function renderMenu(): void {
         <li>Tier 2: ${civ.units.heavy.name} <span class="cls">${CLASS_NAMES[civ.units.heavy.unitClass]}</span></li>
         <li>Tier 3: ${civ.units.siege.name} <span class="cls">${CLASS_NAMES[civ.units.siege.unitClass]}</span></li>
       </ul>`;
+    if (civ.specialty) {
+      const style = document.createElement('span');
+      style.className = 'play-style';
+      style.textContent = civ.specialty.style;
+      card.querySelector('h3')!.append(style);
+      card.querySelector('.bonus')!.before(specialtyText(civ));
+    }
     // Preoții au alt rol la fiecare imperiu, așa că ce fac e explicat lângă numele lor.
     const { priest } = civ.units;
     card.querySelector('.priest')!.append(infoIcon(`<b>${escHtml(priest.spell!.name)}</b>: ${escHtml(describeSpell(priest))}.`, `About the ${priest.name}`));
@@ -146,13 +162,12 @@ function showMenu(): void {
 function startMatch(civId: CivId | null): void {
   stopMatch();
   const seed = Date.now() >>> 0;
-  const others = new Rng(seed).shuffle(PLAYABLE_CIVS.filter((c) => c.id !== civId).map((c) => c.id));
-  const civs: CivId[] = [];
-  for (let slot = 0; slot < 4; slot++) civs.push(slot === HUMAN_SLOT && civId ? civId : others.shift()!);
+  const chosen: (CivId | null)[] = [null, null, null, null];
+  chosen[HUMAN_SLOT] = civId;
 
   watchOnly = civId === null;
   const humanSlot = watchOnly ? -1 : HUMAN_SLOT;
-  showMatch(new MatchController(new Simulation({ civs, humanSlot, seed }), humanSlot));
+  showMatch(new MatchController(new Simulation({ civs: pickCivs(chosen, seed), humanSlot, seed }), humanSlot));
 }
 
 /** Afișează un meci (local sau de multiplayer) și pornește grafica și HUD-ul. */
@@ -897,7 +912,7 @@ function renderLobby(): void {
   const mine = slots[you]?.civ ?? null;
   for (const civ of PLAYABLE_CIVS) {
     const b = document.createElement('button');
-    b.textContent = civ.name;
+    b.innerHTML = `<b>${escHtml(civ.name)}</b><span class="play-style">${escHtml(civ.specialty!.style)}</span>`;
     b.style.setProperty('--civ', civ.css);
     b.classList.toggle('active', civ.id === mine);
     // Mai mulți jucători pot alege aceeași civilizație.
@@ -906,6 +921,9 @@ function renderLobby(): void {
     b.addEventListener('click', () => mp.send({ t: 'civ', civ: civ.id === mine ? null : civ.id }));
     civs.appendChild(b);
   }
+  // Sub butoane, specialitatea imperiului ales (cardurile cu detalii sunt doar în meniul principal).
+  const chosen = PLAYABLE_CIVS.find((c) => c.id === mine);
+  $('mp-specialty').replaceChildren(chosen ? specialtyText(chosen) : 'Pick one, or start with a random civilization.');
 
   const humans = slots.filter(Boolean).length;
   const isHost = you === host;

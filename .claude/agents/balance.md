@@ -39,7 +39,7 @@ Verifică și regulile care țin de echilibru:
 ## 3. Meciuri între calculatoare: main față de branch
 
 `tests/balance.ts N` joacă N meciuri cu 4 calculatoare, cu aceleași semințe de fiecare dată, și arată victoriile
-fiecărei civilizații, meciurile neterminate în 40 de minute și durata. Meciurile se împart pe nucleele
+fiecărei civilizații cu fiecare stil de joc, meciurile neterminate în 40 de minute și durata. Meciurile se împart pe nucleele
 procesorului: 40 de meciuri durează în jur de 3 minute pe 4 nuclee. Rulează aceleași 40 de meciuri pe ambele
 variante, din rădăcina repo-ului. Varianta „main” e codul jocului din punctul de unde a plecat branch-ul
 (`git merge-base`), nu vârful de acum al lui main: altfel ce a intrat între timp pe main ar fi pus pe seama

@@ -1,7 +1,7 @@
 // Formațiile de luptă: un eveniment care poate apărea (sau nu) o dată pe meci.
 // Când apare, jocul se oprește și fiecare jucător alege o formație pentru valurile lui de acum înainte,
 // sau o sumă de aur (și atunci soldații lui merg fiecare cu viteza proprie, ca până atunci).
-// Toate cifrele de aici sunt provizorii (fără balansare deocamdată).
+// Cifrele formațiilor sunt provizorii (fără balansare deocamdată); aurul din „War Chest” e ales din meciuri între calculatoare.
 
 import { isRangedKind, type UnitKind } from './civs';
 import type { BuffEffect } from './heroes';
@@ -88,9 +88,14 @@ export const FORMATION_EVENT = {
   lateWaves: [12, 18] as const,
 };
 
-/** Aurul oferit în locul formației; crește cu numărul valului la care apare evenimentul. */
+/**
+ * Aurul oferit în locul formației; crește cu numărul valului la care apare evenimentul. Cât face o formație s-a măsurat
+ * în meciuri între calculatoare: cu mult mai puțin aur, cine îl alege pierde aproape sigur.
+ */
+const WAR_CHEST = { base: 1400, perWave: 150 };
+
 export function formationGold(wave: number): number {
-  return 150 + 40 * wave;
+  return WAR_CHEST.base + WAR_CHEST.perWave * wave;
 }
 
 /** Locul unui soldat în formație, față de punctul de conducere: câți pași în spate și câți în lateral. */

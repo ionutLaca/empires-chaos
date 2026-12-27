@@ -101,6 +101,7 @@ export const BUILDING_DAMAGE_BY_CLASS = {
 /**
  * Abilitatea de apărare a castelului („Castle Wrath”): ucide toate unitățile inamice din jurul cetății
  * și de pe culoarele care pleacă din ea, până la o anumită distanță. Ajunge doar cât să apere baza.
+ * În aceeași zonă, „Fortify Castle” îi face mai rezistenți pe soldații care își apără cetatea (`fortifyGuardPerLevel`).
  */
 export const CASTLE_WRATH = {
   /** Raza cercului din jurul castelului (terenul cetății și puțin peste). */

@@ -139,13 +139,45 @@ button.active {
 }
 
 .civ-card h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
   margin: 0 0 0.3rem;
 }
 
-.civ-card .bonus {
+/* Stilul la care imperiul e cel mai bun, în dreapta numelui. */
+.civ-card .play-style {
+  margin-left: auto;
+}
+
+/* Un stil de joc, ca o etichetă: la imperii și la formații. */
+.play-style,
+.formation-option .style {
   color: var(--accent);
-  font-size: 0.88rem;
-  margin: 0 0 0.4rem;
+  font-size: 0.8rem;
+  font-weight: 400;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+/* Specialitatea imperiului, cu „i”-ul în marginea din dreapta (în meniu și în camera de multiplayer). */
+.specialty {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--accent);
+}
+
+.specialty > span:first-child {
+  flex: 1;
+}
+
+.specialty .info {
+  margin-top: 1px;
+}
+
+.civ-card .specialty {
+  color: var(--accent);
 }
 
 .civ-card p {
@@ -475,7 +507,34 @@ button.active {
   color: var(--muted);
 }
 
+/* Ce aduce în plus upgrade-ul, doar imperiului tău (specialitatea lui); gri când o slăbește. */
+.upgrade .up-specialty {
+  font-size: 0.76rem;
+  color: var(--accent);
+}
+
+.upgrade .up-specialty.loss {
+  color: var(--muted);
+}
+
+/* La „i”, regula specialității începe pe rând nou. */
+.info-rule {
+  display: block;
+  margin-top: 6px;
+}
+
 .upgrade.off {
+  opacity: 0.55;
+}
+
+/* Cardul cu specialitatea: când nu ai aur destul se șterge și el, dar rândul ei și „i”-ul rămân ușor de citit. */
+.upgrade.special.off {
+  opacity: 1;
+  background: color-mix(in srgb, var(--panel-2) 55%, var(--panel));
+  border-color: color-mix(in srgb, var(--border) 55%, var(--panel));
+}
+
+.upgrade.special.off :is(.up-name, .up-cost, .up-level) {
   opacity: 0.55;
 }
 
@@ -636,6 +695,15 @@ button.active {
   color: var(--text);
 }
 
+/* Specialitatea care ține de toate upgrade-urile de la castel (la daci). Are mereu loc de două rânduri, ca după o
+   cumpărătură cardurile de sub ea să nu se mute sub cursor. */
+.fort-specialty {
+  min-height: 2.6em;
+  margin: 0 10px 0 0;
+  font-size: 0.78rem;
+  line-height: 1.3;
+}
+
 .upgrade.rebuild {
   border-color: #e17055;
   background: linear-gradient(135deg, rgb(225 112 85 / 0.35), var(--panel-2));
@@ -733,6 +801,9 @@ button.active {
   font-weight: 400;
   line-height: 1.4;
   text-align: left;
+  /* Pe ecranele mici, o explicație lungă se derulează. */
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
 }
 
 #info-pop b {
@@ -1065,6 +1136,7 @@ button.active {
   }
 
   /* „i”-ul din card cere un deget precis: alături, atingerea alege civilizația. */
+  .civ-card .specialty .info::after,
   .civ-card .priest .info::after {
     inset: -14px;
   }
@@ -1349,21 +1421,48 @@ button.active {
 }
 
 .mp-civs {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
   margin-bottom: 0.6rem;
 }
 
 .mp-civs button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding-inline: 4px;
   border-top: 4px solid var(--civ);
 }
 
+/* Culoarea imperiului, închisă: pe galbenul egiptenilor textul alb nu s-ar vedea. */
 .mp-civs button.active {
-  background: var(--civ);
+  background: color-mix(in srgb, var(--civ) 35%, var(--panel-2));
   color: #fff;
   border-color: var(--civ);
+}
+
+.mp-civs button.active .play-style {
+  color: inherit;
+}
+
+@media (max-width: 420px) {
+  .mp-civs button {
+    font-size: 0.9rem;
+  }
+}
+
+/* Sub butoane: specialitatea imperiului ales, sau ce se întâmplă dacă nu alegi. */
+.mp-specialty {
+  min-height: 2.6em;
+  margin-bottom: 0.6rem;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.mp-specialty .specialty {
+  margin: 0;
 }
 
 .mp-status {
@@ -1428,13 +1527,6 @@ button.active {
 
 .formation-option b {
   font-size: 1.1rem;
-}
-
-.formation-option .style {
-  color: var(--accent);
-  font-size: 0.8rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
 }
 
 .formation-option .gold {

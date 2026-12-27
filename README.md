@@ -23,7 +23,7 @@ Alte comenzi:
 | `npm run build` | Verifică tipurile, creează versiunea finală în `dist/` și o comprimă dinainte (`.br`, `.gz`), ca serverul să nu mai comprime nimic cât rulează meciuri |
 | `npm start` | Pornește serverul de producție: jocul din `dist/` + camerele de multiplayer, pe portul 8787 (sau `PORT`); așa rulează și pe Render |
 | `npm test` | Rulează testele simulării și ale serverului de multiplayer |
-| `npx tsx tests/balance.ts 40` | Simulează 40 de meciuri între 4 calculatoare și arată câte victorii are fiecare civilizație (meciurile se împart pe nucleele procesorului) |
+| `npx tsx tests/balance.ts 40` | Simulează 40 de meciuri între 4 calculatoare și arată câte victorii are fiecare civilizație, cu fiecare stil de joc (meciurile se împart pe nucleele procesorului) |
 
 ## Joacă online
 
@@ -164,6 +164,9 @@ propriul joc. Dacă vom avea vreodată clasament, se numără doar meciurile rul
   pornesc spre următorul inamic.
 - Pe un culoar de pe margine spre o bază distrusă, unitățile trec prin ea și merg mai departe pe margine, în același sens,
   până la primul inamic (ruta lungă). Astfel, și când rămân doar două castele vecine, fiecare atacă pe toate cele 3 culoare.
+- **Se poate câștiga în mai multe feluri:** atacând devreme (Forged Weapons, Conscription), apărându-te și contraatacând
+  când ceilalți sunt slăbiți (Fortify Castle, Tempered Armor) sau strângând întâi aur, ca apoi să cumperi mai mult decât
+  toți (Trade Routes). Fiecare imperiu e cel mai bun la alt fel de a juca, iar dacii la un amestec din toate (vezi „Specialitățile”).
 - Un singur nivel de dificultate: toți jucătorii, inclusiv calculatorul, au exact statisticile civilizației lor (x1),
   fără bonusuri ascunse. Singura excepție e civilizația de test (Atlanteans).
 
@@ -236,10 +239,10 @@ la fiecare imperiu, după ce făceau preoții lui în istorie: unii vindecă pu�
 
 | Preot | Vraja | Ce face | De unde vine |
 |---|---|---|---|
-| Haruspex (Romans) | Jupiter's Lightning | Fulger: 17 daune unui inamic, apoi **sare** la încă 2 din apropiere, de fiecare dată cu 30% mai slab | Haruspicii etrusci însoțeau armata și tălmăceau fulgerele ([Ammianus Marcellinus](https://cts.perseids.org/read/latinLit/stoa0023/stoa001/perseus-eng2/23.5.10-23.5.13)). Când Roma era asediată, în 408, niște etrusci au spus că pot alunga dușmanii cu tunete și fulgere ([Zosimus](https://www.livius.org/sources/content/zosimus/zosimus-new-history-5/zosimus-new-history-5.41/)) |
+| Haruspex (Romans) | Jupiter's Lightning | Fulger: 15 daune unui inamic, apoi **sare** la încă 2 din apropiere, de fiecare dată cu 30% mai slab | Haruspicii etrusci însoțeau armata și tălmăceau fulgerele ([Ammianus Marcellinus](https://cts.perseids.org/read/latinLit/stoa0023/stoa001/perseus-eng2/23.5.10-23.5.13)). Când Roma era asediată, în 408, niște etrusci au spus că pot alunga dușmanii cu tunete și fulgere ([Zosimus](https://www.livius.org/sources/content/zosimus/zosimus-new-history-5/zosimus-new-history-5.41/)) |
 | Gothi (Vikings) | Hailstorm | Grindină **peste un grup**: 8 daune pentru cel mult 4 inamici aflați aproape unul de altul | În saga, jertfa jarlului Haakon aduce o furtună cu grindină peste dușmani, la Hjörungavágr ([Þorgerðr Hölgabrúðr și Irpa](https://en.wikipedia.org/wiki/%C3%9Eorger%C3%B0r_H%C3%B6lgabr%C3%BA%C3%B0r_and_Irpa)). Preoții-căpetenii apar și pe pietrele cu rune ([Glavendrup](https://wikiwand.com/en/articles/Glavendrup_stone)) |
 | Priest of Zalmoxis (Dacians) | Healing Charm | **Vindecă** 16 viață celui mai rănit aliat din apropiere | Vindecătorii lui Zalmoxis lecuiau cu o plantă și un descântec ([Platon, „Charmides”](https://atlas.perseus.tufts.edu/library/passage/urn:cts:greekLit:tlg0059.tlg018.perseus-eng2:153-157/text/)) |
-| Priest of Sekhmet (Egyptians) | Sekhmet's Mercy | **Vindecă** până la 4 aliați răniți din apropiere, pe fiecare câte 11 viață | Papirusurile medicale îi numesc printre vindecători pe preoții zeiței Sekhmet ([Edwin Smith, Ebers](https://press.rebus.community/historyoftech/chapter/ancient-egyptian-medicine/)) |
+| Priest of Sekhmet (Egyptians) | Sekhmet's Mercy | **Vindecă** până la 4 aliați răniți din apropiere, pe fiecare câte 9 viață | Papirusurile medicale îi numesc printre vindecători pe preoții zeiței Sekhmet ([Edwin Smith, Ebers](https://press.rebus.community/historyoftech/chapter/ancient-egyptian-medicine/)) |
 
 - Preoții care vindecă nu atacă. Aleg întâi pe cel mai rănit (cât la sută din viață i-a rămas) și nu irosesc vraja pe o
   rană mai mică decât ea. Pot vindeca și eroul, dar nu mașinile de asediu și nici pe ei înșiși.
@@ -261,8 +264,10 @@ La **castel**, pentru tot imperiul:
 |---|---|---|---|
 | Forged Weapons | +10% daune pentru toate unitățile tale (și cele deja pe hartă) | 100 + 70 × nivel | 10 |
 | Tempered Armor | +1 armură pentru toate unitățile tale (și cele deja pe hartă) | 100 + 70 × nivel | 10 |
-| Fortify Castle | +25% viață pentru castel, turnuri și barăci (se și repară cu atât), +20% daune pentru castel și turnuri; castelul își reface 4 viață pe secundă, turnurile și barăcile câte 2, pe nivel | 200 + 120 × nivel | 5 |
+| Fortify Castle | +25% viață pentru castel, turnuri și barăci (se și repară cu atât), +20% daune pentru castel și turnuri; castelul își reface 4 viață pe secundă, turnurile și barăcile câte 2, pe nivel; soldații și eroul tău iau cu 6% mai puține daune cât luptă lângă cetatea ta (în zona Castle Wrath) | 100 + 70 × nivel | 5 |
 | Trade Routes | +1,5 aur pe secundă | 120 + 90 × nivel | 5 |
+
+Fiecare imperiu mai primește ceva, doar el, de la upgrade-urile de mai sus (vezi „Specialitățile”).
 
 La **fiecare baracă**, doar pentru culoarul ei (barăcile se îmbunătățesc separat):
 
@@ -317,8 +322,8 @@ Castle Wrath unui erou e `MAX_UNIT_HP`, în `src/game/civs.ts`.
   bonusuri; reducerea daunelor primite merge până la cel mult -80%). La trecerea de nivel eroul primește și viața câștigată.
 - **Nivelul rămâne și după moarte:** eroul cumpărat din nou vine cu nivelul la care ajunsese, deci un erou ținut
   în viață și trimis unde are ce ucide devine tot mai greu de oprit (dar se și așteaptă mai mult după el).
-- În meciurile între calculatoare, eroii ajung de obicei la nivelul 4–7 până la final, iar cel mai bun la 7–9,
-  uneori și la 10+; câștigătorul are de regulă unul dintre cei doi eroi cu cel mai mare nivel.
+- În meciurile între calculatoare, eroii ajung de obicei la nivelul 4–8 până la final, iar cel mai bun la 7–11;
+  câștigătorul are de regulă unul dintre cei doi eroi cu cel mai mare nivel.
 - Constantele sunt în `src/game/heroes.ts` (`HERO`, `HERO_LEVELS`).
 
 ### Victory Monument (cel prea bun valorează mai mult)
@@ -326,7 +331,7 @@ Castle Wrath unui erou e `MAX_UNIT_HP`, în `src/game/civs.ts`.
 Ca jocul să nu fie decis prea devreme, cine o ia mult înaintea celorlalți devine o țintă mai bănoasă:
 
 - La fiecare 5 secunde (după primele 2 minute) se compară **tot aurul câștigat de la începutul meciului**
-  (venit și recompense) al fiecărui imperiu încă în joc. Cel de pe primul loc e „prea bun” dacă are cu cel puțin
+  (venit, recompense și pradă, fără War Chest) al fiecărui imperiu încă în joc. Cel de pe primul loc e „prea bun” dacă are cu cel puțin
   **800 de aur** mai mult decât al doilea și:
 
 | Nivel | Aur câștigat față de al doilea | Unitățile lui (și eroul) valorează |
@@ -341,7 +346,8 @@ Ca jocul să nu fie decis prea devreme, cine o ia mult înaintea celorlalți dev
   și experiență pe măsură.
 - Un nivel cade doar când avansul scade clar sub prag (cu 0,1 sub el), ca monumentul să nu apară și să dispară
   întruna; când ceilalți îl ajung, monumentul se scufundă. Un imperiu eliminat nu are monument.
-- În meciurile între calculatoare, monumentul apare cam într-un meci din trei, la imperiul care domină clar.
+- În meciurile între calculatoare, monumentul apare cam în două din trei, de cele mai multe ori la egipteni sau la cine joacă
+  economic, fiindcă ei strâng cel mai mult aur; jumătate dintre cei care îl au pierd până la urmă meciul.
 - Constantele sunt în `src/game/config.ts` (`MONUMENT`).
 
 ### Evenimentul „Battle Formations”
@@ -349,14 +355,16 @@ Ca jocul să nu fie decis prea devreme, cine o ia mult înaintea celorlalți dev
 Fără formație, fiecare unitate merge cu viteza ei, iar grupul se întinde pe culoar. În 80% din meciuri apare,
 o singură dată, evenimentul formațiilor: devreme (înaintea unuia din valurile 3–6) sau târziu (valurile 12–18).
 Jocul se oprește și fiecare jucător alege, într-un pop-up, una din variantele de mai jos. Jocul rămâne oprit până aleg toți
-(și în multiplayer); calculatoarele aleg pe loc, după personalitate.
+(și în multiplayer); calculatoarele aleg pe loc, după personalitate: agresivul Wedge, echilibratul Battle Line, defensivul
+Shield Wall, iar cel economic War Chest. La un eveniment târziu ia și el Battle Line: aurul ar însemna atunci doar cât câștigă
+oricum în vreo două minute, iar în lupta finală i-ar lipsi formația.
 
 | Alegere | Stil | Ce face |
 |---|---|---|
 | Wedge | Agresivă | Formă de V, cu grele și pedestrași în vârf; pasul mediu al grupului; +20% daune în primele 4 secunde ale fiecărei lupte; −1 armură |
 | Battle Line | Balansată | Rânduri de câte 3, pedestrașii în față, arcașii și preoții în spate; pasul celui mai lent soldat; +5% daune, +1 armură |
 | Shield Wall | Defensivă | Pedestrașii în formă de U (un rând în față, restul pe laturi), arcașii și preoții înăuntru, niciun pedestraș în spate; +3 armură; soldații nu urmăresc departe inamicii; merge cu 10% sub pasul celui mai lent, iar cât are mașini de asediu merge cu pasul lor (fără să le aștepte) |
-| War Chest | Fără formație | Aur în loc de formație: 150 + 40 × numărul valului |
+| War Chest | Fără formație | Aur în loc de formație: 1400 + 150 × numărul valului (nu contează ca aur câștigat, deci nu ridică un Victory Monument) |
 
 Când formația dă de inamici la care se poate ajunge pe jos, se sparge: toți soldații ei atacă inamicii cu care se luptă tovarășii lor.
 Dacă lupta e după colț, cei care n-au drum drept până la ea (de exemplu arcașii din spate) merg acolo pe culoar, prin colț,
@@ -369,17 +377,21 @@ Fiecare soldat ține doar de formația cu care a ieșit din baracă: oricât s-a
 cu alte grupuri, se întoarce la locul lui din ea, prin colțul prin care a trecut formația dacă drumul drept trece peste iarbă.
 Doar pe un culoar al cetății lui cu baraca distrusă rămâne și merge mai departe singur (vezi „Cetatea ta”).
 Dacă nu are drum înapoi (nici până la acel colț) sau stă blocat câteva secunde departe de locul lui, iese din formație și
-merge mai departe singur, pe culoare, pe drumul formației. Cifrele sunt provizorii (fără balansare).
+merge mai departe singur, pe culoare, pe drumul formației. Cifrele formațiilor sunt provizorii (fără balansare); doar aurul din
+War Chest e ales din meciuri între calculatoare.
 
 ### Calculatorul
 
 Calculatorul nu trișează: are același aur, aceleași prețuri și aceleași unități ca tine. Fiecare imperiu
-controlat de el are o personalitate (agresiv, defensiv, economic sau echilibrat), adică un **plan de joc**:
+controlat de el are o personalitate (agresiv, defensiv, economic sau echilibrat), adică un **plan de joc**. O primește la
+întâmplare la fiecare meci, oricare i-ar fi imperiul, deci nu mereu pe cea la care acela e cel mai bun (vezi „Specialitățile”),
+ca meciurile să nu semene între ele:
 
 - **Deschiderea:** o ordine fixă a cumpărăturilor la începutul meciului, cu mici variații de la un meci la altul.
-  De exemplu, cel economic începe cu Trade Routes, cel agresiv cu Forged Weapons și Conscription.
-- **Jocul târziu:** după deschidere, cumpără pe rând dintr-o listă, la nesfârșit. Când upgrade-urile ajung la
-  maxim, îi rămâne de cumpărat doar eroul.
+  De exemplu, cel economic începe cu Trade Routes, cel agresiv cu Forged Weapons și Conscription, cel defensiv cu
+  Fortify Castle, iar cel echilibrat ia pe rând câte un nivel din fiecare upgrade de la castel.
+- **Jocul târziu:** după deschidere, cumpără pe rând dintr-o listă, la nesfârșit, iar când a terminat-o, și upgrade-urile
+  de la castel care nu erau în ea. Când toate ajung la maxim, îi rămâne de cumpărat doar eroul.
 - **Apărare:** când baza e atacată (cel puțin 8 inamici lângă castel sau cetatea, adică castelul plus turnurile și barăcile,
   pierde peste 5% din viață în 10 secunde), cumpără întâi Fortify Castle sau Tempered Armor. La un atac mare (12+ inamici), trimite un val
   în plus, care se adună lângă castel. După o cumpărătură pentru apărare, revine la plan cel puțin 15 secunde.
@@ -484,9 +496,24 @@ o atingi. Pe telefonul ținut pe lat, panoul stă în dreapta hărții, ca pe ca
 |---|---|---|---|---|---|---|
 | Romans | Legionary | Sagittarius | Haruspex | Equites (cavalry) | Onager | Armură foarte mare |
 | Dacians | Falx Warrior | Dacian Archer | Priest of Zalmoxis | Dacian Rider (cavalry) | Wolf Catapult | Daune mari corp la corp |
-| Egyptians | Khopesh Warrior | Egyptian Archer | Priest of Sekhmet | War Chariot (cavalry) | Sun Catapult | Arcași cu rază și daune mai mari |
+| Egyptians | Khopesh Warrior | Egyptian Archer | Priest of Sekhmet | War Chariot (cavalry) | Sun Catapult | Arcași care trag mai departe decât ceilalți |
 | Vikings | Berserker | Spear Thrower | Gothi | Huscarl (infantry) | Stone Thrower | Viață mare, atac rapid |
 | Atlanteans *(TEST)* | Titan Guard | Storm Caller | Oracle of Poseidon | Leviathan Knight (cavalry) | Tide Engine | Mult prea puternică, doar pentru testare |
+
+### Specialitățile
+
+Fiecare imperiu primește ceva în plus, doar el, de la upgrade-urile de la castel, așa că fiecare e cel mai bun la alt fel de
+a juca. Cuvântul de pe cardul lui din meniu îl spune, dar nu obligă pe nimeni: orice imperiu se poate juca oricum.
+
+| Imperiu | Se descurcă cel mai bine la | Specialitatea | Ce face | De unde vine |
+|---|---|---|---|---|
+| Romans | apărare (*Defense*) | Great Shields | Fiecare nivel de Fortify Castle micșorează cu 12% daunele pe care săgețile (ale arcașilor și ale turnurilor) le fac armatei | [Scutumul](https://en.wikipedia.org/wiki/Scutum), scutul mare al legionarilor, și *testudo*, formația în care îl lipeau de ale vecinilor |
+| Dacians | echilibru (*Balance*) | United Tribes | Toată armata face cu 8% mai multe daune pentru fiecare nivel la care au ajuns toate cele patru upgrade-uri de la castel (contează cel mai mic dintre ele) | [Burebista](https://en.wikipedia.org/wiki/Burebista), primul rege care a unit triburile geto-dace |
+| Egyptians | economie (*Economy*) | Gold of Valor | Fiecare nivel de Trade Routes aduce cu 20% mai mult aur pentru fiecare unitate inamică ucisă | „Aurul vitejiei”, cu care faraonul își răsplătea ostașii pentru dușmanii uciși; l-a primit și [Ahmose, fiul lui Ebana](https://en.wikipedia.org/wiki/Ahmose,_son_of_Ebana) |
+| Vikings | atac (*Attack*) | Plunder | Loviturile în clădirile inamice aduc aur: 20 la fiecare 1.000 de daune pentru fiecare nivel de Forged Weapons de peste Trade Routes (ori pradă, ori comerț) | Raidurile după pradă: în 845, la Paris, regele francilor a scăpat de ei cu [7.000 de livre](https://www.fordham.edu/halsall/source/843bertin.asp) |
+
+La castel, un rând în plus arată cât primești acum și cât vei primi după nivelul următor, iar la „i” e regula întreagă.
+Cifrele sunt la fiecare imperiu, în `src/game/civs.ts` (`specialty`), iar regulile în `src/game/specialties.ts`.
 
 **Viteze:** depind de cât de grea e echiparea, cât mai aproape de realitate.
 
@@ -525,6 +552,7 @@ src/
     config.ts  constante: dimensiunea hărții, valuri, castel, cetate, turnuri și barăci
     civs.ts    civilizațiile, statisticile unităților și vrăjile preoților
     economy.ts aurul și upgrade-urile de la castel și de la barăci (costuri, efecte, texte din magazin)
+    specialties.ts specialitatea fiecărui imperiu: ce primește în plus de la upgrade-urile de la castel, cu textele ei
     heroes.ts  eroii: statistici, aure, abilități, nivele
     formations.ts evenimentul „Battle Formations”: formele și bonusurile lor
     counters.ts clasele unităților și tabelul de counter-e
@@ -584,6 +612,7 @@ scripts/
 tests/
   sim.test.ts          simularea: luptă, economie, eroi, formații, AI
   priests.test.ts      preoții: valuri, vindecare, fulger, grindină, vrăjile trimise în multiplayer
+  specialties.test.ts  specialitățile imperiilor: scuturi, aur pentru ucideri, pradă, unire, textele lor
   camera.test.ts       camera la începutul meciului, pentru fiecare poziție de pe hartă, butonul cu castelul și clădirile
                        tale apăsate pe hartă
   multiplayer.test.ts  camerele, cu clienți WebSocket adevărați

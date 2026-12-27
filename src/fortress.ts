@@ -9,6 +9,7 @@ import { LEVY_ORDER, UPGRADES, type UpgradeDef, type UpgradeId } from './game/ec
 import { HERO } from './game/heroes';
 import { laneName, lanesLeftToRight } from './game/map';
 import type { Building, Simulation } from './game/sim';
+import { describeSpecialty, specialtyNow, specialtyRow, specialtySetRow, type SpecialtyRow } from './game/specialties';
 import { infoBody, infoIcon } from './infoTip';
 
 /** O clădire a cetății: castelul, sau baraca de pe culoarul spre baza cu numărul dat. */
@@ -126,6 +127,11 @@ export class FortressPanel {
             'Your units from other lanes that chase enemies onto this lane stay on it and march on to its end.',
     );
     this.updateLane();
+    // Specialitatea care ține de toate upgrade-urile de la castel (la daci) stă o singură dată, deasupra cardurilor.
+    const set = building === 'castle' && me.castle.alive ? specialtySetRow(me.civ, me.levels) : null;
+    $('fort-specialty').classList.toggle('hidden', !set);
+    setText($('fort-set'), set ?? '');
+    if (set) this.showRule(infoBody($('fort-specialty')));
     this.updateCards(me.castle.alive);
   }
 
@@ -199,10 +205,12 @@ export class FortressPanel {
 
   private updateUpgrade(card: Card, def: UpgradeDef, lane: number | undefined): void {
     const { sim, slot } = this;
-    const civ = sim.players[slot].civ;
+    const { civ, levels } = sim.players[slot];
     const level = sim.upgradeLevel(slot, def.id, lane);
+    this.showSpecialty(card, specialtyRow(civ, levels, def.id));
     if (level >= def.maxLevel) {
-      card.show('MAX', def.id === 'tier' ? `Tier ${level + 1} / ${def.maxLevel + 1}` : `Level ${level} / ${def.maxLevel}`, 'Fully upgraded.', false);
+      const reached = def.id === 'tier' ? `Tier ${level + 1} / ${def.maxLevel + 1}` : `Level ${level} / ${def.maxLevel}`;
+      card.show('MAX', reached, 'Fully upgraded.', false);
       card.el.classList.add('maxed');
       return;
     }
@@ -223,15 +231,34 @@ export class FortressPanel {
     );
   }
 
+  /** La upgrade-ul de care ține specialitatea imperiului: un rând în plus pe card (gri dacă o slăbește), iar la „i” și regula ei. */
+  private showSpecialty(card: Card, row: SpecialtyRow | null): void {
+    const line = card.el.querySelector('.up-specialty')!;
+    setText(line, row?.text ?? '');
+    line.classList.toggle('hidden', !row);
+    line.classList.toggle('loss', !!row?.loss);
+    card.el.classList.toggle('special', !!row);
+    const rule = card.el.querySelector('.info-rule')!;
+    rule.classList.toggle('hidden', !row);
+    if (row) this.showRule(rule);
+  }
+
+  /** Regula specialității și cât aduce acum, la „i”: cu numele îngroșat, ca în meniu (elementul are un <b> și un <span>). */
+  private showRule(el: Element): void {
+    const me = this.sim.players[this.slot];
+    setText(el.firstElementChild!, me.civ.specialty!.name);
+    setText(el.lastElementChild!, ` (${me.civ.name} only): ${describeSpecialty(me.civ)} ${specialtyNow(me)}`.trimEnd());
+  }
+
   private makeCard(name: string, onClick: () => void, className = ''): Card {
     const el = document.createElement('button');
     el.className = `upgrade ${className}`.trim();
     el.innerHTML = `
       <span class="up-top"><span class="up-name"><b></b></span><span class="up-cost"></span></span>
-      <span class="up-level"></span>`;
+      <span class="up-level"></span><span class="up-specialty hidden"></span>`;
     el.querySelector('b')!.textContent = name;
     // Iconița stă în dreapta cardului, după preț, ca la abilități.
-    el.querySelector('.up-top')!.appendChild(infoIcon('', `About ${name}`));
+    el.querySelector('.up-top')!.appendChild(infoIcon('<span></span><span class="info-rule hidden"><b></b><span></span></span>', `About ${name}`));
     el.addEventListener('click', () => !isOff(el) && performance.now() >= this.guardUntil && onClick());
     $('hud-shop').append(el);
     return {
@@ -239,7 +266,7 @@ export class FortressPanel {
       show(cost, detail, info, canBuy) {
         setText(el.querySelector('.up-cost')!, cost);
         setText(el.querySelector('.up-level')!, detail);
-        setText(infoBody(el), info);
+        setText(infoBody(el).firstElementChild!, info);
         setOff(el, !canBuy);
       },
     };

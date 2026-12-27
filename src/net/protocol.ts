@@ -15,10 +15,10 @@ export const MP_PATH = '/mp';
  * unei unități se trimite ca număr din listă): un tab deschis dinainte de publicare ar desena alte unități decât cele
  * trimise, așa că serverul îl roagă să reîncarce pagina.
  */
-export const MP_VERSION = '?v=3';
+export const MP_VERSION = '?v=4';
 /** La câți pași de simulare (1/30 s) trimite serverul o stare nouă: 2 = de 15 ori pe secundă. */
 export const SNAPSHOT_EVERY = 2;
-/** La câte secunde (din timpul jocului) se trimit și statisticile jucătorilor (folosite doar la grafice și la final). */
+/** La câte secunde (din timpul jocului) se trimit și statisticile jucătorilor (pentru grafice, ecranul final și „i”-ul specialității). */
 export const STATS_EVERY = 1;
 export const NAME_MAX = 20;
 
