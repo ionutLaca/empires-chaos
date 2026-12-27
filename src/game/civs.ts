@@ -182,7 +182,7 @@ const CIV_INPUTS: CivInput[] = [
       priest: priest({
         name: 'Haruspex',
         hp: 130,
-        damage: 17,
+        damage: 15,
         armor: 1,
         attackCooldown: 5,
         range: 140,
@@ -254,7 +254,7 @@ const CIV_INPUTS: CivInput[] = [
     // Raidurile vikinge trăiau din pradă: în 845, la Paris, regele francilor a scăpat de ei cu 7.000 de livre.
     specialty: { type: 'plunder', name: 'Plunder', style: 'Attack', perLevel: 0.02 },
     units: {
-      melee: melee({ name: 'Berserker', model: 'infantry', hp: 300, damage: 19, armor: 1, attackCooldown: 0.88, range: 6, speed: SPEED.lightInfantry }),
+      melee: melee({ name: 'Berserker', model: 'infantry', hp: 310, damage: 19, armor: 1, attackCooldown: 0.88, range: 6, speed: SPEED.lightInfantry }),
       ranged: ranged({ name: 'Spear Thrower', model: 'archer', hp: 150, damage: 17, armor: 1, attackCooldown: 1.4, range: 120, speed: SPEED.skirmisher }),
       // Sagele povestesc cum jertfa jarlului Haakon a adus o furtună cu grindină peste dușmani, la Hjörungavágr.
       priest: priest({
