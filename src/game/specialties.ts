@@ -57,8 +57,8 @@ export function armyDamageBonus({ specialty: s }: CivDef, levels: CastleLevels):
 // ------------------------------------------------------------------ textele (în engleză, ca tot jocul)
 
 const percent = (x: number) => `${Math.round(x * 100)}%`;
-/** Prada, în aur la 100 de daune (mai ușor de închipuit decât un procent din daune). */
-const per100 = (rate: number) => `${Math.round(rate * 100)} gold per 100 damage`;
+/** Prada, în aur la 1000 de daune (cam cât are un turn; mai ușor de închipuit decât un procent din daune). */
+const per1000 = (rate: number) => `${Math.round(rate * 1000)} gold per 1000 damage`;
 const FORTIFY = UPGRADE_BY_ID.fortify.name;
 const TRADE = UPGRADE_BY_ID.trade.name;
 const WEAPONS = UPGRADE_BY_ID.attack.name;
@@ -87,7 +87,7 @@ export function describeSpecialty({ specialty: s }: CivDef): string {
     case 'killGold':
       return `Each level of ${TRADE} also brings ${percent(s.perLevel)} more gold for every enemy unit you kill.`;
     case 'plunder':
-      return `Hitting enemy buildings brings gold: ${per100(s.perLevel)} for each level of ${WEAPONS} above your ${TRADE}.`;
+      return `Hitting enemy buildings brings gold: ${per1000(s.perLevel)} for each level of ${WEAPONS} above your ${TRADE}.`;
     case 'unity':
       return `Your whole army deals ${percent(s.perLevel)} more damage for each level that all four castle upgrades have reached.`;
     default:
@@ -117,13 +117,13 @@ export function specialtyLine(civ: CivDef, levels: CastleLevels, id: UpgradeId):
     return maxed ? `${s.name}: +${percent(killGoldBonus(civ, levels))} gold for every kill (max)` : `${s.name}: +${percent(s.perLevel)} gold for every kill`;
   }
   if (s?.type === 'plunder' && id === 'attack') {
-    if (maxed) return `${s.name}: ${per100(plunderRate(civ, levels))} to buildings`;
+    if (maxed) return `${s.name}: ${per1000(plunderRate(civ, levels))} to buildings`;
     // Cu „Trade Routes” în față, nivelul următor încă nu aduce nimic.
     if (levels.attack < levels.trade) return `${s.name}: starts at level ${levels.trade + 1}, above your ${TRADE}`;
-    return `${s.name}: +${per100(s.perLevel)} to buildings`;
+    return `${s.name}: +${per1000(s.perLevel)} to buildings`;
   }
   if (s?.type === 'plunder' && id === 'trade') {
-    return !maxed && levels.attack > levels.trade ? `${s.name}: -${per100(s.perLevel)} to buildings` : null;
+    return !maxed && levels.attack > levels.trade ? `${s.name}: -${per1000(s.perLevel)} to buildings` : null;
   }
   if (s?.type === 'unity' && UPGRADE_BY_ID[id].at === 'castle') {
     // Doar pe cele rămase în urmă: ele țin bonusul pe loc.
@@ -144,7 +144,7 @@ export function specialtyNow(p: { civ: CivDef; levels: CastleLevels; stats: { sp
   const unity = armyDamageBonus(p.civ, p.levels);
   if (guard > 0) return `Now: ${percent(guard)} less.`;
   if (kill > 0) return `Now: +${percent(kill)}, ${soFar}.`;
-  if (loot > 0) return `Now: ${per100(loot)}, ${soFar}.`;
+  if (loot > 0) return `Now: ${per1000(loot)}, ${soFar}.`;
   if (unity > 0) return `Now: +${percent(unity)}.`;
   return '';
 }

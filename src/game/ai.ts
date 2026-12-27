@@ -27,14 +27,21 @@ export type AiAction = PlanAction | 'rebuild';
  * („tier”, „levy”), un pas înseamnă câte un nivel la fiecare baracă în picioare.
  * Planurile sunt alese din meciuri între calculatoare, ca fiecare stil să câștige cam la fel de des: fiecare se apleacă
  * spre stilul lui, dar cumpără și restul (cine merge pe un singur lucru pierde), iar eroul vine pe la mijloc (cumpărat
- * printre primele, lasă armata fără upgrade-uri).
+ * printre primele, lasă armata fără upgrade-uri). Și cel economic ia „Fortify Castle”: fără el își pierdea barăcile
+ * înainte să apuce să cheltuiască aurul strâns.
  */
 const OPENINGS: Record<Personality, PlanAction[]> = {
-  aggressive: ['attack', 'levy', 'tier', 'attack', 'armor', 'levy', 'attack', 'tier', 'hero', 'levy', 'attack', 'armor', 'levy', 'attack'],
-  defensive: ['trade', 'fortify', 'levy', 'armor', 'tier', 'fortify', 'armor', 'attack', 'hero', 'levy', 'fortify', 'tier', 'attack', 'armor', 'levy', 'attack'],
-  economic: ['trade', 'trade', 'levy', 'tier', 'attack', 'armor', 'trade', 'levy', 'tier', 'hero', 'attack', 'armor', 'trade', 'levy', 'attack'],
+  aggressive: ['attack', 'levy', 'trade', 'attack', 'tier', 'levy', 'attack', 'armor', 'levy', 'attack', 'tier', 'hero', 'levy', 'attack', 'armor', 'levy'],
+  defensive: [
+    'fortify', 'trade', 'levy', 'armor', 'fortify', 'tier', 'levy', 'fortify', 'armor', 'trade',
+    'levy', 'fortify', 'attack', 'tier', 'hero', 'armor', 'fortify', 'levy', 'attack',
+  ],
+  economic: [
+    'trade', 'trade', 'levy', 'tier', 'attack', 'armor', 'trade', 'fortify', 'levy',
+    'tier', 'hero', 'attack', 'fortify', 'armor', 'trade', 'levy', 'attack',
+  ],
   balanced: [
-    'trade', 'attack', 'armor', 'levy', 'fortify', 'tier', 'levy', 'attack', 'armor', 'hero',
+    'attack', 'armor', 'trade', 'levy', 'fortify', 'tier', 'hero', 'levy', 'attack', 'armor',
     'trade', 'fortify', 'levy', 'tier', 'attack', 'armor', 'trade', 'levy', 'fortify',
   ],
 };
@@ -43,7 +50,7 @@ const OPENINGS: Record<Personality, PlanAction[]> = {
 const LATE_GAME: Record<Personality, PlanAction[]> = {
   aggressive: ['tier', 'attack', 'levy', 'armor', 'hero', 'attack', 'levy'],
   defensive: ['tier', 'armor', 'attack', 'levy', 'fortify', 'hero', 'armor', 'attack', 'levy'],
-  economic: ['tier', 'attack', 'armor', 'levy', 'trade', 'hero', 'attack', 'levy'],
+  economic: ['tier', 'attack', 'armor', 'levy', 'fortify', 'trade', 'hero', 'attack', 'levy'],
   balanced: ['tier', 'attack', 'armor', 'trade', 'fortify', 'levy', 'hero', 'levy'],
 };
 

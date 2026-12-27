@@ -242,7 +242,7 @@ la fiecare imperiu, după ce făceau preoții lui în istorie: unii vindecă pu�
 | Haruspex (Romans) | Jupiter's Lightning | Fulger: 17 daune unui inamic, apoi **sare** la încă 2 din apropiere, de fiecare dată cu 30% mai slab | Haruspicii etrusci însoțeau armata și tălmăceau fulgerele ([Ammianus Marcellinus](https://cts.perseids.org/read/latinLit/stoa0023/stoa001/perseus-eng2/23.5.10-23.5.13)). Când Roma era asediată, în 408, niște etrusci au spus că pot alunga dușmanii cu tunete și fulgere ([Zosimus](https://www.livius.org/sources/content/zosimus/zosimus-new-history-5/zosimus-new-history-5.41/)) |
 | Gothi (Vikings) | Hailstorm | Grindină **peste un grup**: 8 daune pentru cel mult 4 inamici aflați aproape unul de altul | În saga, jertfa jarlului Haakon aduce o furtună cu grindină peste dușmani, la Hjörungavágr ([Þorgerðr Hölgabrúðr și Irpa](https://en.wikipedia.org/wiki/%C3%9Eorger%C3%B0r_H%C3%B6lgabr%C3%BA%C3%B0r_and_Irpa)). Preoții-căpetenii apar și pe pietrele cu rune ([Glavendrup](https://wikiwand.com/en/articles/Glavendrup_stone)) |
 | Priest of Zalmoxis (Dacians) | Healing Charm | **Vindecă** 16 viață celui mai rănit aliat din apropiere | Vindecătorii lui Zalmoxis lecuiau cu o plantă și un descântec ([Platon, „Charmides”](https://atlas.perseus.tufts.edu/library/passage/urn:cts:greekLit:tlg0059.tlg018.perseus-eng2:153-157/text/)) |
-| Priest of Sekhmet (Egyptians) | Sekhmet's Mercy | **Vindecă** până la 4 aliați răniți din apropiere, pe fiecare câte 11 viață | Papirusurile medicale îi numesc printre vindecători pe preoții zeiței Sekhmet ([Edwin Smith, Ebers](https://press.rebus.community/historyoftech/chapter/ancient-egyptian-medicine/)) |
+| Priest of Sekhmet (Egyptians) | Sekhmet's Mercy | **Vindecă** până la 4 aliați răniți din apropiere, pe fiecare câte 9 viață | Papirusurile medicale îi numesc printre vindecători pe preoții zeiței Sekhmet ([Edwin Smith, Ebers](https://press.rebus.community/historyoftech/chapter/ancient-egyptian-medicine/)) |
 
 - Preoții care vindecă nu atacă. Aleg întâi pe cel mai rănit (cât la sută din viață i-a rămas) și nu irosesc vraja pe o
   rană mai mică decât ea. Pot vindeca și eroul, dar nu mașinile de asediu și nici pe ei înșiși.
@@ -363,7 +363,7 @@ iar în lupta finală i-ar lipsi formația.
 | Wedge | Agresivă | Formă de V, cu grele și pedestrași în vârf; pasul mediu al grupului; +20% daune în primele 4 secunde ale fiecărei lupte; −1 armură |
 | Battle Line | Balansată | Rânduri de câte 3, pedestrașii în față, arcașii și preoții în spate; pasul celui mai lent soldat; +5% daune, +1 armură |
 | Shield Wall | Defensivă | Pedestrașii în formă de U (un rând în față, restul pe laturi), arcașii și preoții înăuntru, niciun pedestraș în spate; +3 armură; soldații nu urmăresc departe inamicii; merge cu 10% sub pasul celui mai lent, iar cât are mașini de asediu merge cu pasul lor (fără să le aștepte) |
-| War Chest | Fără formație | Aur în loc de formație: 500 + 200 × numărul valului (nu contează ca aur câștigat, deci nu ridică un Victory Monument) |
+| War Chest | Fără formație | Aur în loc de formație: 1400 + 150 × numărul valului (nu contează ca aur câștigat, deci nu ridică un Victory Monument) |
 
 Când formația dă de inamici la care se poate ajunge pe jos, se sparge: toți soldații ei atacă inamicii cu care se luptă tovarășii lor.
 Dacă lupta e după colț, cei care n-au drum drept până la ea (de exemplu arcașii din spate) merg acolo pe culoar, prin colț,
@@ -386,8 +386,8 @@ controlat de el are o personalitate (agresiv, defensiv, economic sau echilibrat)
 între ele:
 
 - **Deschiderea:** o ordine fixă a cumpărăturilor la începutul meciului, cu mici variații de la un meci la altul.
-  De exemplu, cel economic începe cu Trade Routes, cel agresiv cu Forged Weapons și Conscription, iar cel defensiv cu
-  Fortify Castle și Tempered Armor.
+  De exemplu, cel economic începe cu Trade Routes, cel agresiv cu Forged Weapons și Conscription, cel defensiv cu
+  Fortify Castle, iar cel echilibrat ia pe rând câte un nivel din fiecare upgrade de la castel.
 - **Jocul târziu:** după deschidere, cumpără pe rând dintr-o listă, la nesfârșit. Când upgrade-urile ajung la
   maxim, îi rămâne de cumpărat doar eroul.
 - **Apărare:** când baza e atacată (cel puțin 8 inamici lângă castel sau cetatea, adică castelul plus turnurile și barăcile,
@@ -505,10 +505,10 @@ a juca. Cuvântul de pe cardul lui din meniu îl spune, dar nu obligă pe nimeni
 
 | Imperiu | Se descurcă cel mai bine la | Specialitatea | Ce face | De unde vine |
 |---|---|---|---|---|
-| Romans | apărare (*Defense*) | Great Shields | Fiecare nivel de Fortify Castle micșorează cu 8% daunele pe care săgețile (ale arcașilor și ale turnurilor) le fac armatei | [Scutumul](https://en.wikipedia.org/wiki/Scutum), scutul mare al legionarilor, și *testudo*, formația în care îl lipeau de ale vecinilor |
+| Romans | apărare (*Defense*) | Great Shields | Fiecare nivel de Fortify Castle micșorează cu 12% daunele pe care săgețile (ale arcașilor și ale turnurilor) le fac armatei | [Scutumul](https://en.wikipedia.org/wiki/Scutum), scutul mare al legionarilor, și *testudo*, formația în care îl lipeau de ale vecinilor |
 | Dacians | echilibru (*Balance*) | United Tribes | Toată armata face cu 8% mai multe daune pentru fiecare nivel la care au ajuns toate cele patru upgrade-uri de la castel (contează cel mai mic dintre ele) | [Burebista](https://en.wikipedia.org/wiki/Burebista), primul rege care a unit triburile geto-dace |
-| Egyptians | economie (*Economy*) | Gold of Valor | Fiecare nivel de Trade Routes aduce cu 6% mai mult aur pentru fiecare unitate inamică ucisă | „Aurul vitejiei”, cu care faraonul își răsplătea ostașii pentru dușmanii uciși; l-a primit și [Ahmose, fiul lui Ebana](https://en.wikipedia.org/wiki/Ahmose,_son_of_Ebana) |
-| Vikings | atac (*Attack*) | Plunder | Loviturile în clădirile inamice aduc aur: 5 la fiecare 100 de daune pentru fiecare nivel de Forged Weapons de peste Trade Routes (ori pradă, ori comerț) | Raidurile după pradă: în 845, la Paris, regele francilor a scăpat de ei cu [7.000 de livre](https://www.fordham.edu/halsall/source/843bertin.asp) |
+| Egyptians | economie (*Economy*) | Gold of Valor | Fiecare nivel de Trade Routes aduce cu 20% mai mult aur pentru fiecare unitate inamică ucisă | „Aurul vitejiei”, cu care faraonul își răsplătea ostașii pentru dușmanii uciși; l-a primit și [Ahmose, fiul lui Ebana](https://en.wikipedia.org/wiki/Ahmose,_son_of_Ebana) |
+| Vikings | atac (*Attack*) | Plunder | Loviturile în clădirile inamice aduc aur: 20 la fiecare 1.000 de daune pentru fiecare nivel de Forged Weapons de peste Trade Routes (ori pradă, ori comerț) | Raidurile după pradă: în 845, la Paris, regele francilor a scăpat de ei cu [7.000 de livre](https://www.fordham.edu/halsall/source/843bertin.asp) |
 
 Cifrele sunt la fiecare imperiu, în `src/game/civs.ts` (`specialty`), iar regulile în `src/game/specialties.ts`.
 

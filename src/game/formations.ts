@@ -92,7 +92,7 @@ export const FORMATION_EVENT = {
  * Aurul oferit în locul formației; crește cu numărul valului la care apare evenimentul. Cât face o formație s-a măsurat
  * în meciuri între calculatoare: cu mult mai puțin aur, cine îl alege pierde aproape sigur.
  */
-const WAR_CHEST = { base: 500, perWave: 200 };
+const WAR_CHEST = { base: 1400, perWave: 150 };
 
 export function formationGold(wave: number): number {
   return WAR_CHEST.base + WAR_CHEST.perWave * wave;

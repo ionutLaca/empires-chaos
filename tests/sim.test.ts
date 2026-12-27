@@ -603,7 +603,7 @@ describe('mișcarea unităților', () => {
       expect(u.maxHp).toBe(u.stats.hp);
     }
     for (const p of sim.players) {
-      expect(p.castle.maxHp).toBe(CASTLE.hp);
+      expect(p.castle.maxHp).toBe(CASTLE.hp * (1 + EFFECTS.fortifyHpPerLevel * p.levels.fortify));
       expect(sim.income(p.slot)).toBe(ECONOMY.baseIncome + ECONOMY.incomePerTrade * p.levels.trade);
     }
   });
@@ -2008,13 +2008,18 @@ describe('statisticile meciului', () => {
   it('se adună corect pe parcursul unui meci întreg', () => {
     const sim = match();
     expect(sim.isOver).toBe(true);
+    // Cine a ales aurul la evenimentul formațiilor l-a primit pe lângă ce a câștigat (nu se numără la „Gold earned”).
+    const events = sim.takeEvents();
+    const offered = events.find((e) => e.type === 'formationChoice')?.gold ?? 0;
+    const picks = events.find((e) => e.type === 'formationsChosen')?.picks;
     for (const p of sim.players) {
       const st = p.stats;
       const trained = Object.values(st.unitsTrained).reduce((a, b) => a + b, 0);
       expect(trained).toBeGreaterThan(0);
       expect(p.unitsLost).toBeLessThanOrEqual(trained);
-      // Aurul de acum = aurul de start + ce a câștigat - ce a cheltuit.
-      expect(p.gold).toBeCloseTo(ECONOMY.startGold + st.goldEarned - st.goldOnUpgrades - st.goldOnHeroes, 3);
+      // Aurul de acum = aurul de start + ce a câștigat (și cufărul ales) - ce a cheltuit.
+      const chest = picks?.[p.slot] === 'gold' ? offered : 0;
+      expect(p.gold).toBeCloseTo(ECONOMY.startGold + st.goldEarned + chest - st.goldOnUpgrades - st.goldOnHeroes, 3);
       expect(st.peakArmy).toBeGreaterThan(0);
     }
     // Fiecare unitate pierdută a fost ucisă de cineva; fiecare castel distrus, la fel.

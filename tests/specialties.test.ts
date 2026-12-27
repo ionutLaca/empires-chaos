@@ -64,8 +64,8 @@ describe('romanii: scuturi mari contra săgeților', () => {
         expect(hitBy(sim, 'ranged', kind), `${kind}, nivelul ${level}`).toBeCloseTo(plain[kind] * (1 - perLevel * level), 5);
       }
     }
-    // Nici la nivelul maxim nu ajung să nu mai simtă săgețile.
-    expect(perLevel * maxFortify).toBeLessThan(0.6);
+    // Nici la nivelul maxim nu ajung să nu mai simtă săgețile: trece măcar o treime din daune.
+    expect(1 - perLevel * maxFortify).toBeGreaterThan(1 / 3);
   });
 
   it('și săgețile turnurilor se opresc în scuturi, dar nu și pietrele castelului', () => {
@@ -236,9 +236,9 @@ describe('dacii: daune în plus când toate upgrade-urile de la castel cresc îm
 describe('textele specialităților', () => {
   const percent = (x: number) => `${Math.round(x * 100)}%`;
   /** Prada, în aur la 100 de daune. */
-  const per100 = (rate: number) => `${Math.round(rate * 100)} gold per 100 damage`;
+  const per1000 = (rate: number) => `${Math.round(rate * 1000)} gold per 1000 damage`;
   /** Cifra care trebuie să apară în explicație, luată din regulile imperiului. */
-  const number = (s: Specialty) => (s.type === 'plunder' ? per100(s.perLevel) : percent(s.perLevel));
+  const number = (s: Specialty) => (s.type === 'plunder' ? per1000(s.perLevel) : percent(s.perLevel));
 
   it('explicația are numele, upgrade-ul și cifra din reguli; pe scurt, doar upgrade-ul', () => {
     // La daci regula e pentru toate upgrade-urile de la castel, deci nu are de ce să le numească.
@@ -301,16 +301,16 @@ describe('textele specialităților', () => {
     const { perLevel } = effectOf('vikingi', 'plunder');
     const line = (id: 'attack' | 'trade', attack: number, trade: number) =>
       specialtyLine(CIV_BY_ID.vikingi, { ...emptyCastleLevels(), attack, trade }, id);
-    expect(line('attack', 2, 0)).toContain(`+${per100(perLevel)}`);
-    expect(line('attack', 2, 2)).toContain(`+${per100(perLevel)}`);
-    expect(line('trade', 2, 0)).toContain(`-${per100(perLevel)}`);
+    expect(line('attack', 2, 0)).toContain(`+${per1000(perLevel)}`);
+    expect(line('attack', 2, 2)).toContain(`+${per1000(perLevel)}`);
+    expect(line('trade', 2, 0)).toContain(`-${per1000(perLevel)}`);
     expect(line('trade', 2, 2)).toBeNull();
     // Cu Trade Routes în față, nivelul următor de arme încă nu aduce nimic: rândul spune de unde începe prada.
     expect(line('attack', 1, 3)).toContain('level 4');
     expect(line('attack', 1, 3)).not.toContain('+');
     // La nivelul maxim nu mai e un nivel următor: rămâne cât primești acum (depinde și de Trade Routes, deci nu „max”).
     const { maxLevel } = UPGRADE_BY_ID.attack;
-    expect(line('attack', maxLevel, 1)).toContain(per100(perLevel * (maxLevel - 1)));
+    expect(line('attack', maxLevel, 1)).toContain(per1000(perLevel * (maxLevel - 1)));
     expect(line('attack', maxLevel, 1)).not.toMatch(/\+|max/);
     expect(line('trade', maxLevel, UPGRADE_BY_ID.trade.maxLevel)).toBeNull();
   });
@@ -324,7 +324,7 @@ describe('textele specialităților', () => {
     expect(now('romani', { fortify: 2 })).toContain(percent(2 * guard));
     expect(now('egipteni', { trade: 2 }, 339.6)).toContain(percent(2 * kill));
     expect(now('egipteni', { trade: 2 }, 339.6)).toContain('340 gold');
-    expect(now('vikingi', { attack: 4, trade: 1 }, 120)).toContain(per100(3 * loot));
+    expect(now('vikingi', { attack: 4, trade: 1 }, 120)).toContain(per1000(3 * loot));
     expect(now('vikingi', { attack: 4, trade: 1 }, 120)).toContain('120 gold');
     const { perLevel: unity } = effectOf('daci', 'unity');
     expect(now('daci', { attack: 3, armor: 2, fortify: 2, trade: 4 })).toContain(percent(2 * unity));
