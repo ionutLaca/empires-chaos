@@ -346,7 +346,8 @@ Ca jocul să nu fie decis prea devreme, cine o ia mult înaintea celorlalți dev
   și experiență pe măsură.
 - Un nivel cade doar când avansul scade clar sub prag (cu 0,1 sub el), ca monumentul să nu apară și să dispară
   întruna; când ceilalți îl ajung, monumentul se scufundă. Un imperiu eliminat nu are monument.
-- În meciurile între calculatoare, monumentul apare cam într-un meci din trei, la imperiul care domină clar.
+- În meciurile între calculatoare, monumentul apare cam în două din trei, de cele mai multe ori la egipteni sau la cine joacă
+  economic, fiindcă ei strâng cel mai mult aur; jumătate dintre cei care îl au pierd până la urmă meciul.
 - Constantele sunt în `src/game/config.ts` (`MONUMENT`).
 
 ### Evenimentul „Battle Formations”
