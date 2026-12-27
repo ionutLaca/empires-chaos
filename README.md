@@ -354,7 +354,9 @@ Ca jocul să nu fie decis prea devreme, cine o ia mult înaintea celorlalți dev
 Fără formație, fiecare unitate merge cu viteza ei, iar grupul se întinde pe culoar. În 80% din meciuri apare,
 o singură dată, evenimentul formațiilor: devreme (înaintea unuia din valurile 3–6) sau târziu (valurile 12–18).
 Jocul se oprește și fiecare jucător alege, într-un pop-up, una din variantele de mai jos. Jocul rămâne oprit până aleg toți
-(și în multiplayer); calculatoarele aleg pe loc, după personalitate.
+(și în multiplayer); calculatoarele aleg pe loc, după personalitate: agresivul Wedge, echilibratul Battle Line, defensivul
+Shield Wall, iar cel economic War Chest. La un eveniment târziu ia și el Battle Line: are deja aproape toate upgrade-urile,
+iar în lupta finală i-ar lipsi formația.
 
 | Alegere | Stil | Ce face |
 |---|---|---|
@@ -492,7 +494,7 @@ o atingi. Pe telefonul ținut pe lat, panoul stă în dreapta hărții, ca pe ca
 |---|---|---|---|---|---|---|
 | Romans | Legionary | Sagittarius | Haruspex | Equites (cavalry) | Onager | Armură foarte mare |
 | Dacians | Falx Warrior | Dacian Archer | Priest of Zalmoxis | Dacian Rider (cavalry) | Wolf Catapult | Daune mari corp la corp |
-| Egyptians | Khopesh Warrior | Egyptian Archer | Priest of Sekhmet | War Chariot (cavalry) | Sun Catapult | Arcași cu rază și daune mai mari |
+| Egyptians | Khopesh Warrior | Egyptian Archer | Priest of Sekhmet | War Chariot (cavalry) | Sun Catapult | Arcași care trag mai departe decât ceilalți |
 | Vikings | Berserker | Spear Thrower | Gothi | Huscarl (infantry) | Stone Thrower | Viață mare, atac rapid |
 | Atlanteans *(TEST)* | Titan Guard | Storm Caller | Oracle of Poseidon | Leviathan Knight (cavalry) | Tide Engine | Mult prea puternică, doar pentru testare |
 
@@ -504,9 +506,9 @@ a juca. Cuvântul de pe cardul lui din meniu îl spune, dar nu obligă pe nimeni
 | Imperiu | Se descurcă cel mai bine la | Specialitatea | Ce face | De unde vine |
 |---|---|---|---|---|
 | Romans | apărare (*Defense*) | Great Shields | Fiecare nivel de Fortify Castle micșorează cu 8% daunele pe care săgețile (ale arcașilor și ale turnurilor) le fac armatei | [Scutumul](https://en.wikipedia.org/wiki/Scutum), scutul mare al legionarilor, și *testudo*, formația în care îl lipeau de ale vecinilor |
-| Dacians | echilibru (*Balance*) | United Tribes | Cât timp cele patru upgrade-uri de la castel sunt la cel mult un nivel distanță unul de altul, fiecare costă cu 20% mai puțin (cele ajunse la nivelul maxim nu mai contează) | [Burebista](https://en.wikipedia.org/wiki/Burebista), primul rege care a unit triburile geto-dace |
+| Dacians | echilibru (*Balance*) | United Tribes | Toată armata face cu 8% mai multe daune pentru fiecare nivel la care au ajuns toate cele patru upgrade-uri de la castel (contează cel mai mic dintre ele) | [Burebista](https://en.wikipedia.org/wiki/Burebista), primul rege care a unit triburile geto-dace |
 | Egyptians | economie (*Economy*) | Gold of Valor | Fiecare nivel de Trade Routes aduce cu 6% mai mult aur pentru fiecare unitate inamică ucisă | „Aurul vitejiei”, cu care faraonul își răsplătea ostașii pentru dușmanii uciși; l-a primit și [Ahmose, fiul lui Ebana](https://en.wikipedia.org/wiki/Ahmose,_son_of_Ebana) |
-| Vikings | atac (*Attack*) | Plunder | Loviturile în clădirile inamice aduc aur: 2 la fiecare 100 de daune, pentru fiecare nivel de Forged Weapons | Raidurile după pradă: în 845, la Paris, regele francilor a scăpat de ei cu [7.000 de livre](https://www.fordham.edu/halsall/source/843bertin.asp) |
+| Vikings | atac (*Attack*) | Plunder | Loviturile în clădirile inamice aduc aur: 5 la fiecare 100 de daune pentru fiecare nivel de Forged Weapons de peste Trade Routes (ori pradă, ori comerț) | Raidurile după pradă: în 845, la Paris, regele francilor a scăpat de ei cu [7.000 de livre](https://www.fordham.edu/halsall/source/843bertin.asp) |
 
 Cifrele sunt la fiecare imperiu, în `src/game/civs.ts` (`specialty`), iar regulile în `src/game/specialties.ts`.
 
@@ -607,7 +609,7 @@ scripts/
 tests/
   sim.test.ts          simularea: luptă, economie, eroi, formații, AI
   priests.test.ts      preoții: valuri, vindecare, fulger, grindină, vrăjile trimise în multiplayer
-  specialties.test.ts  specialitățile imperiilor: scuturi, aur pentru ucideri, pradă, prețuri, textele lor
+  specialties.test.ts  specialitățile imperiilor: scuturi, aur pentru ucideri, pradă, unire, textele lor
   camera.test.ts       camera la începutul meciului, pentru fiecare poziție de pe hartă, butonul cu castelul și clădirile
                        tale apăsate pe hartă
   multiplayer.test.ts  camerele, cu clienți WebSocket adevărați

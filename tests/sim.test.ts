@@ -2125,6 +2125,17 @@ describe('evenimentul formațiilor de luptă', () => {
     expect(sim.time).toBeGreaterThan(time);
   });
 
+  it('la un eveniment târziu, calculatorul economic ia o formație: aurul îl ajută doar cât mai are ce cumpăra cu el', () => {
+    const picksAt = (wave: number) => {
+      const sim = eventSim(wave);
+      sim.wave = wave;
+      runToChoice(sim);
+      return sim.formationChoice!.picks;
+    };
+    expect(picksAt(FORMATION_EVENT.earlyWaves[1])).toEqual(['wedge', 'shieldWall', 'gold', null]);
+    expect(picksAt(FORMATION_EVENT.lateWaves[0])).toEqual(['wedge', 'shieldWall', 'line', null]);
+  });
+
   it('aurul crește cu valul la care apare evenimentul', () => {
     expect(formationGold(12)).toBeGreaterThan(formationGold(3));
   });

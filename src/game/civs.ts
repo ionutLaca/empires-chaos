@@ -200,7 +200,7 @@ const CIV_INPUTS: CivInput[] = [
     css: '#2e86de',
     bonus: 'Falx: devastating melee damage',
     // Burebista a fost primul rege care a unit triburile geto-dace: împreună erau puternice, dezbinate nu.
-    specialty: { type: 'unity', name: 'United Tribes', style: 'Balance', discount: 0.2 },
+    specialty: { type: 'unity', name: 'United Tribes', style: 'Balance', perLevel: 0.08 },
     units: {
       melee: melee({ name: 'Falx Warrior', model: 'infantry', hp: 215, damage: 25, armor: 1, attackCooldown: 1.0, range: 6, speed: SPEED.lightInfantry }),
       ranged: ranged({ name: 'Dacian Archer', model: 'archer', hp: 130, damage: 16, armor: 0, attackCooldown: 1.3, range: 150, speed: SPEED.archer }),
@@ -224,7 +224,7 @@ const CIV_INPUTS: CivInput[] = [
     name: 'Egyptians',
     color: 0xe1b12c,
     css: '#e1b12c',
-    bonus: 'Elite archers: longer range and more ranged damage',
+    bonus: 'Elite archers: longer range than anyone else',
     // Faraonul își răsplătea ostașii cu „aurul vitejiei” pentru dușmanii uciși (așa povestește Ahmose, fiul lui Ebana).
     specialty: { type: 'killGold', name: 'Gold of Valor', style: 'Economy', perLevel: 0.05 },
     units: {
@@ -252,7 +252,7 @@ const CIV_INPUTS: CivInput[] = [
     css: '#9b59b6',
     bonus: 'Berserkers: high health and fast attacks',
     // Raidurile vikinge trăiau din pradă: în 845, la Paris, regele francilor a scăpat de ei cu 7.000 de livre.
-    specialty: { type: 'plunder', name: 'Plunder', style: 'Attack', perLevel: 0.03 },
+    specialty: { type: 'plunder', name: 'Plunder', style: 'Attack', perLevel: 0.05 },
     units: {
       melee: melee({ name: 'Berserker', model: 'infantry', hp: 260, damage: 18, armor: 1, attackCooldown: 0.88, range: 6, speed: SPEED.lightInfantry }),
       ranged: ranged({ name: 'Spear Thrower', model: 'archer', hp: 150, damage: 17, armor: 1, attackCooldown: 1.4, range: 120, speed: SPEED.skirmisher }),

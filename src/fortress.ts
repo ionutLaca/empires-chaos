@@ -222,7 +222,7 @@ export class FortressPanel {
     ].join(' · ');
     const describe = info(`${def.describe(level, civ)}.`);
     card.show(
-      `${sim.upgradeCost(slot, def.id, lane) ?? def.cost(level)} g`,
+      `${def.cost(level)} g`,
       detail,
       needed === null ? describe : `First upgrade these barracks to Tier ${needed + 1}. Then: ${describe}`,
       sim.canBuy(slot, def.id, lane),

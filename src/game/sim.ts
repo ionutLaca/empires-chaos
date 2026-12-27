@@ -28,7 +28,7 @@ import {
   type CastleLevels,
   type UpgradeId,
 } from './economy';
-import { arrowDamageTaken, killGoldBonus, plunderRate, specialtyPrice } from './specialties';
+import { armyDamageBonus, arrowDamageTaken, killGoldBonus, plunderRate } from './specialties';
 import {
   CASTLE_POS,
   CENTER_NODE,
@@ -545,7 +545,7 @@ export class Simulation {
       const ai = this.makeAi(slot, p.personality);
       this.ais.push(ai);
       // Dacă omul iese chiar când se alege formația, calculatorul alege în locul lui (altfel jocul ar sta pe loc).
-      if (this.formationChoice && this.formationChoice.picks[slot] === null) this.chooseFormation(slot, ai.chooseFormation());
+      if (this.formationChoice && this.formationChoice.picks[slot] === null) this.chooseFormation(slot, ai.chooseFormation(this.wave));
     }
   }
 
@@ -558,7 +558,7 @@ export class Simulation {
     // Jucătorii eliminați nu mai au ce alege.
     this.formationChoice = { wave: this.wave, gold, picks: this.players.map((p) => (p.castle.alive ? null : 'gold')) };
     this.events.push({ type: 'formationChoice', wave: this.wave, gold });
-    for (const ai of this.ais) if (this.players[ai.slot].castle.alive) this.chooseFormation(ai.slot, ai.chooseFormation());
+    for (const ai of this.ais) if (this.players[ai.slot].castle.alive) this.chooseFormation(ai.slot, ai.chooseFormation(this.wave));
   }
 
   /** Alegerea unui jucător la evenimentul formațiilor. Întoarce false dacă nu se poate (nu e eveniment, a ales deja). */
@@ -660,9 +660,7 @@ export class Simulation {
     const level = this.upgradeLevel(slot, id, lane);
     if (!this.players[slot].castle.alive || this.isOver || level >= def.maxLevel) return null;
     if (isBarracksUpgrade(id) && !this.barracksOf(slot, lane)?.alive) return null;
-    if (this.upgradeLocked(slot, id, lane) !== null) return null;
-    const { civ, levels } = this.players[slot];
-    return specialtyPrice(civ, levels, id, def.cost(level));
+    return this.upgradeLocked(slot, id, lane) === null ? def.cost(level) : null;
   }
 
   /**
@@ -1101,11 +1099,12 @@ export class Simulation {
     return true;
   }
 
-  /** Daunele unei unități, cu upgrade-ul „Forged Weapons” (se aplică și unităților deja pe hartă) și nivelul eroului. */
+  /** Daunele unei unități, cu upgrade-ul „Forged Weapons” (se aplică și unităților deja pe hartă), unirea dacilor și nivelul eroului. */
   unitDamage(u: Unit): number {
     const p = this.players[u.owner];
     const level = u.kind === 'hero' ? heroDamageFactor(p.heroLevel) : 1;
-    return u.stats.damage * (1 + EFFECTS.attackPerLevel * p.levels.attack) * this.mods(u).damageMult * level;
+    const upgrades = 1 + EFFECTS.attackPerLevel * p.levels.attack + armyDamageBonus(p.civ, p.levels);
+    return u.stats.damage * upgrades * this.mods(u).damageMult * level;
   }
 
   /** Armura unei entități; la unități include upgrade-ul „Tempered Armor”. */

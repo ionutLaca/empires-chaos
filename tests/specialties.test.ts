@@ -1,10 +1,10 @@
 // Specialitatea fiecărui imperiu: ce primește în plus, doar el, de la un upgrade de la castel. Romanii (apărare): scuturi
 // mari care apără armata de săgeți; egiptenii (economie): aur în plus la fiecare unitate ucisă; vikingii (atac): pradă din
-// clădirile inamice; dacii (echilibru): upgrade-uri mai ieftine la castel cât timp le țin pe toate la același nivel.
+// clădirile inamice; dacii (echilibru): daune în plus pentru fiecare nivel la care au ajuns toate upgrade-urile de la castel.
 import { describe, expect, it } from 'vitest';
 import { CIV_BY_ID, PLAYABLE_CIVS, type CivId } from '../src/game/civs';
 import { SIM_DT } from '../src/game/config';
-import { ECONOMY, UPGRADE_BY_ID, emptyCastleLevels } from '../src/game/economy';
+import { ECONOMY, EFFECTS, UPGRADE_BY_ID, emptyCastleLevels } from '../src/game/economy';
 import { describeSpecialty, specialtyLine, specialtyNow, specialtySummary, type Specialty } from '../src/game/specialties';
 import { Simulation, type Unit } from '../src/game/sim';
 import { encodeSnapshot, packSnapshot, unpackSnapshot } from '../src/net/protocol';
@@ -154,9 +154,10 @@ describe('vikingii: pradă din clădirile inamice', () => {
   const { perLevel } = effectOf('vikingi', 'plunder');
 
   /** Aurul primit pentru o lovitură într-un turn (care nu cade) și cât a pierdut turnul. */
-  const raid = (civ: CivId, attack: number) => {
+  const raid = (civ: CivId, attack: number, trade = 0) => {
     const sim = quietMatch(civ);
     sim.players[0].levels.attack = attack;
+    sim.players[0].levels.trade = trade;
     const [tower] = sim.players[1].towers;
     const soldier = sim.spawnUnit(0, 'melee', tower.x, tower.y + tower.radius + 8);
     soldier.cooldown = 0;
@@ -165,13 +166,25 @@ describe('vikingii: pradă din clădirile inamice', () => {
     return { gold, damage: tower.maxHp - tower.hp };
   };
 
-  it('fiecare lovitură într-o clădire aduce aur, după nivelul de Forged Weapons', () => {
-    for (const level of [1, 4]) {
+  it('fiecare lovitură într-o clădire aduce aur, pentru fiecare nivel de Forged Weapons', () => {
+    for (const level of [1, 4, 9]) {
       const { gold, damage } = raid('vikingi', level);
       expect(gold, `nivelul ${level}`).toBeCloseTo(damage * perLevel * level, 5);
     }
     expect(raid('vikingi', 0).gold).toBeCloseTo(0, 5);
     expect(raid('daci', 4).gold).toBeCloseTo(0, 5);
+  });
+
+  it('contează doar nivelurile de peste Trade Routes: cine face comerț pradă mai puțin', () => {
+    for (const [attack, trade, counted] of [
+      [6, 1, 5],
+      [6, 4, 2],
+      [3, 3, 0],
+      [2, 5, 0],
+    ]) {
+      const { gold, damage } = raid('vikingi', attack, trade);
+      expect(gold, `Forged Weapons ${attack}, Trade Routes ${trade}`).toBeCloseTo(damage * perLevel * counted, 5);
+    }
   });
 
   it('prada vine doar din viața luată: ultima lovitură nu aduce mai mult decât a mai rămas din clădire', () => {
@@ -186,56 +199,36 @@ describe('vikingii: pradă din clădirile inamice', () => {
   });
 });
 
-describe('dacii: upgrade-uri mai ieftine la castel cât timp niciunul nu rămâne în urmă', () => {
-  const { discount } = effectOf('daci', 'unity');
+describe('dacii: daune în plus când toate upgrade-urile de la castel cresc împreună', () => {
+  const { perLevel } = effectOf('daci', 'unity');
   const IDS = ['attack', 'armor', 'fortify', 'trade'] as const;
-  const full = (sim: Simulation) => IDS.map((id) => UPGRADE_BY_ID[id].cost(sim.players[0].levels[id]));
-  const paid = (sim: Simulation) => IDS.map((id) => sim.upgradeCost(0, id));
-  /** Prețurile cu reducere, rotunjite la 5, ca toate prețurile din joc. */
-  const reduced = (sim: Simulation) => full(sim).map((cost) => Math.round((cost * (1 - discount)) / 5) * 5);
 
-  it('cât timp cele patru sunt la cel mult un nivel distanță, fiecare costă mai puțin; altfel, prețul întreg', () => {
-    const sim = quietMatch('daci');
-    const { levels } = sim.players[0];
-    const together = [[0, 0, 0, 0], [1, 0, 0, 0], [1, 1, 1, 1], [3, 2, 3, 2]];
-    const apart = [[2, 0, 0, 0], [2, 1, 1, 0], [3, 3, 1, 3]];
-    for (const [attack, armor, fortify, trade] of together) {
-      Object.assign(levels, { attack, armor, fortify, trade });
-      expect(paid(sim), JSON.stringify(levels)).toEqual(reduced(sim));
+  /** De câte ori sunt mai mari daunele unui soldat decât fără niciun upgrade. */
+  const power = (civ: CivId, levels: readonly number[], kind: 'melee' | 'ranged' | 'hero' = 'melee') => {
+    const sim = quietMatch(civ);
+    IDS.forEach((id, i) => (sim.players[0].levels[id] = levels[i]));
+    const u = sim.spawnUnit(0, kind, 900, 900);
+    return sim.unitDamage(u) / u.stats.damage;
+  };
+
+  it('contează cel mai mic dintre cele patru niveluri, pentru toată armata', () => {
+    for (const [levels, together] of [
+      [[0, 0, 0, 0], 0],
+      [[3, 3, 3, 0], 0],
+      [[1, 1, 1, 1], 1],
+      [[4, 2, 3, 5], 2],
+      [[10, 10, 5, 5], 5],
+    ] as const) {
+      const weapons = 1 + EFFECTS.attackPerLevel * levels[0];
+      for (const kind of ['melee', 'ranged', 'hero'] as const) {
+        expect(power('daci', levels, kind), `${kind}, ${levels}`).toBeCloseTo(weapons + perLevel * together, 5);
+      }
     }
-    for (const [attack, armor, fortify, trade] of apart) {
-      Object.assign(levels, { attack, armor, fortify, trade });
-      expect(paid(sim), JSON.stringify(levels)).toEqual(full(sim));
-    }
-    expect(discount).toBeGreaterThan(0);
   });
 
-  it('cele ajunse la nivelul maxim nu mai contează: nu au cum să țină pasul', () => {
-    const sim = quietMatch('daci');
-    const { levels } = sim.players[0];
-    const [fortify, trade] = [UPGRADE_BY_ID.fortify.maxLevel, UPGRADE_BY_ID.trade.maxLevel];
-    Object.assign(levels, { attack: 8, armor: 7, fortify, trade });
-    expect(sim.upgradeCost(0, 'attack')).toBeLessThan(UPGRADE_BY_ID.attack.cost(8));
-    expect(sim.upgradeCost(0, 'armor')).toBeLessThan(UPGRADE_BY_ID.armor.cost(7));
-    Object.assign(levels, { attack: 8, armor: 6 });
-    expect(sim.upgradeCost(0, 'armor')).toBe(UPGRADE_BY_ID.armor.cost(6));
-    // Nici Fortify Castle dus până la capăt nu îi strică.
-    Object.assign(levels, { attack: 1, armor: 1, fortify, trade: 1 });
-    expect(sim.upgradeCost(0, 'trade')).toBeLessThan(UPGRADE_BY_ID.trade.cost(1));
-  });
-
-  it('chiar atât plătește; barăcile și celelalte imperii au prețul întreg', () => {
-    const sim = quietMatch('daci');
-    const me = sim.players[0];
-    const cost = sim.upgradeCost(0, 'armor')!;
-    me.gold = cost;
-    expect(sim.buy(0, 'armor')).toBe(true);
-    expect(me.gold).toBe(0);
-    expect(me.stats.goldOnUpgrades).toBe(cost);
-    const [{ lane }] = me.barracks;
-    for (const id of ['tier', 'levy'] as const) expect(sim.upgradeCost(0, id, lane), id).toBe(UPGRADE_BY_ID[id].cost(0));
-    for (const slot of [1, 2, 3]) {
-      for (const id of IDS) expect(sim.upgradeCost(slot, id), sim.players[slot].civ.id).toBe(UPGRADE_BY_ID[id].cost(0));
+  it('celelalte imperii nu îl au: la ele lovesc mai tare doar armele', () => {
+    for (const { id } of PLAYABLE_CIVS.filter((c) => c.id !== 'daci')) {
+      expect(power(id, [4, 4, 4, 4]), id).toBeCloseTo(1 + EFFECTS.attackPerLevel * 4, 5);
     }
   });
 });
@@ -245,7 +238,7 @@ describe('textele specialităților', () => {
   /** Prada, în aur la 100 de daune. */
   const per100 = (rate: number) => `${Math.round(rate * 100)} gold per 100 damage`;
   /** Cifra care trebuie să apară în explicație, luată din regulile imperiului. */
-  const number = (s: Specialty) => (s.type === 'unity' ? percent(s.discount) : s.type === 'plunder' ? per100(s.perLevel) : percent(s.perLevel));
+  const number = (s: Specialty) => (s.type === 'plunder' ? per100(s.perLevel) : percent(s.perLevel));
 
   it('explicația are numele, upgrade-ul și cifra din reguli; pe scurt, doar upgrade-ul', () => {
     // La daci regula e pentru toate upgrade-urile de la castel, deci nu are de ce să le numească.
@@ -257,6 +250,8 @@ describe('textele specialităților', () => {
       expect(describeSpecialty(civ), civ.id).toContain(number(s));
       expect(specialtySummary(civ), civ.id).toContain(upgrade);
     }
+    // La vikingi mai contează un upgrade, care o slăbește.
+    for (const text of [describeSpecialty(CIV_BY_ID.vikingi), specialtySummary(CIV_BY_ID.vikingi)]) expect(text).toContain('Trade Routes');
   });
 
   it('la castel, rândul apare doar pe upgrade-ul de care ține specialitatea', () => {
@@ -272,22 +267,52 @@ describe('textele specialităților', () => {
     expect(describeSpecialty(CIV_BY_ID.atlanti)).toBe('');
   });
 
-  it('rândul dacilor spune când reducerea e activă, exact cât timp prețul e mai mic', () => {
-    const sim = quietMatch('daci');
-    const { civ, levels } = sim.players[0];
-    for (const [attack, armor, fortify, trade] of [[0, 0, 0, 0], [1, 0, 1, 0], [2, 0, 1, 1], [5, 5, 3, 5], [2, 2, 5, 1]]) {
-      Object.assign(levels, { attack, armor, fortify, trade });
-      for (const id of ['attack', 'armor', 'fortify', 'trade'] as const) {
-        const cost = sim.upgradeCost(0, id);
-        // La nivelul maxim nu mai e nimic de cumpărat, deci nici de spus.
-        const cheaper = cost === null ? null : cost < UPGRADE_BY_ID[id].cost(levels[id]);
-        const line = specialtyLine(civ, levels, id);
-        expect(line && /\bnow\b/.test(line), `${id} la ${[attack, armor, fortify, trade]}`).toBe(cheaper);
-      }
+  it('rândul dacilor stă pe upgrade-urile rămase în urmă, cele care țin bonusul pe loc', () => {
+    const { perLevel } = effectOf('daci', 'unity');
+    const rows = (...[attack, armor, fortify, trade]: number[]) => {
+      const levels = { attack, armor, fortify, trade };
+      return (['attack', 'armor', 'fortify', 'trade'] as const).flatMap((id) => {
+        const line = specialtyLine(CIV_BY_ID.daci, levels, id);
+        return line === null ? [] : [[id, line] as const];
+      });
+    };
+    expect(rows(0, 0, 0, 0).map(([id]) => id)).toEqual(['attack', 'armor', 'fortify', 'trade']);
+    expect(rows(3, 1, 2, 1).map(([id]) => id)).toEqual(['armor', 'trade']);
+    for (const [, line] of rows(3, 1, 2, 1)) {
+      expect(line).toContain(percent(perLevel));
+      expect(line).toContain('level 2');
     }
-    // Cât nu are reducerea, cele rămase în urmă o spun altfel decât cele care le așteaptă.
-    Object.assign(levels, { attack: 3, armor: 3, fortify: 1, trade: 3 });
-    expect(specialtyLine(civ, levels, 'fortify')).not.toBe(specialtyLine(civ, levels, 'attack'));
+    // Când Fortify Castle și Trade Routes sunt la maxim, bonusul nu mai are cum să crească: rândul spune cât e.
+    const { maxLevel } = UPGRADE_BY_ID.trade;
+    const done = rows(9, 8, maxLevel, maxLevel);
+    expect(done.map(([id]) => id)).toEqual(['fortify', 'trade']);
+    for (const [, line] of done) expect(line).toContain(`${percent(perLevel * maxLevel)} damage`);
+  });
+
+  it('pe un card ajuns la nivelul maxim, rândul spune cât primești cu totul', () => {
+    const maxed = { attack: 10, armor: 10, fortify: 5, trade: 5 };
+    const { perLevel: guard } = effectOf('romani', 'arrowGuard');
+    const { perLevel: kill } = effectOf('egipteni', 'killGold');
+    expect(specialtyLine(CIV_BY_ID.romani, maxed, 'fortify')).toContain(percent(5 * guard));
+    expect(specialtyLine(CIV_BY_ID.egipteni, maxed, 'trade')).toContain(percent(5 * kill));
+  });
+
+  it('rândul vikingilor stă și pe Trade Routes, cât are ce scădea din pradă', () => {
+    const { perLevel } = effectOf('vikingi', 'plunder');
+    const line = (id: 'attack' | 'trade', attack: number, trade: number) =>
+      specialtyLine(CIV_BY_ID.vikingi, { ...emptyCastleLevels(), attack, trade }, id);
+    expect(line('attack', 2, 0)).toContain(`+${per100(perLevel)}`);
+    expect(line('attack', 2, 2)).toContain(`+${per100(perLevel)}`);
+    expect(line('trade', 2, 0)).toContain(`-${per100(perLevel)}`);
+    expect(line('trade', 2, 2)).toBeNull();
+    // Cu Trade Routes în față, nivelul următor de arme încă nu aduce nimic: rândul spune de unde începe prada.
+    expect(line('attack', 1, 3)).toContain('level 4');
+    expect(line('attack', 1, 3)).not.toContain('+');
+    // La nivelul maxim nu mai e un nivel următor: rămâne cât primești acum (depinde și de Trade Routes, deci nu „max”).
+    const { maxLevel } = UPGRADE_BY_ID.attack;
+    expect(line('attack', maxLevel, 1)).toContain(per100(perLevel * (maxLevel - 1)));
+    expect(line('attack', maxLevel, 1)).not.toMatch(/\+|max/);
+    expect(line('trade', maxLevel, UPGRADE_BY_ID.trade.maxLevel)).toBeNull();
   });
 
   it('„Now” arată cât primește acum: procentul din reguli și aurul adus până acum', () => {
@@ -299,17 +324,13 @@ describe('textele specialităților', () => {
     expect(now('romani', { fortify: 2 })).toContain(percent(2 * guard));
     expect(now('egipteni', { trade: 2 }, 339.6)).toContain(percent(2 * kill));
     expect(now('egipteni', { trade: 2 }, 339.6)).toContain('340 gold');
-    expect(now('vikingi', { attack: 3 }, 120)).toContain(per100(3 * loot));
-    expect(now('vikingi', { attack: 3 }, 120)).toContain('120 gold');
-    // Dacii au reducerea de la început; dacă o pierd, află ce upgrade-uri au rămas în urmă.
-    const { discount } = effectOf('daci', 'unity');
-    expect(now('daci', {})).toContain(percent(discount));
-    const lost = now('daci', { attack: 3, armor: 2, fortify: 1 });
-    expect(lost).not.toContain(percent(discount));
-    expect(lost).toContain('Fortify Castle and Trade Routes');
-    expect(lost).not.toContain('Tempered Armor');
-    // Celelalte, până nu cumpără upgrade-ul, nu au ce arăta.
-    for (const id of ['romani', 'egipteni', 'vikingi', 'atlanti'] as CivId[]) expect(now(id, {}), id).toBe('');
+    expect(now('vikingi', { attack: 4, trade: 1 }, 120)).toContain(per100(3 * loot));
+    expect(now('vikingi', { attack: 4, trade: 1 }, 120)).toContain('120 gold');
+    const { perLevel: unity } = effectOf('daci', 'unity');
+    expect(now('daci', { attack: 3, armor: 2, fortify: 2, trade: 4 })).toContain(percent(2 * unity));
+    // Până nu cumpără upgrade-ul de care ține (dacii, pe toate patru), nu au ce arăta.
+    for (const id of ['romani', 'daci', 'egipteni', 'vikingi', 'atlanti'] as CivId[]) expect(now(id, {}), id).toBe('');
+    expect(now('daci', { attack: 3, armor: 2, fortify: 2 })).toBe('');
   });
 });
 

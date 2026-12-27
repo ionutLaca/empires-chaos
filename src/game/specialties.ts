@@ -13,15 +13,16 @@ export type PlayStyle = 'Defense' | 'Economy' | 'Attack' | 'Balance';
  * - `arrowGuard`: fiecare nivel de „Fortify Castle” micșorează cu `perLevel` daunele pe care săgețile (ale arcașilor și
  *   ale turnurilor) le fac armatei;
  * - `killGold`: fiecare nivel de „Trade Routes” mărește cu `perLevel` aurul primit pentru unitățile inamice ucise;
- * - `plunder`: loviturile în clădirile inamice aduc aur: `perLevel` din daune, pentru fiecare nivel de „Forged Weapons”;
- * - `unity`: cât timp cele patru upgrade-uri de la castel sunt la cel mult un nivel distanță unul de altul, fiecare costă
- *   cu `discount` mai puțin (cele ajunse la nivelul maxim nu mai contează).
+ * - `plunder`: loviturile în clădirile inamice aduc aur: `perLevel` din daune, pentru fiecare nivel de „Forged Weapons” de
+ *   peste „Trade Routes” (ori pradă, ori comerț: altfel prada îi ajuta mai mult pe cei care strâng aur decât pe cei care atacă);
+ * - `unity`: toată armata face cu `perLevel` mai multe daune pentru fiecare nivel la care au ajuns toate cele patru
+ *   upgrade-uri de la castel (contează cel mai mic dintre ele).
  */
 export type Specialty = { name: string; style: PlayStyle } & (
   | { type: 'arrowGuard'; perLevel: number }
   | { type: 'killGold'; perLevel: number }
   | { type: 'plunder'; perLevel: number }
-  | { type: 'unity'; discount: number }
+  | { type: 'unity'; perLevel: number }
 );
 
 // ------------------------------------------------------------------ efectele (le folosesc și simularea, și textele)
@@ -38,24 +39,19 @@ export function killGoldBonus({ specialty: s }: CivDef, levels: CastleLevels): n
 
 /** Cât aur aduce fiecare punct de viață luat unei clădiri inamice. */
 export function plunderRate({ specialty: s }: CivDef, levels: CastleLevels): number {
-  return s?.type === 'plunder' ? s.perLevel * levels.attack : 0;
+  return s?.type === 'plunder' ? s.perLevel * Math.max(0, levels.attack - levels.trade) : 0;
 }
 
-const isCastleUpgrade = (id: UpgradeId): id is CastleUpgradeId => UPGRADE_BY_ID[id].at === 'castle';
-const CASTLE_UPGRADES = UPGRADES.map((u) => u.id).filter(isCastleUpgrade);
-const maxed = (levels: CastleLevels, id: CastleUpgradeId) => levels[id] >= UPGRADE_BY_ID[id].maxLevel;
+/** Upgrade-urile de la castel, cele care trebuie să crească împreună la daci. */
+const CASTLE_UPGRADES = UPGRADES.map((u) => u.id).filter((id): id is CastleUpgradeId => UPGRADE_BY_ID[id].at === 'castle');
+/** Până la ce nivel pot ajunge toate: cât are cel mai scurt dintre ele. */
+const ALL_MAXED = Math.min(...CASTLE_UPGRADES.map((id) => UPGRADE_BY_ID[id].maxLevel));
+/** Nivelul la care au ajuns toate upgrade-urile de la castel. */
+const reachedByAll = (levels: CastleLevels) => Math.min(...CASTLE_UPGRADES.map((id) => levels[id]));
 
-/** Upgrade-urile de la castel rămase cu mai mult de un nivel în urmă. Cât timp nu e niciunul, dacii le plătesc pe toate mai ieftin. */
-function laggingUpgrades(levels: CastleLevels): CastleUpgradeId[] {
-  const open = CASTLE_UPGRADES.filter((id) => !maxed(levels, id));
-  const top = Math.max(...open.map((id) => levels[id]));
-  return open.filter((id) => levels[id] < top - 1);
-}
-
-/** Prețul unui upgrade care pentru celelalte imperii costă `cost` (rotunjit la 5, ca toate prețurile). */
-export function specialtyPrice({ specialty: s }: CivDef, levels: CastleLevels, id: UpgradeId, cost: number): number {
-  if (s?.type !== 'unity' || !isCastleUpgrade(id) || laggingUpgrades(levels).length > 0) return cost;
-  return Math.round((cost * (1 - s.discount)) / 5) * 5;
+/** Cu cât mai multe daune face toată armata (0.1 = +10%, ca un nivel de „Forged Weapons”). */
+export function armyDamageBonus({ specialty: s }: CivDef, levels: CastleLevels): number {
+  return s?.type === 'unity' ? s.perLevel * reachedByAll(levels) : 0;
 }
 
 // ------------------------------------------------------------------ textele (în engleză, ca tot jocul)
@@ -66,8 +62,6 @@ const per100 = (rate: number) => `${Math.round(rate * 100)} gold per 100 damage`
 const FORTIFY = UPGRADE_BY_ID.fortify.name;
 const TRADE = UPGRADE_BY_ID.trade.name;
 const WEAPONS = UPGRADE_BY_ID.attack.name;
-/** „A”, „A and B”, „A, B and C”. */
-const listNames = (ids: UpgradeId[]) => ids.map((id) => UPGRADE_BY_ID[id].name).join(', ').replace(/, ([^,]*)$/, ' and $1');
 
 /** Pe scurt, pentru meniu și lobby: ce upgrade o întărește și ce aduce. */
 export function specialtySummary({ specialty: s }: CivDef): string {
@@ -77,9 +71,9 @@ export function specialtySummary({ specialty: s }: CivDef): string {
     case 'killGold':
       return `${TRADE} also bring more gold for every kill`;
     case 'plunder':
-      return `${WEAPONS} also bring gold for hitting enemy buildings`;
+      return `Hitting enemy buildings brings gold: more with ${WEAPONS}, less with ${TRADE}`;
     case 'unity':
-      return `Castle upgrades cost ${percent(s.discount)} less while all four stay close in level`;
+      return 'Your army hits harder as all four castle upgrades rise together';
     default:
       return '';
   }
@@ -93,9 +87,9 @@ export function describeSpecialty({ specialty: s }: CivDef): string {
     case 'killGold':
       return `Each level of ${TRADE} also brings ${percent(s.perLevel)} more gold for every enemy unit you kill.`;
     case 'plunder':
-      return `Hitting enemy buildings brings gold: ${per100(s.perLevel)} for each level of ${WEAPONS}.`;
+      return `Hitting enemy buildings brings gold: ${per100(s.perLevel)} for each level of ${WEAPONS} above your ${TRADE}.`;
     case 'unity':
-      return `Every castle upgrade costs ${percent(s.discount)} less while the four of them are within one level of each other (fully upgraded ones no longer count).`;
+      return `Your whole army deals ${percent(s.perLevel)} more damage for each level that all four castle upgrades have reached.`;
     default:
       return '';
   }
@@ -105,21 +99,38 @@ export function describeSpecialty({ specialty: s }: CivDef): string {
 export const STYLE_TIPS: Record<PlayStyle, string> = {
   Defense: 'Hold out, then strike back at worn-out enemies.',
   Economy: 'Get rich first, then outspend everyone.',
-  Attack: 'Attack early, before the others grow strong.',
-  Balance: 'Raise all four together, and none of them costs you the full price.',
+  Attack: 'Raid instead of trading, before the others grow strong.',
+  Balance: 'Raise all four together: the lowest one sets your bonus.',
 };
 
-/** Rândul de pe cardul unui upgrade de la castel: ce mai aduce el, în plus, imperiului; null dacă nu ține de specialitate. */
+/**
+ * Rândul de pe cardul unui upgrade de la castel: ce mai aduce imperiului nivelul următor sau, dacă de aici nu mai crește,
+ * cât a adus cu totul; null dacă upgrade-ul nu ține de specialitate.
+ */
 export function specialtyLine(civ: CivDef, levels: CastleLevels, id: UpgradeId): string | null {
   const { specialty: s } = civ;
-  if (s?.type === 'arrowGuard' && id === 'fortify') return `${s.name}: ${percent(s.perLevel)} less damage from arrows`;
-  if (s?.type === 'killGold' && id === 'trade') return `${s.name}: +${percent(s.perLevel)} gold for every kill`;
-  if (s?.type === 'plunder' && id === 'attack') return `${s.name}: +${per100(s.perLevel)} to buildings`;
-  if (s?.type === 'unity' && isCastleUpgrade(id) && !maxed(levels, id)) {
-    const off = `${percent(s.discount)} off`;
-    const lagging = laggingUpgrades(levels);
-    if (lagging.length === 0) return `${s.name}: ${off} now`;
-    return lagging.includes(id) ? `Raise this for ${off} on all four` : `${off} once the others catch up`;
+  const maxed = levels[id as CastleUpgradeId] >= UPGRADE_BY_ID[id].maxLevel;
+  if (s?.type === 'arrowGuard' && id === 'fortify') {
+    return maxed ? `${s.name}: ${percent(1 - arrowDamageTaken(civ, levels))} less damage from arrows (max)` : `${s.name}: ${percent(s.perLevel)} less damage from arrows`;
+  }
+  if (s?.type === 'killGold' && id === 'trade') {
+    return maxed ? `${s.name}: +${percent(killGoldBonus(civ, levels))} gold for every kill (max)` : `${s.name}: +${percent(s.perLevel)} gold for every kill`;
+  }
+  if (s?.type === 'plunder' && id === 'attack') {
+    if (maxed) return `${s.name}: ${per100(plunderRate(civ, levels))} to buildings`;
+    // Cu „Trade Routes” în față, nivelul următor încă nu aduce nimic.
+    if (levels.attack < levels.trade) return `${s.name}: starts at level ${levels.trade + 1}, above your ${TRADE}`;
+    return `${s.name}: +${per100(s.perLevel)} to buildings`;
+  }
+  if (s?.type === 'plunder' && id === 'trade') {
+    return !maxed && levels.attack > levels.trade ? `${s.name}: -${per100(s.perLevel)} to buildings` : null;
+  }
+  if (s?.type === 'unity' && UPGRADE_BY_ID[id].at === 'castle') {
+    // Doar pe cele rămase în urmă: ele țin bonusul pe loc.
+    const reached = reachedByAll(levels);
+    if (levels[id as CastleUpgradeId] > reached) return null;
+    if (reached < ALL_MAXED) return `${s.name}: +${percent(s.perLevel)} damage once all four reach level ${reached + 1}`;
+    return `${s.name}: +${percent(armyDamageBonus(civ, levels))} damage (max)`;
   }
   return null;
 }
@@ -130,11 +141,10 @@ export function specialtyNow(p: { civ: CivDef; levels: CastleLevels; stats: { sp
   const guard = 1 - arrowDamageTaken(p.civ, p.levels);
   const kill = killGoldBonus(p.civ, p.levels);
   const loot = plunderRate(p.civ, p.levels);
+  const unity = armyDamageBonus(p.civ, p.levels);
   if (guard > 0) return `Now: ${percent(guard)} less.`;
   if (kill > 0) return `Now: +${percent(kill)}, ${soFar}.`;
   if (loot > 0) return `Now: ${per100(loot)}, ${soFar}.`;
-  const { specialty: s } = p.civ;
-  if (s?.type !== 'unity') return '';
-  const lagging = laggingUpgrades(p.levels);
-  return lagging.length === 0 ? `Now: ${percent(s.discount)} less.` : `Now: full price, until you raise ${listNames(lagging)}.`;
+  if (unity > 0) return `Now: +${percent(unity)}.`;
+  return '';
 }

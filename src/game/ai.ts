@@ -3,7 +3,7 @@
 // Nu trișează: are același aur, aceleași prețuri și aceleași unități ca jucătorul uman.
 
 import { CASTLE_WRATH, WAVE_INTERVAL } from './config';
-import type { FormationPick } from './formations';
+import { FORMATION_EVENT, type FormationPick } from './formations';
 import { UPGRADE_BY_ID, isBarracksUpgrade, type BarracksUpgradeId, type UpgradeId } from './economy';
 import { HERO } from './heroes';
 import { CASTLE_POS, NODES, laneRoute, laneTargets } from './map';
@@ -245,11 +245,13 @@ export class AiPlayer {
   }
 
   /**
-   * Ce alege la evenimentul formațiilor, după personalitate: agresivul pana, defensivul zidul de scuturi,
-   * echilibratul linia de bătaie, iar cel economic ia aurul.
+   * Ce alege la evenimentul formațiilor de la valul `wave`, după personalitate: agresivul pana, defensivul zidul de
+   * scuturi, echilibratul linia de bătaie, iar cel economic ia aurul. La un eveniment târziu ia și el linia de bătaie:
+   * atunci mai are puține upgrade-uri de cumpărat, iar în lupta finală i-ar lipsi formația.
    */
-  chooseFormation(): FormationPick {
-    return FORMATION_BY_PERSONALITY[this.personality];
+  chooseFormation(wave: number): FormationPick {
+    const pick = FORMATION_BY_PERSONALITY[this.personality];
+    return pick === 'gold' && wave >= FORMATION_EVENT.lateWaves[0] ? 'line' : pick;
   }
 
   /**
