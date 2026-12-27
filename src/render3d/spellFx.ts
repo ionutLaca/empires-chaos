@@ -1,7 +1,6 @@
 import * as THREE from 'three';
-import { CAST_SECONDS, areaReach, type Simulation, type SpellCast, type Target } from '../game/sim';
+import { CAST_SECONDS, areaReach, type Building, type Simulation, type SpellCast, type Target } from '../game/sim';
 import type { Vec } from '../game/map';
-import { ROOF_TOP } from './castles';
 import { wx, wz } from './coords';
 import { glowColor } from './effects';
 import { merge } from './materials';
@@ -36,9 +35,6 @@ const HP_PER_CROSS = 10;
 const X_AXIS = new THREE.Vector3(1, 0, 0);
 const UPRIGHT = new THREE.Quaternion();
 
-/** La ce înălțime e lovită o țintă: capul unui soldat sau acoperișul unei clădiri. */
-const topOf = (t: Target): number => (t.isBuilding ? ROOF_TOP[t.type] : HEAD);
-
 /** Un număr între 0 și 1 care pare la întâmplare, dar e mereu același pentru aceleași valori (piesele nu tremură de la un cadru la altul). */
 function scatter(a: number, b: number): number {
   const x = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
@@ -71,7 +67,11 @@ export class SpellFx {
   private readonly b = new THREE.Vector3();
   private readonly dir = new THREE.Vector3();
 
-  constructor(private readonly sim: Simulation) {
+  /** `roofOf`: până unde ajunge acoperișul unei clădiri (alta la fiecare imperiu, vezi castles.ts). */
+  constructor(
+    private readonly sim: Simulation,
+    private readonly roofOf: (b: Building) => number,
+  ) {
     // Desenate după restul scenei și fără să ascundă ce e în spatele lor, ca barele de viață să rămână deasupra.
     const make = (geo: THREE.BufferGeometry, look: THREE.MeshBasicMaterialParameters = {}) => {
       const mesh = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ depthWrite: false, ...look }), MAX_PIECES);
@@ -125,6 +125,11 @@ export class SpellFx {
     else targets.forEach((ally, n) => this.healing(ally, Math.round(spell.amount / HP_PER_CROSS), k, seed + n, toCamera));
   }
 
+  /** La ce înălțime e lovită o țintă: capul unui soldat sau acoperișul unei clădiri. */
+  private topOf(t: Target): number {
+    return t.isBuilding ? this.roofOf(t) : HEAD;
+  }
+
   /** Fulgerul: din cer în primul inamic, apoi pe rând, peste capete, la fiecare dintre ceilalți. */
   private lightning(targets: Target[], age: number, seed: number): void {
     targets.forEach((target, i) => {
@@ -132,9 +137,9 @@ export class SpellFx {
       if (t < 0 || t > BOLT_SECONDS) return;
       const fade = 1 - t / BOLT_SECONDS;
       const shape = seed + i * 17 + Math.floor(t / FLICKER) * 5;
-      this.at(this.to, target, topOf(target));
-      if (i === 0) this.bolt(this.at(this.from, target, topOf(target) + SKY), this.to, shape, 6, 1.6 * fade + 0.4, 0);
-      else this.bolt(this.at(this.from, targets[i - 1], topOf(targets[i - 1])), this.to, shape, 5, 1.2 * fade + 0.3, 7);
+      this.at(this.to, target, this.topOf(target));
+      if (i === 0) this.bolt(this.at(this.from, target, this.topOf(target) + SKY), this.to, shape, 6, 1.6 * fade + 0.4, 0);
+      else this.bolt(this.at(this.from, targets[i - 1], this.topOf(targets[i - 1])), this.to, shape, 5, 1.2 * fade + 0.3, 7);
       this.put(this.stones, this.to, UPRIGHT, 3.2 * fade, LIGHTNING);
     });
   }
@@ -163,7 +168,7 @@ export class SpellFx {
   /** Grindina: un inel cât zona lovită și pietre care cad pieziș în el, una după alta. */
   private hail(center: Target, radius: number, k: number, seed: number): void {
     const reach = areaReach(center, radius);
-    const roof = center.isBuilding ? topOf(center) : 0;
+    const roof = center.isBuilding ? this.topOf(center) : 0;
     if (k < 0.85) this.put(this.rings, this.at(this.p, center, RING_Y), UPRIGHT, reach * Math.min(1, 0.4 + k * 3), FROST);
     for (let i = 0; i < HAIL_STONES; i++) {
       const fall = (k - scatter(seed, i) * (1 - HAIL_FALL)) / HAIL_FALL;

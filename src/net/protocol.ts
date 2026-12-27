@@ -2,7 +2,7 @@
 // pe care serverul o trimite de ~15 ori pe secundă. Fișierul e folosit și de server, și de client.
 
 import { CIV_BY_ID, UNIT_KINDS, type CivId } from '../game/civs';
-import { UPGRADE_BY_ID, type UpgradeId, type UpgradeLevels } from '../game/economy';
+import { UPGRADE_BY_ID, type CastleLevels, type UpgradeId } from '../game/economy';
 import { FORMATION_PICKS, type FormationId, type FormationPick } from '../game/formations';
 import type { Building, FormationChoice, PlayerStats, SimEvent, Simulation, SpellCast, StatsSample } from '../game/sim';
 
@@ -15,7 +15,7 @@ export const MP_PATH = '/mp';
  * unei unități se trimite ca număr din listă): un tab deschis dinainte de publicare ar desena alte unități decât cele
  * trimise, așa că serverul îl roagă să reîncarce pagina.
  */
-export const MP_VERSION = '?v=2';
+export const MP_VERSION = '?v=3';
 /** La câți pași de simulare (1/30 s) trimite serverul o stare nouă: 2 = de 15 ori pe secundă. */
 export const SNAPSHOT_EVERY = 2;
 /** La câte secunde (din timpul jocului) se trimit și statisticile jucătorilor (folosite doar la grafice și la final). */
@@ -58,7 +58,10 @@ export type ClientMsg =
   | { t: 'civ'; civ: CivId | null }
   | { t: 'start' }
   | { t: 'leave' }
-  | { t: 'buy'; id: UpgradeId }
+  /** `lane`: baraca la care cumpără (baza spre care duce culoarul ei); lipsește la upgrade-urile castelului. */
+  | { t: 'buy'; id: UpgradeId; lane?: number }
+  /** Reclădește baraca distrusă de pe culoarul spre baza `lane`. */
+  | { t: 'rebuild'; lane: number }
   | { t: 'reinforce' }
   /** Abilitatea castelului („Castle Wrath”). */
   | { t: 'wrath' }
@@ -77,7 +80,8 @@ export type ServerMsg =
 
 export interface PlayerSnap {
   gold: number;
-  levels: UpgradeLevels;
+  /** Upgrade-urile castelului (cele ale barăcilor sunt în `barracks`). */
+  levels: CastleLevels;
   kills: number;
   lost: number;
   reinf: number;
@@ -105,7 +109,15 @@ export interface PlayerSnap {
   castle: [number, number, number];
   /** Turnurile, în aceeași formă ca la castel. */
   towers: [number, number, number][];
+  /** Barăcile, la fel ca turnurile, apoi ce au doar ele (vezi BarracksSnap). */
+  barracks: BarracksSnap[];
 }
+
+/**
+ * O baracă: [hp, maxHp, în picioare 1/0, nivelul de tier, nivelul de Conscription]. Una distrusă are în plus: când se
+ * termină reclădirea ei (timpul jocului; -1 = nu se reclădește) și câte valuri la rând n-au mai plecat pe culoarul ei.
+ */
+export type BarracksSnap = [hp: number, maxHp: number, alive: number, tier: number, levy: number, rebuiltAt?: number, wavesMissed?: number];
 
 export interface Snapshot {
   t: 'snap';
@@ -134,13 +146,16 @@ export interface Snapshot {
 export const UNIT_FIELDS = 9;
 export const PROJ_FIELDS = 10;
 
+/** Ce fel de țintă are un proiectil, ca număr (poziția în listă): o unitate sau un fel de clădire. */
+export const TARGET_TYPES: ('unit' | Building['type'])[] = ['unit', 'castle', 'tower', 'barracks'];
+
 /** Zecimale reduse: mesajele sunt mult mai mici, iar diferența nu se vede. */
 const r1 = (n: number) => Math.round(n * 10) / 10;
 /** Timpii (cooldown-uri) cu două zecimale, nu „243.39999999999216”. */
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
 /** Toate clădirile meciului, mereu în aceeași ordine (și cele căzute rămân în listă). */
-const buildings = (sim: Simulation): Building[] => sim.players.flatMap((p) => [p.castle, ...p.towers]);
+const buildings = (sim: Simulation): Building[] => sim.players.flatMap((p) => [p.castle, ...p.towers, ...p.barracks]);
 
 /** Clădirea trimisă ca -1 (prima din listă), -2 (a doua) și așa mai departe. */
 export const buildingAt = (sim: Simulation, ref: number): Building => buildings(sim)[-1 - ref];
@@ -169,7 +184,7 @@ export function encodeSnapshot(
   for (const p of sim.projectiles) {
     if (!p.alive) continue;
     const t = p.target;
-    const targetType = t.isBuilding ? (t.type === 'castle' ? 1 : 2) : 0;
+    const targetType = TARGET_TYPES.indexOf(t.isBuilding ? t.type : 'unit');
     const source = p.source === 'unit' ? 0 : p.source === 'castle' ? 1 : 2;
     proj.push(p.id, r1(p.x), r1(p.y), r1(p.originX), r1(p.originY), r1(t.x), r1(t.y), targetType, p.visual === 'stone' ? 1 : 0, source);
   }
@@ -201,6 +216,10 @@ export function encodeSnapshot(
       elim: p.eliminatedAt,
       castle: [r1(p.castle.hp), p.castle.maxHp, p.castle.alive ? 1 : 0],
       towers: p.towers.map((t): [number, number, number] => [r1(t.hp), t.maxHp, t.alive ? 1 : 0]),
+      barracks: p.barracks.map((b): BarracksSnap => {
+        const { tier, levy } = b.levels;
+        return b.alive ? [r1(b.hp), b.maxHp, 1, tier, levy] : [0, b.maxHp, 0, tier, levy, b.rebuiltAt === null ? -1 : r2(b.rebuiltAt), b.wavesMissed];
+      }),
     })),
     units,
     proj,
@@ -245,6 +264,9 @@ export function applyPlayers(sim: Simulation, snap: Snapshot): void {
       t.hp = hp;
       t.maxHp = maxHp;
       t.alive = alive === 1;
+    });
+    ps.barracks.forEach(([hp, maxHp, alive, tier, levy, rebuiltAt = -1, wavesMissed = 0], i) => {
+      Object.assign(p.barracks[i], { hp, maxHp, alive: alive === 1, levels: { tier, levy }, rebuiltAt: rebuiltAt < 0 ? null : rebuiltAt, wavesMissed });
     });
   });
   sim.history.push(...snap.history);

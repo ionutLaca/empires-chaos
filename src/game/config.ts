@@ -1,7 +1,7 @@
 // Constante globale ale jocului. Toate distanțele sunt în unități de lume (pixeli la zoom 1).
 
 // Scara: un pedestraș are cam 15 unități înălțime (≈ 1,8 m), deci o unitate de lume ≈ 12 cm.
-// Culoarul are ≈ 10 m lățime, zidul cetății ≈ 4 m înălțime, turnul ≈ 9 m, donjonul ≈ 16 m.
+// Culoarul are ≈ 10 m lățime, zidul cetății ≈ 4 m înălțime, turnul ≈ 9 m, baraca ≈ 4 m, castelul ≈ 11–14 m.
 
 export const WORLD_SIZE = 1800;
 /** Distanța de la marginea lumii până la culoarele de pe margini (și până la castele). */
@@ -27,19 +27,29 @@ export const CASTLE = {
 };
 
 /**
- * Cetatea: zidul din jurul castelului, cu câte o poartă pentru fiecare culoar.
- * Fiecare poartă e păzită de două turnuri de apărare, în fața zidului, de o parte și de alta a culoarului.
- * Castelul nu poate fi atacat cât timp toate porțile sunt închise (adică fiecare poartă mai are cel puțin un turn).
+ * Cetatea: fiecare culoar care pleacă din castel are o poartă, adică două turnuri de apărare de o parte și de alta a lui
+ * și, între ele, pe mijlocul culoarului, baraca din care ies valurile lui (BARRACKS).
+ * O cetate se cucerește pe rând, pe oricare culoar: întâi cele două turnuri, apoi baraca dintre ele, apoi castelul.
+ * Zid are doar în spate, pe partea fără culoar, între cele două turnuri de acolo (BACK_WALL în map.ts).
  */
 export const BASE = {
-  /** Raza zidului (de la centrul castelului). */
-  wallRadius: 120,
-  /** Jumătate din grosimea zidului. */
+  /** Cât de departe de castel, pe culoar, stau turnurile porții și baraca dintre ele. */
+  gateDistance: 140,
+  /** Cât loc de trecere rămâne între baracă și fiecare turn (încap două unități una lângă alta). */
+  gatePassage: 26,
+  /** Jumătate din grosimea zidului din spate. */
   wallHalfThickness: 5,
-  /** Raza terenului bătătorit din jurul cetății, pe care se poate merge (ca pe culoare). */
-  groundRadius: 190,
-  /** Cât de departe de zid, pe culoar, stau turnurile porții. */
-  towerAhead: 30,
+  /**
+   * Raza terenului bătătorit din jurul cetății, pe care se poate merge (ca pe culoare). Între turnuri și marginea lui
+   * trebuie să aibă loc să treacă și cel mai lat erou, cu puțin joc; altfel, cine rămâne între două porți se blochează
+   * lângă turnul din drum.
+   */
+  groundRadius: 194,
+  /**
+   * Cât timp e un inamic mai aproape de atât de castel (pe terenul cetății sau chiar lângă el), valurile nu mai ies prin
+   * fața barăcilor, ci se adună în curte, lângă castel, și apără cetatea înainte să plece.
+   */
+  siegeRadius: 230,
 };
 
 export const TOWER = {
@@ -51,10 +61,31 @@ export const TOWER = {
   attackCooldown: 1.1,
 };
 
+/**
+ * Barăcile: câte una pe fiecare culoar, între cele două turnuri ale porții. Din ele ies valurile, iar unitățile
+ * cumpărate la o baracă vin doar pe culoarul ei. Nu trag, dar pot fi atacate după ce cad turnurile lor, și apără la
+ * rândul lor castelul. Pe culoarul uneia distruse, valurile vin mai rar, din castel, și nu mai poate fi trimis eroul:
+ * la ea se mai poate face doar reclădirea, scumpă și de durată. Ce s-a cumpărat la ea se păstrează.
+ */
+export const BARRACKS = {
+  hp: 1500,
+  armor: 4,
+  radius: 26,
+  /** Pe culoarul unei barăci distruse pleacă doar unul din atâtea valuri. */
+  ruinedWaveEvery: 3,
+  /** Aurul pentru reclădirea unei barăci distruse, plătit la început (vine înapoi cu toată viața). */
+  rebuildCost: 800,
+  /**
+   * Cât durează reclădirea (secunde). Inamicii n-o pot opri, dar până la capăt castelul rămâne descoperit: altfel, o
+   * baracă dărâmată de departe de mașinile de asediu ar apărea la loc iar și iar, iar castelul n-ar mai putea fi atacat.
+   */
+  rebuildTime: 45,
+};
+
 export const PROJECTILE_SPEED = 420;
 
 /**
- * Cât de tare lovește fiecare clasă de unități clădirile (castelul și turnurile).
+ * Cât de tare lovește fiecare clasă de unități clădirile (castelul, turnurile și barăcile).
  * Pedestrașii, arcașii și preoții abia zgârie piatra, deci o cetate rezistă mult în fața lor;
  * cavaleria (șarja) și mai ales mașinile de asediu sunt cele care dărâmă cetățile.
  * Mașinile de asediu au multiplicatorul lor (`buildingMult` din civs.ts), care îl înlocuiește pe acesta.
@@ -83,7 +114,10 @@ export const CASTLE_WRATH = {
   // Eroii inamici nu mor pe loc: pierd MAX_UNIT_HP (civs.ts), viața celei mai rezistente unități obișnuite.
 };
 
-/** Abilitatea „Reinforcements”: un val în plus, gratuit, trimis imediat; se reîncarcă mai repede decât Castle Wrath. */
+/**
+ * Abilitatea „Reinforcements”: un val în plus, gratuit, trimis imediat pe toate culoarele (unde baraca e distrusă,
+ * din castel, fără să schimbe rândul valurilor rare de acolo); se reîncarcă mai repede decât Castle Wrath.
+ */
 export const REINFORCEMENTS = {
   /** Secunde între două folosiri. */
   cooldown: 60,

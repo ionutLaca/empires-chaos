@@ -1,4 +1,4 @@
-import { BASE, LANE_WIDTH, MAP_MARGIN, PLAZA_RADIUS, TOWER, WORLD_SIZE } from './config';
+import { BARRACKS, BASE, LANE_WIDTH, MAP_MARGIN, PLAZA_RADIUS, TOWER, WORLD_SIZE } from './config';
 
 export interface Vec {
   x: number;
@@ -63,6 +63,11 @@ export const LANE_NAMES = ['Left', 'Middle', 'Right'];
 /** Baza de la capătul fiecărui culoar, în ordinea din LANE_NAMES. */
 export function lanesLeftToRight(slot: number): number[] {
   return [(slot + 1) % 4, (slot + 2) % 4, (slot + 3) % 4];
+}
+
+/** Numele culoarului care duce de la baza `slot` la baza `lane`, văzut din castelul bazei `slot`. */
+export function laneName(slot: number, lane: number): string {
+  return LANE_NAMES[lanesLeftToRight(slot).indexOf(lane)];
 }
 
 /**
@@ -160,14 +165,22 @@ export function pathLength(nodes: number[]): number {
   return total;
 }
 
-// ---------------------------------------------------------------- cetățile: porți și turnuri
+// ---------------------------------------------------------------- cetățile: porți, turnuri, barăci și zidul din spate
 
+/** Intrarea unui culoar în cetate: două turnuri și baraca dintre ele. */
 export interface GateLayout {
-  /** Direcția culoarului care iese pe poartă (vector unitar, dinspre castel). */
+  /** Baza spre care duce culoarul care iese pe poartă (una din laneTargets). */
+  lane: number;
+  /** Direcția culoarului (vector unitar, dinspre castel). */
   dir: Vec;
   /** Pozițiile celor două turnuri care păzesc poarta, de o parte și de alta a culoarului. */
   towers: [Vec, Vec];
+  /** Baraca din care ies valurile culoarului: pe mijlocul lui, între cele două turnuri. */
+  barracks: Vec;
 }
+
+/** Cât de departe de mijlocul culoarului stau cele două turnuri. */
+const TOWER_SIDE = BARRACKS.radius + BASE.gatePassage + TOWER.radius;
 
 /**
  * Porțile cetății unei baze: câte una pentru fiecare culoar care pleacă din castel
@@ -176,25 +189,52 @@ export interface GateLayout {
 export function baseGates(slot: number): GateLayout[] {
   const c = CASTLE_POS[slot];
   return LANE_EDGES.filter(([a, b]) => a === slot || b === slot).map(([a, b]) => {
-    const o = NODES[a === slot ? b : a];
+    const end = a === slot ? b : a;
+    const lane = laneTargets(slot).find((target) => laneRoute(slot, target)[1] === end)!;
+    const o = NODES[end];
     const len = Math.hypot(o.x - c.x, o.y - c.y);
     const dir = { x: (o.x - c.x) / len, y: (o.y - c.y) / len };
-    const ahead = BASE.wallRadius + BASE.towerAhead;
-    const side = LANE_WIDTH / 2 + TOWER.radius * 0.3;
-    const at = (s: number): Vec => ({ x: c.x + dir.x * ahead - dir.y * side * s, y: c.y + dir.y * ahead + dir.x * side * s });
-    return { dir, towers: [at(-1), at(1)] };
+    const ahead = BASE.gateDistance;
+    const at = (side: number): Vec => ({ x: c.x + dir.x * ahead - dir.y * side, y: c.y + dir.y * ahead + dir.x * side });
+    return { lane, dir, towers: [at(-TOWER_SIDE), at(TOWER_SIDE)], barracks: at(0) };
   });
+}
+
+/** Zidul din spatele castelului, pe partea fără culoar: un arc de cerc între cele două turnuri din spate. */
+export const BACK_WALL = {
+  /** Raza arcului (de la centrul castelului): trece chiar prin turnuri. */
+  radius: Math.hypot(BASE.gateDistance, TOWER_SIDE),
+  /** Cât se întinde de o parte și de alta a direcției din spate, până la turnuri (radiani). */
+  halfAngle: Math.atan2(BASE.gateDistance, TOWER_SIDE),
+};
+/** Până unde se poate merge în spatele castelului: fața dinăuntru a zidului. */
+const WALL_FACE = BACK_WALL.radius - BASE.wallHalfThickness;
+
+/** Direcția din spatele unui castel (vector unitar): toate privesc spre centrul hărții. */
+export function backOf(c: Vec): Vec {
+  const d = dist(c, CENTER);
+  return { x: (c.x - CENTER.x) / d, y: (c.y - CENTER.y) / d };
+}
+
+/** True dacă p e în partea din spate a cetății (văzut din castel, în dreptul zidului). */
+function towardWall(p: Vec, c: Vec): boolean {
+  const back = backOf(c);
+  return (p.x - c.x) * back.x + (p.y - c.y) * back.y > dist(p, c) * Math.cos(BACK_WALL.halfAngle);
 }
 
 // ---------------------------------------------------------------- unde se poate merge
 
 /**
  * True dacă un cerc de rază `r` cu centrul în p stă în întregime pe teren de mers:
- * pe un culoar, în piața din centru sau pe terenul din jurul unei cetăți. Iarba dintre culoare nu se poate călca.
+ * pe un culoar, în piața din centru sau pe terenul din jurul unei cetăți (în spate, doar până la zid).
+ * Iarba dintre culoare nu se poate călca.
  */
 export function onWalkableGround(p: Vec, r = 0): boolean {
   if (dist(p, CENTER) <= PLAZA_RADIUS - r) return true;
-  for (const c of CASTLE_POS) if (dist(p, c) <= BASE.groundRadius - r) return true;
+  for (const c of CASTLE_POS) {
+    const d = dist(p, c);
+    if (d <= WALL_FACE - r || (d <= BASE.groundRadius - r && !towardWall(p, c))) return true;
+  }
   for (const [a, b] of LANE_EDGES) if (distToSegment(p, NODES[a], NODES[b]) <= LANE_WIDTH / 2 - r) return true;
   return false;
 }
@@ -204,17 +244,33 @@ export function clampToWalkable(p: Vec, r = 0): Vec {
   if (onWalkableGround(p, r)) return p;
   let best = p;
   let bestD = Infinity;
-  const tryCircle = (c: Vec, radius: number) => {
-    const d = dist(p, c) || 1;
-    const q = { x: c.x + ((p.x - c.x) / d) * (radius - r), y: c.y + ((p.y - c.y) / d) * (radius - r) };
+  const tryPoint = (q: Vec) => {
     const dq = dist(p, q);
     if (dq < bestD) {
       bestD = dq;
       best = q;
     }
   };
+  const tryCircle = (c: Vec, radius: number) => {
+    const d = dist(p, c) || 1;
+    tryPoint({ x: c.x + ((p.x - c.x) / d) * (radius - r), y: c.y + ((p.y - c.y) / d) * (radius - r) });
+  };
   tryCircle(CENTER, PLAZA_RADIUS);
-  for (const c of CASTLE_POS) tryCircle(c, BASE.groundRadius);
+  for (const c of CASTLE_POS) {
+    if (!towardWall(p, c)) {
+      tryCircle(c, BASE.groundRadius);
+      continue;
+    }
+    tryCircle(c, WALL_FACE);
+    // Dincolo de capătul zidului (pe lângă turnul din spate): înapoi pe unde a venit, nu prin zid.
+    const back = backOf(c);
+    const side = back.x * (p.y - c.y) - back.y * (p.x - c.x) < 0 ? -1 : 1;
+    const a = side * (BACK_WALL.halfAngle + 0.001);
+    const end = { x: back.x * Math.cos(a) - back.y * Math.sin(a), y: back.y * Math.cos(a) + back.x * Math.sin(a) };
+    const along = (p.x - c.x) * end.x + (p.y - c.y) * end.y;
+    const reach = Math.max(WALL_FACE, Math.min(BASE.groundRadius, along + r)) - r;
+    tryPoint({ x: c.x + end.x * reach, y: c.y + end.y * reach });
+  }
   for (const [a, b] of LANE_EDGES) {
     const A = NODES[a];
     const B = NODES[b];

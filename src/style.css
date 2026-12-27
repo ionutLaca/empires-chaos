@@ -8,6 +8,8 @@
   --accent-text: #1b1406;
   --border: #3a414b;
   --gold: #f5c542;
+  /* Bara unei barăci care se reclădește: cât e gata (la fel pe hartă, în castles.ts). */
+  --rebuild: #74b9ff;
 }
 
 * {
@@ -230,8 +232,43 @@ button.active {
   cursor: grab;
 }
 
+/* Deasupra unei clădiri de-ale tale, care se poate apăsa. */
+.game-canvas.over-building {
+  cursor: pointer;
+}
+
 .game-canvas:active {
   cursor: grabbing;
+}
+
+/* Anunțurile de peste hartă nu opresc apăsările: harta de sub ele se mișcă în continuare. */
+.map-messages {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.map-messages p {
+  margin: 0;
+  max-width: 34rem;
+  padding: 8px 14px;
+  background: rgb(17 20 24 / 0.88);
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  font-size: 0.9rem;
+  line-height: 1.35;
+  text-align: center;
+}
+
+.map-messages .alert {
+  border-color: #e17055;
 }
 
 #hud {
@@ -325,6 +362,7 @@ button.active {
 }
 
 .hpbar {
+  display: block;
   height: 7px;
   background: #111;
   border-radius: 4px;
@@ -489,26 +527,139 @@ button.active {
   color: #ffb199;
 }
 
-.upgrade.hero {
-  margin-bottom: 8px;
+/* Eroul: rândul cu starea lui (nu e buton, deci fără marginea aurie) și cardul cu care îl trimiți de la o baracă. */
+.upgrade.hero,
+.upgrade.send-hero {
   border: 1px solid #d4a72c;
-  border-radius: 6px;
   background: linear-gradient(135deg, rgb(212 167 44 / 0.3), var(--panel-2));
 }
 
-
-.hero-lanes {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 4px;
-  margin-top: 4px;
+.upgrade.hero {
+  border-color: var(--border);
+  border-radius: 6px;
 }
 
-.hero-lanes button {
-  padding: 4px 2px;
-  font-size: 0.72rem;
-  line-height: 1.2;
-  border-color: var(--civ, var(--border));
+.upgrade.hero .hpbar {
+  height: 5px;
+  margin-top: 3px;
+}
+
+.upgrade.hero.away {
+  background: var(--panel-2);
+}
+
+/* Bara lui își păstrează locul: altfel tot ce e sub ea ar sări când pleacă sau cade. */
+.upgrade.hero.away .hpbar {
+  visibility: hidden;
+}
+
+/* ---------------- cetatea: castelul și barăcile (src/fortress.ts) */
+
+.fortress .hud-section {
+  margin-top: 0;
+}
+
+.fort-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+
+.fort-tabs button {
+  padding: 6px 4px;
+  font-size: 0.85rem;
+}
+
+.fort-tabs button[aria-selected='true'] {
+  border-color: var(--text);
+  background: #434c58;
+  font-weight: 700;
+}
+
+.fort-tabs .hpbar {
+  height: 4px;
+  margin-top: 5px;
+}
+
+/* O clădire distrusă: roșie, cu ✖ în locul vieții (cât se reclădește, bara arată cât e gata). */
+.fort-tabs .down {
+  border-color: #e17055;
+  color: #ffb199;
+}
+
+.fort-tabs .down .hpbar {
+  height: auto;
+  margin: 0;
+  background: none;
+  font-size: 0.6rem;
+  line-height: 9px;
+}
+
+.fort-tabs .down .hpbar::before {
+  content: '✖';
+}
+
+#fort-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+/* Numele clădirii aleasă, viața ei și „i”, pe aceeași coloană cu iconițele din carduri. */
+.fort-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 10px 0 0;
+}
+
+.fort-head span:not(.info, .info-body),
+.fort-lane {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+#fort-health {
+  white-space: nowrap;
+}
+
+.fort-head .info {
+  margin-left: auto;
+}
+
+.fort-lane {
+  margin: 0;
+}
+
+.fort-lane b {
+  color: var(--text);
+}
+
+.upgrade.rebuild {
+  border-color: #e17055;
+  background: linear-gradient(135deg, rgb(225 112 85 / 0.35), var(--panel-2));
+}
+
+.upgrade.rebuild .up-level {
+  color: #ffb199;
+  font-size: 0.8rem;
+}
+
+/* Roșu = se poate apăsa acum. Altfel e stins, dar rândul de jos, care spune de ce, rămâne ușor de citit. */
+.upgrade.rebuild.off {
+  opacity: 1;
+  border-color: var(--border);
+  background: var(--panel-2);
+}
+
+.upgrade.rebuild.off .up-name,
+.upgrade.rebuild.off .up-cost {
+  opacity: 0.6;
+}
+
+.upgrade.rebuild.off .up-level {
+  color: var(--muted);
 }
 
 .upgrade.maxed {
@@ -619,6 +770,7 @@ button.active {
 #overlay {
   position: fixed;
   inset: 0;
+  z-index: 10;
   background: rgb(0 0 0 / 0.6);
   display: flex;
   align-items: center;
@@ -927,6 +1079,10 @@ button.active {
     justify-content: center;
     padding-block: 8px;
   }
+
+  .fort-tabs button {
+    min-height: 44px;
+  }
 }
 
 /* ---------------- telefon */
@@ -956,6 +1112,79 @@ button.active {
 
   .shop {
     grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  }
+
+  /*
+   * Sub hartă încap doar câteva rânduri, deci întâi vine ce apeși: abilitățile, aurul lângă erou și cetatea, ca să vezi
+   * magazinul clădirii pe care tocmai ai atins-o. Titlul, timpul și restul rămân mai jos.
+   */
+  #hud {
+    padding: 8px;
+  }
+
+  #hud-economy {
+    order: -1;
+    display: grid;
+    grid-template-columns: 2fr 3fr;
+    gap: 8px;
+  }
+
+  #hud-economy > * {
+    grid-column: 1 / -1;
+  }
+
+  #hud-economy > .hud-section,
+  .fortress > .hud-section {
+    display: none;
+  }
+
+  .abilities {
+    order: -2;
+  }
+
+  #hud-economy > .gold {
+    order: -1;
+    grid-column: 1;
+    flex-wrap: wrap;
+    gap: 2px 8px;
+  }
+
+  /* Venitul, sub aur: pe un rând n-ar încăpea lângă erou. */
+  #hud-economy > .gold .info {
+    margin-left: auto;
+  }
+
+  #hud-income {
+    order: 1;
+    flex-basis: 100%;
+    margin: 0;
+  }
+
+  #hud-hero {
+    order: -1;
+    grid-column: 2;
+  }
+
+  /* Când ești jos, la panou, harta nu mai e pe ecran: anunțul stă sus, peste orice se vede. */
+  #map-note {
+    position: fixed;
+    top: 12px;
+    left: 12px;
+    right: 12px;
+  }
+}
+
+/* Telefonul pe lat: panoul se derulează, iar aurul rămâne sus, ca să vezi mereu cât ai când cumperi.
+   Clădirea aleasă pe hartă e adusă pe ecran sub el (pickBuilding din main.ts). */
+@media (max-height: 480px) and (orientation: landscape) {
+  #hud-economy > .gold {
+    position: sticky;
+    top: -16px;
+    z-index: 2;
+  }
+
+  #hud-fortress {
+    scroll-margin-top: 48px;
   }
 }
 

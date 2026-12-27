@@ -55,21 +55,24 @@ describe('preoții vin cu armata', () => {
     expect(priestsOf(sim, 0)).toHaveLength(3);
   });
 
-  it('Conscription mai recrutează câte un preot la fiecare nivel de Barracks', () => {
+  it('Conscription mai recrutează câte un preot la fiecare tier al barăcii, doar pe culoarul ei', () => {
     const sim = quietMatch();
     sim.players[0].gold = 1e6;
     run(sim, FIRST_WAVE_DELAY + 0.1);
-    /** Câți preoți aduce pe culoar valul următor, după ce cumpărăm tot ce se poate din Conscription. */
+    const [lane, ...others] = sim.players[0].barracks.map((b) => b.lane);
+    /** Câți preoți aduce valul următor pe culoarul barăcii, după ce cumpărăm acolo tot ce se poate din Conscription. */
     const nextWave = () => {
-      while (sim.buy(0, 'levy'));
+      while (sim.buy(0, 'levy', lane));
       const before = new Set(sim.units.map((u) => u.id));
       run(sim, WAVE_INTERVAL);
-      return priestsOf(sim, 0).filter((u) => !before.has(u.id)).length / 3;
+      const fresh = priestsOf(sim, 0).filter((u) => !before.has(u.id));
+      for (const other of others) expect(fresh.filter((u) => u.targetBase === other)).toHaveLength(1);
+      return fresh.filter((u) => u.targetBase === lane).length;
     };
     expect(nextWave()).toBe(2);
-    sim.buy(0, 'tier');
+    sim.buy(0, 'tier', lane);
     expect(nextWave()).toBe(3);
-    sim.buy(0, 'tier');
+    sim.buy(0, 'tier', lane);
     expect(nextWave()).toBe(4);
   });
 
@@ -238,8 +241,8 @@ describe('preoții care atacă (romanii și vikingii)', () => {
 
   it('grindina aruncată peste castel îi lovește și pe apărătorii de lângă el, dar nu și pe cei de mai departe', () => {
     const { sim } = priestIn('vikingi');
-    const { castle, towers } = sim.players[1];
-    for (const t of towers) t.alive = false;
+    const { castle, towers, barracks } = sim.players[1];
+    for (const b of [...towers, ...barracks]) b.alive = false;
     // Preotul e de partea cealaltă a castelului, deci castelul e cel mai aproape de el.
     const priest = sim.spawnUnit(0, 'priest', castle.x - 140, castle.y);
     priest.cooldown = 0;
@@ -263,17 +266,23 @@ describe('preoții care atacă (romanii și vikingii)', () => {
     expect(damage(5) / damage(0)).toBeCloseTo(1.5, 5);
   });
 
-  it('atacă și turnurile, dar abia le zgârie', () => {
+  it('atacă și clădirile, dar abia le zgârie', () => {
     for (const civ of ['romani', 'vikingi'] as CivId[]) {
-      const { sim } = priestIn(civ);
-      const tower = sim.players[1].towers[0];
-      const priest = sim.spawnUnit(0, 'priest', tower.x - 100, tower.y);
-      priest.cooldown = 0;
-      priest.retargetIn = 0;
-      sim.step(SIM_DT);
-      const hit = tower.maxHp - tower.hp;
-      expect(hit, civ).toBeGreaterThan(0);
-      expect(hit, civ).toBeLessThan(priest.stats.damage / 2);
+      for (const type of ['tower', 'barracks'] as const) {
+        const { sim } = priestIn(civ);
+        const { towers, barracks, gates } = sim.players[1];
+        // Baraca poate fi atacată abia după turnurile ei.
+        if (type === 'barracks') for (const t of towers) t.alive = false;
+        const target = type === 'tower' ? towers[0] : barracks[0];
+        const out = gates[target.gate].dir;
+        const priest = sim.spawnUnit(0, 'priest', target.x + out.x * 100, target.y + out.y * 100);
+        priest.cooldown = 0;
+        priest.retargetIn = 0;
+        sim.step(SIM_DT);
+        const hit = target.maxHp - target.hp;
+        expect(hit, `${civ}, ${type}`).toBeGreaterThan(0);
+        expect(hit, `${civ}, ${type}`).toBeLessThan(priest.stats.damage / 2);
+      }
     }
   });
 });
@@ -350,15 +359,16 @@ describe('vrăjile se văd pe hartă', () => {
     expect(net.sim.casts).toHaveLength(0);
   });
 
-  it('în multiplayer se vede și fulgerul care lovește un turn sau castelul', () => {
+  it('în multiplayer se vede și fulgerul care lovește o clădire: castelul, un turn sau o baracă', () => {
     const { sim, priest } = priestIn('romani');
     const { net, sync } = browserIn(sim);
     const enemy = sim.players[2];
-    const targets = [enemy.castle, ...enemy.towers];
+    const targets = [enemy.castle, ...enemy.towers, ...enemy.barracks];
     sync(targets.map((t) => ({ priest, time: sim.time, targets: [t] })));
     const copy = net.sim.players[2];
-    expect(net.sim.casts.map((c) => c.targets[0])).toEqual([copy.castle, ...copy.towers]);
-    net.sim.casts.forEach((c, i) => expect(c.targets[0]).toBe([copy.castle, ...copy.towers][i]));
+    const drawn = [copy.castle, ...copy.towers, ...copy.barracks];
+    expect(net.sim.casts).toHaveLength(drawn.length);
+    net.sim.casts.forEach((c, i) => expect(c.targets[0]).toBe(drawn[i]));
   });
 
   it('în multiplayer, vraja se vede și pe cine tocmai a murit de ea, și pe cine abia a apărut', () => {

@@ -25,10 +25,11 @@
         <p class="hint how-to">
           How to play
           <span class="info" aria-label="How to play"><span class="info-body">
-            Your units spawn automatically in waves and march down three lanes: two along the edges and one through the middle.
+            Each of your three barracks sends waves of soldiers down its own lane: two along the edges and one through the middle.
             A priest walks behind each group: some empires' priests heal the soldiers, others attack with spells.
-            Earn gold over time and for every kill, and spend it on upgrades: better weapons and armor, more soldiers,
-            stronger walls and new unit tiers. Destroy the castles of the other three empires to win.
+            Earn gold over time and for every kill, then spend it at your castle (for your whole army) or at a barracks (for its lane only).
+            To bring down a fortress, break through any one lane: first its two towers, then the barracks between them, then the castle.
+            Until you rebuild it, a destroyed barracks sends fewer waves and no hero. Destroy the castles of the other three empires to win.
             <br /><br /><b>Counters:</b> <span class="counter-rules"></span>
           </span></span>
         </p>
@@ -78,7 +79,15 @@
     </section>
 
     <section id="play" class="screen hidden">
-      <div id="game-container"></div>
+      <div id="game-container">
+        <!-- Peste hartă: un anunț de câteva secunde (o baracă distrusă) și, la primul meci, indicația că clădirile se apasă. -->
+        <div class="map-messages">
+          <p id="map-note" class="alert" role="status" hidden></p>
+          <p id="map-hint" hidden>
+            <span class="keyboard-only">Click</span><span class="touch-only">Tap</span> your castle or a barracks to buy upgrades
+          </p>
+        </div>
+      </div>
       <aside id="hud">
         <div class="hud-title">
           <h1>Empires Chaos</h1>
@@ -109,22 +118,33 @@
               <span class="up-top"
                 ><span class="up-name"><b>Reinforcements</b></span
                 ><span class="up-cost" id="hud-reinforce-cd"></span
-                ><span class="info" aria-label="More info"><span class="info-body">Send an extra wave right now, with the same troops as a normal wave.<span class="keyboard-only"><br />Shortcut: <b>R</b></span></span></span
+                ><span class="info" aria-label="More info"><span class="info-body">Send an extra wave right now on every lane, with the same troops as a normal wave. Where the barracks is destroyed, it marches out of the castle.<span class="keyboard-only"><br />Shortcut: <b>R</b></span></span></span
               ></span>
             </button>
           </div>
-          <h2 class="hud-section">Hero <span class="info" id="hud-hero-rules"><span class="info-body"></span></span></h2>
+          <!-- Starea eroului (nu e buton: se trimite de la o baracă). -->
           <div id="hud-hero" class="upgrade hero">
             <span class="up-top"
               ><span class="up-name"><b id="hud-hero-name">Hero</b></span
-              ><span class="up-cost" id="hud-hero-cost"></span
               ><span class="info" aria-label="About this hero"><span class="info-body" id="hud-hero-desc"></span></span
             ></span>
             <span class="up-level" id="hud-hero-status"></span>
-            <span class="hero-lanes" id="hud-hero-lanes" role="group" aria-label="Send the hero down a lane"></span>
+            <span class="hpbar" id="hud-hero-hp"><i></i></span>
           </div>
-          <h2 class="hud-section">Upgrades <span class="info" aria-label="More info"><span class="info-body">Upgrades cost gold. Each one can be bought several times, up to its maximum level.</span></span></h2>
-          <div id="hud-shop" class="shop"></div>
+          <section id="hud-fortress" class="fortress">
+            <h2 class="hud-section">Your fortress <span class="info" aria-label="About your fortress"><span class="info-body">Pick a building here<span class="keyboard-only">, with its key (<b>X</b>, <b>C</b>, <b>V</b>, <b>B</b>)</span> or on the map to see what you can buy there. Each upgrade can be bought several times, up to its maximum level.</span></span></h2>
+            <div id="fort-tabs" class="fort-tabs" role="tablist" aria-label="Your buildings"></div>
+            <div id="fort-panel" role="tabpanel">
+              <p class="fort-head">
+                <b id="fort-name"></b><span id="fort-health"></span
+                ><span class="info" id="fort-info" aria-label="About this building"><span class="info-body"></span></span>
+              </p>
+              <p id="fort-lane" class="fort-lane">Leads to <i class="swatch"></i><b id="fort-target"></b></p>
+              <div id="hud-shop" class="shop"></div>
+              <p id="fort-next" class="fort-lane"></p>
+              <p id="fort-fallen" class="hint hidden">Your castle has fallen: nothing left to buy.</p>
+            </div>
+          </section>
         </div>
         <div id="hud-players"></div>
         <p id="hud-mp" class="hint hidden">Multiplayer: the game runs on the server, so there is no pause or speed control.</p>
@@ -146,9 +166,11 @@
             <span class="keyboard-only">
               <b>Camera:</b> drag or WASD / arrows to move, mouse wheel to zoom, Q / E or right-drag to rotate, H to go back to <span class="solo-only">the starting view</span><span class="mp-only">your castle</span>. On touch: pinch to zoom, twist two fingers or hold ⟲ / ⟳ to rotate.<br />
               <b>Game:</b> Space = pause, 1 / 2 / 3 = speed, T = statistics, F = Castle Wrath, R = Reinforcements, M = sound on / off.<br />
+              <b>Your fortress:</b> click a building, or X = castle, C / V / B = left / middle / right barracks.<br />
             </span>
             <span class="touch-only">
               <b>Camera:</b> drag to move, pinch to zoom, twist two fingers or hold ⟲ / ⟳ to rotate<span class="mp-only">, tap the castle button to go back to your castle</span>.<br />
+              <b>Your fortress:</b> tap your castle or a barracks to buy upgrades there.<br />
             </span>
             <b>Counters:</b> <span class="counter-rules"></span>
             <span id="hud-priest"></span>

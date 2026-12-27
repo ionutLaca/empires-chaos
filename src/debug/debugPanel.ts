@@ -93,7 +93,9 @@ export class DebugPanel {
     // Pozițiile de pe hartă (în singleplayer tu ești South).
     m.add(this.state, 'enemy', Object.fromEntries(SLOT_NAMES.map((n, i) => [n, i]))).name('Enemy');
     m.add({ t: () => this.destroyEnemy('tower') }, 't').name('Destroy enemy tower');
+    m.add({ b: () => this.destroyEnemy('barracks') }, 'b').name('Destroy enemy barracks');
     m.add({ c: () => this.destroyEnemy('castle') }, 'c').name('Destroy enemy castle');
+    m.add({ mine: () => this.destroyMyBarracks() }, 'mine').name('Destroy my barracks');
     m.add({ win: () => this.winNow() }, 'win').name('Win now');
     m.add(
       {
@@ -165,7 +167,7 @@ export class DebugPanel {
     this.stats.dom.style.display = this.state.showStats ? '' : 'none';
   }
 
-  private destroyEnemy(kind: 'tower' | 'castle'): void {
+  private destroyEnemy(kind: 'tower' | 'barracks' | 'castle'): void {
     const match = this.host.match();
     if (!match || this.host.online()) return;
     const sim = match.sim;
@@ -173,12 +175,16 @@ export class DebugPanel {
     const by = match.localSlot >= 0 ? match.localSlot : 0;
     const enemy = sim.players[this.state.enemy];
     if (!enemy || enemy.slot === by) return;
-    if (kind === 'tower') {
-      const t = enemy.towers.find((x) => x.alive);
-      if (t) sim.debugDestroy(t, by);
-    } else if (enemy.castle.alive) {
-      sim.debugDestroy(enemy.castle, by);
-    }
+    const target = { tower: enemy.towers, barracks: enemy.barracks, castle: [enemy.castle] }[kind].find((x) => x.alive);
+    if (target) sim.debugDestroy(target, by);
+  }
+
+  /** Dărâmă una dintre barăcile tale, ca să încerci reclădirea ei. */
+  private destroyMyBarracks(): void {
+    const match = this.host.match();
+    if (!match || this.host.online() || match.localSlot < 0 || match.sim.isOver) return;
+    const b = match.sim.players[match.localSlot].barracks.find((x) => x.alive);
+    if (b) match.sim.debugDestroy(b, b.lane);
   }
 
   private winNow(): void {
