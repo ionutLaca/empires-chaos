@@ -1,4 +1,4 @@
-// Specialitatea fiecărui imperiu: ce primește în plus, doar el, de la un upgrade de la castel. Așa fiecare e cel mai bun
+// Specialitatea fiecărui imperiu: ce primește în plus, doar el, de la upgrade-urile de la castel. Așa fiecare e cel mai bun
 // la alt fel de a juca: romanii la apărare, egiptenii la economie, vikingii la atac, dacii la echilibru. Nu obligă pe
 // nimeni: orice imperiu se poate juca oricum, iar calculatorul își alege stilul la întâmplare.
 // Cifrele stau la fiecare civilizație, în civs.ts; efectele le aplică simularea (sim.ts).
@@ -71,7 +71,7 @@ export function specialtySummary({ specialty: s }: CivDef): string {
     case 'killGold':
       return `${TRADE} also bring more gold for every kill`;
     case 'plunder':
-      return `Hitting enemy buildings brings gold: more with ${WEAPONS}, less with ${TRADE}`;
+      return `${WEAPONS} also bring gold from enemy buildings, less with ${TRADE}`;
     case 'unity':
       return 'Your army hits harder as all four castle upgrades rise together';
     default:

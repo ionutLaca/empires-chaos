@@ -104,7 +104,7 @@ care rulează testele ar ascunde exact detaliile de care ai nevoie când pică c
 - **Tier-ul și Conscription sunt ale fiecărei barăci** (`player.barracks[].levels`) și contează doar pe culoarul ei;
   restul upgrade-urilor sunt ale castelului (`player.levels`). În comenzi, `lane` e baza spre care duce culoarul, nu 0–2.
 - **Fiecare imperiu e cel mai bun la alt stil** (cerut de utilizator): romanii la apărare, egiptenii la economie, vikingii
-  la atac, dacii la echilibru, printr-o specialitate legată de un upgrade de la castel (`specialties.ts`). Toate cele patru
+  la atac, dacii la echilibru, printr-o specialitate legată de upgrade-urile de la castel (`specialties.ts`). Toate cele patru
   stiluri trebuie să poată câștiga, iar calculatorul își ia stilul la întâmplare, nu pe cel la care e bun imperiul lui. Orice
   schimbare de cifre se judecă pe tabelul imperiu × stil din `tests/balance.ts`.
 - **Mai mulți jucători pot alege aceeași civilizație** în multiplayer.

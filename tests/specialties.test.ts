@@ -1,4 +1,4 @@
-// Specialitatea fiecărui imperiu: ce primește în plus, doar el, de la un upgrade de la castel. Romanii (apărare): scuturi
+// Specialitatea fiecărui imperiu: ce primește în plus, doar el, de la upgrade-urile de la castel. Romanii (apărare): scuturi
 // mari care apără armata de săgeți; egiptenii (economie): aur în plus la fiecare unitate ucisă; vikingii (atac): pradă din
 // clădirile inamice; dacii (echilibru): daune în plus pentru fiecare nivel la care au ajuns toate upgrade-urile de la castel.
 import { describe, expect, it } from 'vitest';

@@ -500,7 +500,7 @@ o atingi. Pe telefonul ținut pe lat, panoul stă în dreapta hărții, ca pe ca
 
 ### Specialitățile
 
-Fiecare imperiu primește ceva în plus, doar el, de la un upgrade de la castel, așa că fiecare e cel mai bun la alt fel de
+Fiecare imperiu primește ceva în plus, doar el, de la upgrade-urile de la castel, așa că fiecare e cel mai bun la alt fel de
 a juca. Cuvântul de pe cardul lui din meniu îl spune, dar nu obligă pe nimeni: orice imperiu se poate juca oricum.
 
 | Imperiu | Se descurcă cel mai bine la | Specialitatea | Ce face | De unde vine |
@@ -549,7 +549,7 @@ src/
     config.ts  constante: dimensiunea hărții, valuri, castel, cetate, turnuri și barăci
     civs.ts    civilizațiile, statisticile unităților și vrăjile preoților
     economy.ts aurul și upgrade-urile de la castel și de la barăci (costuri, efecte, texte din magazin)
-    specialties.ts specialitatea fiecărui imperiu: ce primește în plus de la un upgrade de la castel, cu textele ei
+    specialties.ts specialitatea fiecărui imperiu: ce primește în plus de la upgrade-urile de la castel, cu textele ei
     heroes.ts  eroii: statistici, aure, abilități, nivele
     formations.ts evenimentul „Battle Formations”: formele și bonusurile lor
     counters.ts clasele unităților și tabelul de counter-e
