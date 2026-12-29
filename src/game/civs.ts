@@ -173,9 +173,9 @@ const CIV_INPUTS: CivInput[] = [
     name: 'Romans',
     color: 0xc0392b,
     css: '#c0392b',
-    bonus: 'Scutum: heavily armored infantry',
+    bonus: 'Scutum-armored infantry',
     // Sub scuturile mari (scutum), lipite unul de altul în testudo, legiunea înainta sub ploaia de săgeți.
-    specialty: { type: 'arrowGuard', name: 'Great Shields', style: 'Defense', perLevel: 0.12 },
+    specialty: { type: 'arrowGuard', name: 'Great Shields', perLevel: 0.12 },
     units: {
       melee: melee({ name: 'Legionary', model: 'infantry', hp: 230, damage: 14, armor: 5, attackCooldown: 1.0, range: 6, speed: SPEED.heavyInfantry }),
       ranged: ranged({ name: 'Sagittarius', model: 'archer', hp: 130, damage: 15, armor: 1, attackCooldown: 1.3, range: 150, speed: SPEED.archer }),
@@ -199,9 +199,9 @@ const CIV_INPUTS: CivInput[] = [
     name: 'Dacians',
     color: 0x2e86de,
     css: '#2e86de',
-    bonus: 'Falx: devastating melee damage',
+    bonus: 'Devastating falx melee',
     // Burebista a fost primul rege care a unit triburile geto-dace: împreună erau puternice, dezbinate nu.
-    specialty: { type: 'unity', name: 'United Tribes', style: 'Balance', perLevel: 0.08 },
+    specialty: { type: 'unity', name: 'United Tribes', perLevel: 0.08 },
     units: {
       melee: melee({ name: 'Falx Warrior', model: 'infantry', hp: 215, damage: 26, armor: 1, attackCooldown: 1.0, range: 6, speed: SPEED.lightInfantry }),
       ranged: ranged({ name: 'Dacian Archer', model: 'archer', hp: 130, damage: 16, armor: 0, attackCooldown: 1.3, range: 150, speed: SPEED.archer }),
@@ -225,9 +225,9 @@ const CIV_INPUTS: CivInput[] = [
     name: 'Egyptians',
     color: 0xe1b12c,
     css: '#e1b12c',
-    bonus: 'Elite archers: longer range than anyone else',
+    bonus: 'Longest-range archers',
     // Faraonul își răsplătea ostașii cu „aurul vitejiei” pentru dușmanii uciși (așa povestește Ahmose, fiul lui Ebana).
-    specialty: { type: 'killGold', name: 'Gold of Valor', style: 'Economy', perLevel: 0.2 },
+    specialty: { type: 'killGold', name: 'Gold of Valor', perLevel: 0.2 },
     units: {
       melee: melee({ name: 'Khopesh Warrior', model: 'infantry', hp: 220, damage: 18, armor: 2, attackCooldown: 1.0, range: 6, speed: SPEED.infantry }),
       ranged: ranged({ name: 'Egyptian Archer', model: 'archer', hp: 125, damage: 12, armor: 0, attackCooldown: 1.25, range: 170, speed: SPEED.archer }),
@@ -251,9 +251,9 @@ const CIV_INPUTS: CivInput[] = [
     name: 'Vikings',
     color: 0x9b59b6,
     css: '#9b59b6',
-    bonus: 'Berserkers: high health and fast attacks',
+    bonus: 'Tough, fast-attacking berserkers',
     // Raidurile vikinge trăiau din pradă: în 845, la Paris, regele francilor a scăpat de ei cu 7.000 de livre.
-    specialty: { type: 'plunder', name: 'Plunder', style: 'Attack', perLevel: 0.02 },
+    specialty: { type: 'plunder', name: 'Plunder', perLevel: 0.02 },
     units: {
       melee: melee({ name: 'Berserker', model: 'infantry', hp: 300, damage: 19, armor: 1, attackCooldown: 0.88, range: 6, speed: SPEED.lightInfantry }),
       ranged: ranged({ name: 'Spear Thrower', model: 'archer', hp: 150, damage: 17, armor: 1, attackCooldown: 1.4, range: 120, speed: SPEED.skirmisher }),

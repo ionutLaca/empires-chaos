@@ -7,7 +7,7 @@ import { HERO, HERO_LEVELS, heroDamageFactor, heroHpFactor, heroPower, heroRespa
 import { infoBody, infoIcon, initInfoTips, refreshInfoTip } from './infoTip';
 import { FORMATIONS, FORMATION_IDS, type FormationPick } from './game/formations';
 import { ECONOMY } from './game/economy';
-import { STYLE_TIPS, describeSpecialty, specialtySummary } from './game/specialties';
+import { specialtySummary } from './game/specialties';
 import { Simulation, type SimEvent } from './game/sim';
 import { MatchController, type MatchLike } from './match';
 import { MpClient, playerToken } from './net/client';
@@ -98,14 +98,36 @@ if (DEBUG_URL) void openDebug();
  */
 const SHOW_TEST_CIV = new URLSearchParams(location.search).has('test');
 
-/** Specialitatea unui imperiu, pe cardul lui din meniu și în camera de multiplayer: pe scurt, cu regula întreagă la „i”. */
+/** Specialitatea unui imperiu, pe cardul lui din meniu și în camera de multiplayer; la „i” stau trupele și eroul. */
 function specialtyText(civ: CivDef): HTMLElement {
-  const { name, style } = civ.specialty!;
+  const { name } = civ.specialty!;
   const p = document.createElement('p');
   p.className = 'specialty';
-  p.innerHTML = `<span><b>${escHtml(name)}</b>: ${escHtml(specialtySummary(civ))}</span>`;
-  p.append(infoIcon(`<b>${escHtml(name)}</b> (${escHtml(civ.name)} only): ${escHtml(describeSpecialty(civ))}<br>${escHtml(STYLE_TIPS[style])}`, `About ${name}`));
+  p.style.setProperty('--civ', civ.css);
+  p.innerHTML = `<span><b>${escHtml(name)}</b>:&nbsp;${escHtml(specialtySummary(civ))}</span>`;
+  // Specialitatea e deja pe card; „i”-ul nu o repetă mai amănunțit. Aici sunt doar trupele, cu clasa,
+  // vraja preotului și eroul cu aura și abilitățile lui (textele vin din heroes.ts, nu sunt inventate aici).
+  const u = civ.units;
+  const h = civ.hero;
+  const troops =
+    `<b>Troops:</b> ${escHtml(u.melee.name)} (${CLASS_NAMES[u.melee.unitClass]}), ` +
+    `${escHtml(u.ranged.name)} (${CLASS_NAMES[u.ranged.unitClass]}), ` +
+    `${escHtml(u.priest.name)} (priest: ${escHtml(u.priest.spell!.name)} — ${escHtml(describeSpell(u.priest))}), ` +
+    `Tier 2 ${escHtml(u.heavy.name)} (${CLASS_NAMES[u.heavy.unitClass]}), ` +
+    `Tier 3 ${escHtml(u.siege.name)} (${CLASS_NAMES[u.siege.unitClass]}).` +
+    `<br><br><b>Hero:</b> ${escHtml(h.name)}, ${escHtml(h.title)} (${CLASS_NAMES[h.stats.unitClass]}). ` +
+    `${escHtml(h.aura.name)} aura: ${escHtml(h.aura.description)}. ` +
+    h.abilities.map((a) => `${escHtml(a.name)}: ${escHtml(a.description)}`).join('. ') +
+    '.';
+  p.append(infoIcon(troops, `${civ.name} troops and hero`));
   return p;
+}
+
+/** Butonul de start spune ce lipsește cât timp n-ai ales un imperiu; alegerea rămâne și după un meci. */
+function updateStartButton(): void {
+  const start = $<HTMLButtonElement>('btn-start');
+  start.disabled = !selectedCiv;
+  start.textContent = selectedCiv ? 'Start game' : 'Choose your empire';
 }
 
 function renderMenu(): void {
@@ -115,33 +137,23 @@ function renderMenu(): void {
     const card = document.createElement('button');
     card.className = civ.testOnly ? 'civ-card test' : 'civ-card';
     card.style.setProperty('--civ', civ.css);
+    card.setAttribute('aria-pressed', 'false');
     card.innerHTML = `
-      <h3>${civ.name}${civ.testOnly ? ' <span class="badge">TEST</span>' : ''}</h3>
-      <p class="bonus">${civ.bonus}</p>
-      <ul>
-        <li>${civ.units.melee.name} <span class="cls">${CLASS_NAMES[civ.units.melee.unitClass]}</span></li>
-        <li>${civ.units.ranged.name} <span class="cls">${CLASS_NAMES[civ.units.ranged.unitClass]}</span></li>
-        <li class="priest">${civ.units.priest.name} <span class="cls">${CLASS_NAMES[civ.units.priest.unitClass]}</span></li>
-        <li>Tier 2: ${civ.units.heavy.name} <span class="cls">${CLASS_NAMES[civ.units.heavy.unitClass]}</span></li>
-        <li>Tier 3: ${civ.units.siege.name} <span class="cls">${CLASS_NAMES[civ.units.siege.unitClass]}</span></li>
-      </ul>`;
-    if (civ.specialty) {
-      const style = document.createElement('span');
-      style.className = 'play-style';
-      style.textContent = civ.specialty.style;
-      card.querySelector('h3')!.append(style);
-      card.querySelector('.bonus')!.before(specialtyText(civ));
-    }
-    // Preoții au alt rol la fiecare imperiu, așa că ce fac e explicat lângă numele lor.
-    const { priest } = civ.units;
-    card.querySelector('.priest')!.append(infoIcon(`<b>${escHtml(priest.spell!.name)}</b>: ${escHtml(describeSpell(priest))}.`, `About the ${priest.name}`));
+      <h3>${escHtml(civ.name)}${civ.testOnly ? ' <span class="badge">TEST</span>' : ''}</h3>
+      <span class="check-badge" aria-hidden="true">✓</span>
+      <p class="bonus">${escHtml(civ.bonus)}</p>`;
+    if (civ.specialty) card.querySelector('.bonus')!.before(specialtyText(civ));
     card.addEventListener('click', () => {
       selectedCiv = civ.id;
-      cards.querySelectorAll('.civ-card').forEach((c) => c.classList.toggle('selected', c === card));
-      $<HTMLButtonElement>('btn-start').disabled = false;
+      cards.querySelectorAll('.civ-card').forEach((c) => {
+        c.classList.toggle('selected', c === card);
+        c.setAttribute('aria-pressed', String(c === card));
+      });
+      updateStartButton();
     });
     cards.appendChild(card);
   }
+  updateStartButton();
 }
 
 function showMenu(): void {
@@ -908,22 +920,38 @@ function renderLobby(): void {
     .join('');
 
   const civs = $('mp-civs');
+  // Butoanele se refac la fiecare mesaj de la server; dacă focusul era pe unul, îl punem înapoi pe același imperiu.
+  const focusedCiv = civs.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.civ : null;
   civs.innerHTML = '';
   const mine = slots[you]?.civ ?? null;
   for (const civ of PLAYABLE_CIVS) {
     const b = document.createElement('button');
-    b.innerHTML = `<b>${escHtml(civ.name)}</b><span class="play-style">${escHtml(civ.specialty!.style)}</span>`;
+    b.dataset.civ = civ.id;
     b.style.setProperty('--civ', civ.css);
     b.classList.toggle('active', civ.id === mine);
+    b.setAttribute('aria-pressed', String(civ.id === mine));
     // Mai mulți jucători pot alege aceeași civilizație.
     const also = slots.filter((s, i) => i !== you && s?.civ === civ.id).map((s) => s!.name);
-    b.title = also.length ? `${civ.bonus}\nAlso chosen by ${also.join(', ')}` : civ.bonus;
+    // Pe buton, numele specialității: punctul forte se vede și fără hover (pe telefon nu există hover).
+    b.innerHTML =
+      `<b>${escHtml(civ.name)}</b><span class="mp-spec">${escHtml(civ.specialty!.name)}</span>` +
+      (also.length ? `<span class="mp-also">Also chosen by ${escHtml(also.join(', '))}</span>` : '') +
+      '<span class="check-badge" aria-hidden="true">✓</span>';
+    b.title = `${civ.specialty!.name}: ${specialtySummary(civ)}\n${civ.bonus}${also.length ? `\nAlso chosen by ${also.join(', ')}` : ''}`;
     b.addEventListener('click', () => mp.send({ t: 'civ', civ: civ.id === mine ? null : civ.id }));
     civs.appendChild(b);
+    if (focusedCiv === civ.id) b.focus({ preventScroll: true });
   }
-  // Sub butoane, specialitatea imperiului ales (cardurile cu detalii sunt doar în meniul principal).
+  // Sub butoane, specialitatea și bonusul imperiului ales (cardurile cu detalii sunt doar în meniul principal).
   const chosen = PLAYABLE_CIVS.find((c) => c.id === mine);
-  $('mp-specialty').replaceChildren(chosen ? specialtyText(chosen) : 'Pick one, or start with a random civilization.');
+  if (chosen) {
+    const bonus = document.createElement('p');
+    bonus.className = 'mp-bonus';
+    bonus.textContent = chosen.bonus;
+    $('mp-specialty').replaceChildren(specialtyText(chosen), bonus);
+  } else {
+    $('mp-specialty').replaceChildren('Pick one, or start with a random civilization.');
+  }
 
   const humans = slots.filter(Boolean).length;
   const isHost = you === host;

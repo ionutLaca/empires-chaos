@@ -45,8 +45,8 @@ const effectOf = <T extends Specialty['type']>(civ: CivId, type: T): Extract<Spe
 };
 
 describe('specialitatea fiecărui imperiu', () => {
-  it('fiecare imperiu din meniu are alta, cu alt stil de joc', () => {
-    expect(PLAYABLE_CIVS.map((c) => c.specialty?.style)).toEqual(['Defense', 'Balance', 'Economy', 'Attack']);
+  it('fiecare imperiu din meniu are alta', () => {
+    expect(new Set(PLAYABLE_CIVS.map((c) => c.specialty!.type)).size).toBe(4);
     expect(new Set(PLAYABLE_CIVS.map((c) => c.specialty!.name)).size).toBe(4);
   });
 });
