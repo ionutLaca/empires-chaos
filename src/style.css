@@ -99,15 +99,27 @@ button.active {
   margin-top: 0;
 }
 
+.civ-hint {
+  margin: 0;
+}
+
 .civ-cards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
   gap: 12px;
-  margin: 1rem 0 1.4rem;
+  margin: 0.8rem 0 1.4rem;
   text-align: left;
 }
 
+/* Între telefon și laptop ar încăpea trei carduri și unul singur pe rândul următor: mai bine câte două. */
+@media (min-width: 425px) and (max-width: 827px) {
+  .civ-cards {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
 .civ-card {
+  position: relative;
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
@@ -123,6 +135,29 @@ button.active {
 .civ-card.selected {
   border-color: var(--civ);
   box-shadow: 0 0 0 2px var(--civ);
+}
+
+/* Bifa din colț arată alegerea și fără culoare; spațiul ei e rezervat mereu, ca textul să nu sară. */
+.check-badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 0.85rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.civ-card.selected .check-badge,
+.mp-civs button.active .check-badge {
+  display: flex;
 }
 
 .civ-card.test {
@@ -143,6 +178,7 @@ button.active {
   align-items: baseline;
   gap: 8px;
   margin: 0 0 0.3rem;
+  padding-right: 30px;
 }
 
 /* Un stil de joc, ca o etichetă: la formații. */
@@ -170,8 +206,21 @@ button.active {
   margin-top: 1px;
 }
 
-.civ-card .specialty {
+/* Specialitatea e punctul forte al imperiului, deci iese în față: bloc nuanțat în culoarea lui, nume auriu.
+   Bonusul de sub ea spune altceva (cum e armata), mai mic și șters. */
+.civ-card .specialty,
+.mp-specialty .specialty {
+  background: color-mix(in srgb, var(--civ) 14%, var(--panel));
+  border-left: 3px solid var(--civ);
+  border-radius: 4px;
+  padding: 6px 8px;
+  color: var(--text);
+}
+
+.civ-card .specialty b,
+.mp-specialty .specialty b {
   color: var(--accent);
+  font-size: 1.02rem;
 }
 
 .civ-card p {
@@ -180,10 +229,42 @@ button.active {
   color: var(--muted);
 }
 
+.civ-card .bonus {
+  font-size: 0.8rem;
+  margin-bottom: 0.55rem;
+}
+
 .civ-card ul {
   margin: 0;
-  padding-left: 1.1rem;
+  padding-left: 0;
+  list-style: none;
   font-size: 0.85rem;
+}
+
+.civ-card li {
+  margin: 2px 0;
+}
+
+/* Unitățile cu care începi: îngroșate, cu iconiță. */
+.civ-card .unit-icon {
+  display: inline-block;
+  width: 1.45em;
+  text-align: center;
+}
+
+/* Tier 2 și Tier 3 vin mai târziu: un singur rând, mai mic și șters, despărțit de restul. */
+.civ-card .later {
+  margin-top: 7px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.civ-card .tier {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 
 .civ-card .cls {
@@ -195,9 +276,21 @@ button.active {
   white-space: nowrap;
 }
 
+/*
+ * Pe telefon cardurile nealese rămân compacte (nume, specialitate, bonus și unitățile de bază), ca să încapă
+ * comparația pe un ecran; cel ales se desfășoară cu preotul și unitățile de Tier 2 / Tier 3.
+ */
+@media (max-width: 640px) {
+  .civ-card:not(.selected) .priest,
+  .civ-card:not(.selected) .later {
+    display: none;
+  }
+}
+
 /* Iconița „i” cu ce face preotul stă pe rândul cu numele lui, în marginea din dreapta a cardului. */
 .civ-card .priest {
   position: relative;
+  padding-left: 1.45em;
   padding-right: 22px;
 }
 
@@ -210,6 +303,15 @@ button.active {
 #btn-start {
   font-size: 1.15rem;
   padding: 0.7rem 2rem;
+  min-width: min(13.5rem, 100%);
+}
+
+/* Cât scrie „Choose your empire” trebuie să se citească, deci nu-l stingem ca pe un buton oprit obișnuit. */
+#btn-start:disabled {
+  opacity: 1;
+  background: var(--panel-2);
+  color: var(--muted);
+  border-color: var(--border);
 }
 
 .menu-buttons {
@@ -1422,12 +1524,35 @@ button.active {
 }
 
 .mp-civs button {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  padding-inline: 4px;
+  /* Loc rezervat pentru bifa din colț, ca textul să nu sară la alegere. */
+  padding-inline: 28px;
   border-top: 4px solid var(--civ);
+}
+
+/* Numele specialității, sub numele imperiului: punctul forte, vizibil și pe telefon, fără hover. */
+.mp-civs .mp-spec {
+  color: var(--accent);
+  font-size: 0.78rem;
+  line-height: 1.25;
+}
+
+.mp-civs button.active .mp-spec {
+  color: inherit;
+}
+
+.mp-civs .mp-also {
+  color: var(--muted);
+  font-size: 0.72rem;
+  line-height: 1.25;
+}
+
+.mp-civs button.active .mp-also {
+  color: inherit;
 }
 
 /* Culoarea imperiului, închisă: pe galbenul egiptenilor textul alb nu s-ar vedea. */
@@ -1437,15 +1562,23 @@ button.active {
   border-color: var(--civ);
 }
 
+@media (max-width: 560px) {
+  /* Câte două pe rând: patru coloane ar înghesui numele specialității pe telefon. */
+  .mp-civs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 420px) {
   .mp-civs button {
     font-size: 0.9rem;
   }
 }
 
-/* Sub butoane: specialitatea imperiului ales, sau ce se întâmplă dacă nu alegi. */
+/* Sub butoane: specialitatea și bonusul imperiului ales, sau ce se întâmplă dacă nu alegi.
+   Înălțimea e rezervată, ca textul de dedesubt să nu sară când alegi. */
 .mp-specialty {
-  min-height: 2.6em;
+  min-height: 4.8em;
   margin-bottom: 0.6rem;
   color: var(--muted);
   font-size: 0.88rem;
@@ -1453,6 +1586,13 @@ button.active {
 
 .mp-specialty .specialty {
   margin: 0;
+  text-align: left;
+}
+
+.mp-specialty .mp-bonus {
+  margin: 0.35rem 0 0;
+  font-size: 0.8rem;
+  text-align: left;
 }
 
 .mp-status {
