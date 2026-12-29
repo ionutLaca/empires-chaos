@@ -62,6 +62,7 @@ care rulează testele ar ascunde exact detaliile de care ai nevoie când pică c
 | Mișcare, luptă, ținte, eliminare (logica meciului) | `src/game/sim.ts` |
 | Căutarea unităților apropiate / numere aleatoare cu seed | `src/game/spatial.ts`, `src/game/rng.ts` |
 | Meniul, panoul lateral, jurnalul, tastele | `src/main.ts`, `index.html`, `src/style.css` |
+| Imaginea de fundal a meniului | `src/assets/menu-bg.webp` (referită din `src/style.css`; intră în precache-ul PWA) |
 | „Your fortress” din panou: filele castelului și ale barăcilor, magazinul lor | `src/fortress.ts` (ajutoare de HTML: `src/dom.ts`) |
 | Pauza și viteza | `src/match.ts` |
 | Ecranul de statistici / iconițele „i” | `src/stats.ts`, `src/infoTip.ts` |

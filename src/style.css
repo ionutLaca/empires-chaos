@@ -1,12 +1,16 @@
 :root {
-  --bg: #15181c;
-  --panel: #1f242a;
-  --panel-2: #2a3038;
-  --text: #ece8df;
-  --muted: #a7a197;
-  --accent: #d4a84b;
+  --bg: #0e1116;
+  --panel: #161b22;
+  /* Panourile de peste imaginea de fundal: sticlă falsă (doar culoare translucidă, fără blur — blur-ul
+     peste tot ecranul ar încetini telefoanele). */
+  --glass: rgb(20 24 30 / 0.84);
+  --panel-2: #232a34;
+  --text: #f2ecdf;
+  --muted: #b8b0a1;
+  --accent: #e8c476;
+  --accent-2: #c9973f;
   --accent-text: #1b1406;
-  --border: #3a414b;
+  --border: rgb(242 236 223 / 0.14);
   --gold: #f5c542;
   /* Bara unei barăci care se reclădește: cât e gata (la fel pe hartă, în castles.ts). */
   --rebuild: #74b9ff;
@@ -35,13 +39,32 @@ button {
   color: var(--text);
   background: var(--panel-2);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 12px;
   padding: 0.5rem 0.9rem;
+  min-height: 44px;
   cursor: pointer;
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease,
+    box-shadow 150ms ease,
+    transform 150ms ease;
 }
 
-button:hover:not(:disabled, .off) {
-  border-color: var(--accent);
+/* Hover doar unde există mouse: pe telefon, starea de hover rămâne „lipită” după atingere. */
+@media (hover: hover) {
+  button:hover:not(:disabled, .off) {
+    border-color: var(--accent);
+  }
+}
+
+button:active:not(:disabled, .off) {
+  transform: scale(0.98);
+}
+
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 button:disabled,
@@ -51,10 +74,16 @@ button.off {
 }
 
 button.primary {
-  background: var(--accent);
+  background: linear-gradient(180deg, var(--accent), var(--accent-2));
   color: var(--accent-text);
-  border-color: var(--accent);
+  border-color: rgb(232 196 118 / 0.65);
   font-weight: 700;
+  box-shadow: 0 6px 18px rgb(201 151 63 / 0.28);
+}
+
+button.ghost {
+  background: transparent;
+  color: var(--muted);
 }
 
 button.active {
@@ -68,46 +97,88 @@ button.active {
 
 .hint {
   color: var(--muted);
-  font-size: 0.85rem;
+  font-size: 0.875rem;
   line-height: 1.4;
 }
 
 /* ---------------- meniu */
 
-#menu {
+/*
+ * Meniul și lobby-ul stau peste imaginea cu cele patru imperii. Imaginea e într-un pseudo-element fix
+ * (nu background-attachment: fixed, care pe telefoane se mișcă sacadat sau e ignorat), cu un voal
+ * întunecat și o vignetă peste ea, ca textul să se citească oriunde ar cădea. O singură imagine
+ * (123 KiB) și pentru telefon: cu background-size: cover, pe verticală se vede mijlocul întunecat.
+ */
+#menu,
+#mp {
+  position: relative;
+  z-index: 0;
   min-height: 100%;
+  min-height: 100dvh;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px 16px;
+  padding: 32px 16px;
+}
+
+#menu::before,
+#mp::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(120% 90% at 50% 42%, transparent 55%, rgb(6 8 11 / 0.55) 100%),
+    linear-gradient(180deg, rgb(10 12 16 / 0.45), rgb(10 12 16 / 0.8)),
+    url('./assets/menu-bg.webp') center 38% / cover no-repeat,
+    var(--bg);
 }
 
 .menu-box {
   width: 100%;
-  max-width: 920px;
+  max-width: 980px;
   text-align: center;
 }
 
+/* Titlul: serif de sistem cu majuscule mici — fără font descărcat (CSP permite doar fonturi proprii,
+   iar un woff2 în plus ar intra în descărcarea offline a tuturor). */
 .menu-box h1 {
-  font-size: clamp(2rem, 6vw, 3.4rem);
-  letter-spacing: 0.04em;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-variant: small-caps;
+  font-size: clamp(2.4rem, 7vw, 4rem);
+  letter-spacing: 0.06em;
   color: var(--accent);
+  text-shadow: 0 2px 18px rgb(0 0 0 / 0.65);
+  margin-bottom: 0.25rem;
+}
+
+.menu-box > h2 {
+  font-size: 1rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--text);
+  text-shadow: 0 1px 10px rgb(0 0 0 / 0.7);
+  margin: 1.4rem 0 0.35rem;
 }
 
 .subtitle {
   color: var(--muted);
+  font-size: 1.05rem;
   margin-top: 0;
+  text-shadow: 0 1px 10px rgb(0 0 0 / 0.75);
 }
 
 .civ-hint {
   margin: 0;
+  text-shadow: 0 1px 8px rgb(0 0 0 / 0.75);
 }
 
 .civ-cards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-  gap: 12px;
-  margin: 0.8rem 0 1.4rem;
+  gap: 14px;
+  margin: 0.9rem 0 1.4rem;
   text-align: left;
 }
 
@@ -124,24 +195,73 @@ button.active {
   flex-direction: column;
   justify-content: flex-start;
   text-align: left;
-  background: var(--panel);
-  border: 2px solid var(--border);
-  border-top: 6px solid var(--civ);
-  border-radius: 8px;
-  padding: 12px;
-  cursor: pointer;
+  background: var(--glass);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 16px 14px 14px;
+  overflow: hidden;
+  box-shadow: 0 10px 28px rgb(0 0 0 / 0.35);
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease,
+    transform 150ms ease;
+}
+
+/* Dungă în culoarea imperiului pe marginea de sus, cu o strălucire slabă. */
+.civ-card::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 4px;
+  background: var(--civ);
+  box-shadow: 0 1px 10px var(--civ);
+}
+
+/* Butonul transparent peste tot cardul (vezi renderMenu): textul de sub el nu primește apăsări,
+   doar „i”-ul, care stă deasupra. */
+.civ-pick {
+  position: absolute;
+  inset: 0;
+  min-height: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: inherit;
+}
+
+.civ-pick:active {
+  transform: none;
+}
+
+.civ-card > *:not(.civ-pick) {
+  pointer-events: none;
+}
+
+.civ-card .info {
+  pointer-events: auto;
+  position: relative;
+  z-index: 1;
+}
+
+@media (hover: hover) {
+  .civ-card:hover {
+    transform: translateY(-2px);
+    border-color: color-mix(in srgb, var(--civ) 65%, transparent);
+  }
 }
 
 .civ-card.selected {
   border-color: var(--civ);
-  box-shadow: 0 0 0 2px var(--civ);
+  box-shadow:
+    0 0 0 1px var(--civ),
+    0 8px 30px color-mix(in srgb, var(--civ) 45%, transparent);
 }
 
 /* Bifa din colț arată alegerea și fără culoare; spațiul ei e rezervat mereu, ca textul să nu sară. */
 .check-badge {
   position: absolute;
-  top: 8px;
-  right: 8px;
+  top: 12px;
+  right: 10px;
   display: none;
   align-items: center;
   justify-content: center;
@@ -210,11 +330,13 @@ button.active {
    Bonusul de sub ea spune altceva (cum e armata), mai mic și șters. */
 .civ-card .specialty,
 .mp-specialty .specialty {
-  background: color-mix(in srgb, var(--civ) 14%, var(--panel));
+  background: color-mix(in srgb, var(--civ) 18%, rgb(20 24 30 / 0.55));
   border-left: 3px solid var(--civ);
-  border-radius: 4px;
-  padding: 6px 8px;
+  border-radius: 10px;
+  padding: 7px 9px;
   color: var(--text);
+  font-size: 0.9rem;
+  line-height: 1.4;
 }
 
 .civ-card .specialty b,
@@ -225,27 +347,52 @@ button.active {
 
 .civ-card p {
   margin: 0 0 0.4rem;
-  font-size: 0.88rem;
+  font-size: 0.9rem;
   color: var(--muted);
 }
 
 .civ-card .bonus {
-  font-size: 0.8rem;
-  margin-bottom: 0;
+  font-size: 0.875rem;
+  margin: 0.45rem 0 0;
+}
+
+/* Acțiunile meniului: Start dominant, pe toată lățimea; sub el perechea secundară, apoi cele discrete. */
+.menu-actions {
+  display: grid;
+  gap: 10px;
+  max-width: 560px;
+  margin: 0 auto;
+}
+
+.menu-actions-pair,
+.menu-actions-ghost {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.menu-actions-pair button {
+  background: var(--glass);
+  font-size: 1.02rem;
+  font-weight: 600;
+  min-height: 48px;
 }
 
 #btn-start {
-  font-size: 1.15rem;
-  padding: 0.7rem 2rem;
-  min-width: min(13.5rem, 100%);
+  font-size: 1.2rem;
+  min-height: 52px;
+  width: 100%;
 }
 
-/* Cât scrie „Choose your empire” trebuie să se citească, deci nu-l stingem ca pe un buton oprit obișnuit. */
+/* Cât scrie „Choose your empire” trebuie să se citească, deci nu-l stingem ca pe un buton oprit obișnuit:
+   plat și șters, fără auriu, ca să se vadă că întâi alegi. */
 #btn-start:disabled {
   opacity: 1;
-  background: var(--panel-2);
+  background: rgb(35 42 52 / 0.85);
   color: var(--muted);
   border-color: var(--border);
+  box-shadow: none;
+  cursor: not-allowed;
 }
 
 .menu-buttons {
@@ -255,10 +402,7 @@ button.active {
   flex-wrap: wrap;
 }
 
-#btn-watch {
-  font-size: 1.05rem;
-  padding: 0.7rem 1.4rem;
-}
+
 
 #hud-economy {
   display: flex;
@@ -822,9 +966,9 @@ button.active {
   position: fixed;
   z-index: 1000;
   padding: 8px 10px;
-  background: #111418;
+  background: rgb(17 20 24 / 0.97);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 10px;
   box-shadow: 0 6px 20px rgb(0 0 0 / 0.5);
   color: var(--text);
   font-size: 0.8rem;
@@ -880,9 +1024,10 @@ button.active {
 }
 
 .overlay-box {
-  background: var(--panel);
+  background: rgb(20 24 30 / 0.96);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 18px;
+  box-shadow: 0 18px 50px rgb(0 0 0 / 0.5);
   padding: 24px;
   max-width: 780px;
   width: 100%;
@@ -1159,12 +1304,6 @@ button.active {
     display: inline;
   }
 
-  /* După ce atingi „i”-ul, telefonul lasă cardul ca sub mouse, cu chenar auriu, și pare ales. */
-  .civ-card:hover:not(.selected) {
-    border-color: var(--border);
-    border-top-color: var(--civ);
-  }
-
   /* „i”-ul din card cere un deget precis: alături, atingerea alege civilizația. */
   .civ-card .specialty .info::after {
     inset: -14px;
@@ -1319,16 +1458,8 @@ button.active {
 
 /* ---------------- multiplayer */
 
-#mp {
-  min-height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px 16px;
-}
-
 .mp-box {
-  max-width: 760px;
+  max-width: 780px;
 }
 
 .mp-box h2 {
@@ -1338,10 +1469,15 @@ button.active {
 .mp-box input {
   font: inherit;
   color: var(--text);
-  background: var(--panel-2);
+  background: rgb(14 17 22 / 0.8);
   border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 0.5rem 0.7rem;
+  border-radius: 12px;
+  padding: 0.5rem 0.8rem;
+  min-height: 48px;
+}
+
+.mp-box input::placeholder {
+  color: var(--muted);
 }
 
 .mp-field {
@@ -1358,10 +1494,11 @@ button.active {
 }
 
 .mp-panel {
-  background: var(--panel);
+  background: var(--glass);
   border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 16px;
+  border-radius: 14px;
+  box-shadow: 0 10px 28px rgb(0 0 0 / 0.35);
+  padding: 20px 18px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1369,7 +1506,13 @@ button.active {
 }
 
 .mp-panel .hint {
-  margin: 0 0 4px;
+  margin: 0 0 6px;
+}
+
+.mp-panel button {
+  width: 100%;
+  min-height: 48px;
+  font-size: 1.05rem;
 }
 
 .mp-code {
@@ -1385,10 +1528,10 @@ button.active {
   justify-content: center;
   flex-wrap: wrap;
   gap: 8px;
-  background: var(--panel);
+  background: var(--glass);
   border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 10px 14px;
+  border-radius: 14px;
+  padding: 12px 16px;
 }
 
 .mp-room span {
@@ -1413,11 +1556,11 @@ button.active {
 }
 
 .mp-slots li {
-  background: var(--panel);
-  border: 2px solid var(--border);
-  border-top: 6px solid var(--civ, var(--border));
-  border-radius: 8px;
-  padding: 10px 12px;
+  background: var(--glass);
+  border: 1px solid var(--border);
+  border-top: 4px solid var(--civ, var(--border));
+  border-radius: 14px;
+  padding: 12px 14px;
 }
 
 .mp-slots li.me {
@@ -1461,7 +1604,10 @@ button.active {
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 2px;
+  min-height: 64px;
+  background: var(--glass);
   /* Loc rezervat pentru bifa din colț, ca textul să nu sară la alegere. */
   padding-inline: 28px;
   border-top: 4px solid var(--civ);
@@ -1470,7 +1616,7 @@ button.active {
 /* Numele specialității, sub numele imperiului: punctul forte, vizibil și pe telefon, fără hover. */
 .mp-civs .mp-spec {
   color: var(--accent);
-  font-size: 0.78rem;
+  font-size: 0.875rem;
   line-height: 1.25;
 }
 
@@ -1480,7 +1626,7 @@ button.active {
 
 .mp-civs .mp-also {
   color: var(--muted);
-  font-size: 0.72rem;
+  font-size: 0.8rem;
   line-height: 1.25;
 }
 
@@ -1493,6 +1639,7 @@ button.active {
   background: color-mix(in srgb, var(--civ) 35%, var(--panel-2));
   color: #fff;
   border-color: var(--civ);
+  box-shadow: 0 6px 22px color-mix(in srgb, var(--civ) 40%, transparent);
 }
 
 @media (max-width: 560px) {
@@ -1514,7 +1661,7 @@ button.active {
   min-height: 4.8em;
   margin-bottom: 0.6rem;
   color: var(--muted);
-  font-size: 0.88rem;
+  font-size: 0.9rem;
 }
 
 .mp-specialty .specialty {
@@ -1524,7 +1671,7 @@ button.active {
 
 .mp-specialty .mp-bonus {
   margin: 0.35rem 0 0;
-  font-size: 0.8rem;
+  font-size: 0.875rem;
   text-align: left;
 }
 
@@ -1625,10 +1772,11 @@ button.active {
 
 /* ------------------------------------------------------------------ setări */
 
-#settings-modal {
+#settings-modal,
+#help-modal {
   position: fixed;
   inset: 0;
-  background: rgb(0 0 0 / 0.6);
+  background: rgb(6 8 11 / 0.72);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1636,8 +1784,52 @@ button.active {
   z-index: 30;
 }
 
-#settings-modal.hidden {
+#settings-modal.hidden,
+#help-modal.hidden {
   display: none;
+}
+
+.help-box {
+  max-width: 620px;
+  text-align: left;
+}
+
+.help-box h2 {
+  text-align: center;
+}
+
+.help-box h3 {
+  color: var(--accent);
+  font-size: 0.95rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  margin: 1.1rem 0 0.35rem;
+}
+
+.help-box p,
+.help-box li {
+  color: var(--muted);
+  font-size: 0.95rem;
+  line-height: 1.55;
+  margin: 0 0 0.5rem;
+}
+
+.help-box b {
+  color: var(--text);
+}
+
+.help-box ul {
+  margin: 0 0 0.5rem;
+  padding-left: 1.2rem;
+}
+
+.help-box .overlay-buttons {
+  margin-top: 1.2rem;
+}
+
+.help-box .overlay-buttons button {
+  min-width: 10rem;
+  min-height: 48px;
 }
 
 .settings-box {
@@ -1654,6 +1846,7 @@ button.active {
   align-items: center;
   gap: 12px;
   margin: 14px 0;
+  min-height: 44px;
 }
 
 .setting > span:first-child {
@@ -1740,5 +1933,87 @@ button.active {
     top: 8px !important;
     bottom: auto;
     z-index: 25 !important;
+  }
+}
+
+/* ---------------- meniu pe telefon */
+
+/* Pe telefon cardurile sunt lungi, deci acțiunile stau într-o bară fixă jos: Start e mereu la îndemână,
+   fără derulare până la capăt. Meniul lasă loc sub el, ca ultimul card să nu rămână ascuns sub bară. */
+@media (max-width: 640px) {
+  #menu,
+  #mp {
+    align-items: flex-start;
+    padding: 24px 14px 32px;
+  }
+
+  #menu {
+    padding-bottom: 196px;
+  }
+
+  #menu::before,
+  #mp::before {
+    background-position:
+      center,
+      center,
+      58% 30%,
+      center;
+  }
+
+  .menu-actions {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    z-index: 5;
+    max-width: none;
+    padding: 10px;
+    background: #10141a;
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    box-shadow: 0 14px 40px rgb(0 0 0 / 0.55);
+  }
+
+  .menu-actions-pair button {
+    font-size: 0.98rem;
+    background: var(--panel-2);
+  }
+
+  .menu-actions-ghost button {
+    background: rgb(35 42 52 / 0.55);
+  }
+
+  .menu-box h1 {
+    font-size: 2.3rem;
+  }
+
+  .menu-box > h2 {
+    margin-top: 1rem;
+  }
+
+  .civ-card {
+    padding: 14px 14px 12px;
+  }
+
+  .mp-field {
+    display: flex;
+    justify-content: center;
+  }
+
+  .mp-field input {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button,
+  .civ-card {
+    transition: none;
+  }
+
+  button:active:not(:disabled, .off),
+  .civ-card:hover {
+    transform: none;
   }
 }

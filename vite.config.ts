@@ -89,7 +89,7 @@ function offlineApp() {
       ],
     },
     workbox: {
-      globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'],
+      globPatterns: ['**/*.{js,css,html,svg,png,webp,webmanifest}'],
       globIgnores: ['**/debug-*.js'],
       // Fișierele comprimate de scripts/compress-dist.ts (.gz, .br) le alege serverul; nu le păstrăm de două ori.
       cleanupOutdatedCaches: true,

@@ -64,11 +64,11 @@ const WEAPONS = UPGRADE_BY_ID.attack.name;
 export function specialtySummary({ specialty: s }: CivDef): string {
   switch (s?.type) {
     case 'arrowGuard':
-      return `the ${FORTIFY} upgrade also protects your army from archers and towers`;
+      return `${FORTIFY} also shields your whole army from archers and towers`;
     case 'killGold':
-      return `the ${TRADE} upgrade also brings more gold for every kill`;
+      return `${TRADE} also brings extra gold for every kill`;
     case 'plunder':
-      return `gold for hitting enemy buildings. ${WEAPONS} raise it, ${TRADE} lower it`;
+      return `earn gold by hitting enemy buildings — ${WEAPONS} raise it, ${TRADE} lower it`;
     case 'unity':
       return 'your army hits harder as all four castle upgrades rise together';
     default:

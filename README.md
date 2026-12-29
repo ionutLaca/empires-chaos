@@ -35,7 +35,7 @@ la fiecare push pe `main`, la adresa https://ionutlaca.github.io/empires-chaos/
 
 ## Multiplayer
 
-Din meniu, **Multiplayer**: unul dintre jucători apasă **Create room** și primește un cod de cameră (un UUID, de
+Din meniu, **Play with friends**: unul dintre jucători apasă **Create room** și primește un cod de cameră (un UUID, de
 forma `45c290f8-a055-4191-8a0b-c0f22148bca4`). Ceilalți îl lipesc la **Join room**, sau deschid direct linkul de la
 **Copy link** (`...?room=<cod>`). În cameră sunt 4 locuri (North, East, South, West); fiecare își alege civilizația
 (mai mulți jucători pot alege aceeași civilizație: primesc culori diferite și un număr, de ex. „Romans II”), iar cine a creat camera (★) pornește meciul. Locurile rămase goale le joacă
@@ -402,7 +402,7 @@ ca meciurile să nu semene între ele:
 
 ### Modul spectator
 
-Butonul **Watch AI match** din meniu pornește un meci între patru calculatoare. În panoul lateral vezi, pentru
+Butonul **Watch AI battle** din meniu pornește un meci între patru calculatoare. În panoul lateral vezi, pentru
 fiecare, personalitatea, aurul, ce vrea să cumpere (și la ce baracă) sau dacă se apără. E util ca să verifici cum joacă.
 
 ### Statistici
@@ -599,6 +599,7 @@ src/
   settings.ts  fereastra Settings: volume, efecte vizuale, offline / instalare
   pwa.ts       jocul offline și instalabil (service worker-ul e generat de vite-plugin-pwa în vite.config.ts)
   style.css    stilurile paginii
+  assets/menu-bg.webp  imaginea de fundal a meniului și a lobby-ului (cele patru imperii)
 public/icons/  iconițele aplicației (icon.svg e sursa; PNG-urile sunt pentru telefon)
 server/        serverul de multiplayer (Node.js)
   rooms.ts     camerele: creare cu UUID, intrare, alegerea civilizației, rularea meciului, AI în locul celor plecați,
