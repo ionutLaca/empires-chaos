@@ -104,8 +104,16 @@ function specialtyText(civ: CivDef): HTMLElement {
   const p = document.createElement('p');
   p.className = 'specialty';
   p.style.setProperty('--civ', civ.css);
-  p.innerHTML = `<span><b>${escHtml(name)}</b>: ${escHtml(specialtySummary(civ))}</span>`;
-  p.append(infoIcon(`<b>${escHtml(name)}</b> (${escHtml(civ.name)} only): ${escHtml(describeSpecialty(civ))}<br>${escHtml(STYLE_TIPS[type])}`, `About ${name}`));
+  p.innerHTML = `<span><b>${escHtml(name)}</b>:&nbsp;${escHtml(specialtySummary(civ))}</span>`;
+  // Trupele nu mai stau pe card; sunt text aici, în „i”, cu clasa și vraja preotului.
+  const u = civ.units;
+  const troops =
+    `<br><br><b>Troops:</b> ${escHtml(u.melee.name)} (${CLASS_NAMES[u.melee.unitClass]}), ` +
+    `${escHtml(u.ranged.name)} (${CLASS_NAMES[u.ranged.unitClass]}), ` +
+    `${escHtml(u.priest.name)} (priest: ${escHtml(u.priest.spell!.name)} — ${escHtml(describeSpell(u.priest))}), ` +
+    `Tier 2 ${escHtml(u.heavy.name)} (${CLASS_NAMES[u.heavy.unitClass]}), ` +
+    `Tier 3 ${escHtml(u.siege.name)} (${CLASS_NAMES[u.siege.unitClass]}).`;
+  p.append(infoIcon(`<b>${escHtml(name)}</b> (${escHtml(civ.name)} only): ${escHtml(describeSpecialty(civ))}<br>${escHtml(STYLE_TIPS[type])}${troops}`, `About ${name}`));
   return p;
 }
 
@@ -124,23 +132,11 @@ function renderMenu(): void {
     card.className = civ.testOnly ? 'civ-card test' : 'civ-card';
     card.style.setProperty('--civ', civ.css);
     card.setAttribute('aria-pressed', 'false');
-    // Unitățile de bază (melee și ranged) ies în față, îngroșate și cu iconiță; Tier 2 și Tier 3 stau pe un
-    // singur rând șters, mai jos. Eticheta de clasă rămâne doar la Tier 2, singura care diferă între imperii
-    // (cavalerie, iar la vikingi infanterie grea); celelalte clase sunt aceleași peste tot.
     card.innerHTML = `
       <h3>${escHtml(civ.name)}${civ.testOnly ? ' <span class="badge">TEST</span>' : ''}</h3>
       <span class="check-badge" aria-hidden="true">✓</span>
-      <p class="bonus">${escHtml(civ.bonus)}</p>
-      <ul>
-        <li class="core"><span class="unit-icon" aria-hidden="true">⚔️</span><b>${escHtml(civ.units.melee.name)}</b></li>
-        <li class="core"><span class="unit-icon" aria-hidden="true">🏹</span><b>${escHtml(civ.units.ranged.name)}</b></li>
-        <li class="priest">${escHtml(civ.units.priest.name)}</li>
-        <li class="later"><span class="tier">Tier 2</span> ${escHtml(civ.units.heavy.name)} <span class="cls">${CLASS_NAMES[civ.units.heavy.unitClass]}</span> <span aria-hidden="true">·</span> <span class="tier">Tier 3</span> ${escHtml(civ.units.siege.name)}</li>
-      </ul>`;
+      <p class="bonus">${escHtml(civ.bonus)}</p>`;
     if (civ.specialty) card.querySelector('.bonus')!.before(specialtyText(civ));
-    // Preoții au alt rol la fiecare imperiu, așa că ce fac e explicat lângă numele lor.
-    const { priest } = civ.units;
-    card.querySelector('.priest')!.append(infoIcon(`<b>${escHtml(priest.spell!.name)}</b>: ${escHtml(describeSpell(priest))}.`, `About the ${priest.name}`));
     card.addEventListener('click', () => {
       selectedCiv = civ.id;
       cards.querySelectorAll('.civ-card').forEach((c) => {

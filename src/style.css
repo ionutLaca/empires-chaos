@@ -231,73 +231,7 @@ button.active {
 
 .civ-card .bonus {
   font-size: 0.8rem;
-  margin-bottom: 0.55rem;
-}
-
-.civ-card ul {
-  margin: 0;
-  padding-left: 0;
-  list-style: none;
-  font-size: 0.85rem;
-}
-
-.civ-card li {
-  margin: 2px 0;
-}
-
-/* Unitățile cu care începi: îngroșate, cu iconiță. */
-.civ-card .unit-icon {
-  display: inline-block;
-  width: 1.45em;
-  text-align: center;
-}
-
-/* Tier 2 și Tier 3 vin mai târziu: un singur rând, mai mic și șters, despărțit de restul. */
-.civ-card .later {
-  margin-top: 7px;
-  padding-top: 6px;
-  border-top: 1px solid var(--border);
-  color: var(--muted);
-  font-size: 0.78rem;
-}
-
-.civ-card .tier {
-  font-size: 0.7rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-.civ-card .cls {
-  font-size: 0.72rem;
-  color: var(--muted);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  padding: 0 4px;
-  white-space: nowrap;
-}
-
-/*
- * Pe telefon cardurile nealese rămân compacte (nume, specialitate, bonus și unitățile de bază), ca să încapă
- * comparația pe un ecran; cel ales se desfășoară cu preotul și unitățile de Tier 2 / Tier 3.
- */
-@media (max-width: 640px) {
-  .civ-card:not(.selected) .priest,
-  .civ-card:not(.selected) .later {
-    display: none;
-  }
-}
-
-/* Iconița „i” cu ce face preotul stă pe rândul cu numele lui, în marginea din dreapta a cardului. */
-.civ-card .priest {
-  position: relative;
-  padding-left: 1.45em;
-  padding-right: 22px;
-}
-
-.civ-card .priest .info {
-  position: absolute;
-  top: 1px;
-  right: 0;
+  margin-bottom: 0;
 }
 
 #btn-start {
@@ -1225,15 +1159,14 @@ button.active {
     display: inline;
   }
 
-  /* După ce atingi „i”-ul preotului, telefonul lasă cardul ca sub mouse, cu chenar auriu, și pare ales. */
+  /* După ce atingi „i”-ul, telefonul lasă cardul ca sub mouse, cu chenar auriu, și pare ales. */
   .civ-card:hover:not(.selected) {
     border-color: var(--border);
     border-top-color: var(--civ);
   }
 
   /* „i”-ul din card cere un deget precis: alături, atingerea alege civilizația. */
-  .civ-card .specialty .info::after,
-  .civ-card .priest .info::after {
+  .civ-card .specialty .info::after {
     inset: -14px;
   }
 
