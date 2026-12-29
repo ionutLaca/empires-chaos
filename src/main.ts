@@ -100,11 +100,11 @@ const SHOW_TEST_CIV = new URLSearchParams(location.search).has('test');
 
 /** Specialitatea unui imperiu, pe cardul lui din meniu și în camera de multiplayer: pe scurt, cu regula întreagă la „i”. */
 function specialtyText(civ: CivDef): HTMLElement {
-  const { name, style } = civ.specialty!;
+  const { name, type } = civ.specialty!;
   const p = document.createElement('p');
   p.className = 'specialty';
   p.innerHTML = `<span><b>${escHtml(name)}</b>: ${escHtml(specialtySummary(civ))}</span>`;
-  p.append(infoIcon(`<b>${escHtml(name)}</b> (${escHtml(civ.name)} only): ${escHtml(describeSpecialty(civ))}<br>${escHtml(STYLE_TIPS[style])}`, `About ${name}`));
+  p.append(infoIcon(`<b>${escHtml(name)}</b> (${escHtml(civ.name)} only): ${escHtml(describeSpecialty(civ))}<br>${escHtml(STYLE_TIPS[type])}`, `About ${name}`));
   return p;
 }
 
@@ -125,13 +125,7 @@ function renderMenu(): void {
         <li>Tier 2: ${civ.units.heavy.name} <span class="cls">${CLASS_NAMES[civ.units.heavy.unitClass]}</span></li>
         <li>Tier 3: ${civ.units.siege.name} <span class="cls">${CLASS_NAMES[civ.units.siege.unitClass]}</span></li>
       </ul>`;
-    if (civ.specialty) {
-      const style = document.createElement('span');
-      style.className = 'play-style';
-      style.textContent = civ.specialty.style;
-      card.querySelector('h3')!.append(style);
-      card.querySelector('.bonus')!.before(specialtyText(civ));
-    }
+    if (civ.specialty) card.querySelector('.bonus')!.before(specialtyText(civ));
     // Preoții au alt rol la fiecare imperiu, așa că ce fac e explicat lângă numele lor.
     const { priest } = civ.units;
     card.querySelector('.priest')!.append(infoIcon(`<b>${escHtml(priest.spell!.name)}</b>: ${escHtml(describeSpell(priest))}.`, `About the ${priest.name}`));
@@ -912,7 +906,7 @@ function renderLobby(): void {
   const mine = slots[you]?.civ ?? null;
   for (const civ of PLAYABLE_CIVS) {
     const b = document.createElement('button');
-    b.innerHTML = `<b>${escHtml(civ.name)}</b><span class="play-style">${escHtml(civ.specialty!.style)}</span>`;
+    b.innerHTML = `<b>${escHtml(civ.name)}</b>`;
     b.style.setProperty('--civ', civ.css);
     b.classList.toggle('active', civ.id === mine);
     // Mai mulți jucători pot alege aceeași civilizație.

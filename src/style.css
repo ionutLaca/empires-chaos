@@ -145,13 +145,7 @@ button.active {
   margin: 0 0 0.3rem;
 }
 
-/* Stilul la care imperiul e cel mai bun, în dreapta numelui. */
-.civ-card .play-style {
-  margin-left: auto;
-}
-
-/* Un stil de joc, ca o etichetă: la imperii și la formații. */
-.play-style,
+/* Un stil de joc, ca o etichetă: la formații. */
 .formation-option .style {
   color: var(--accent);
   font-size: 0.8rem;
@@ -1441,10 +1435,6 @@ button.active {
   background: color-mix(in srgb, var(--civ) 35%, var(--panel-2));
   color: #fff;
   border-color: var(--civ);
-}
-
-.mp-civs button.active .play-style {
-  color: inherit;
 }
 
 @media (max-width: 420px) {

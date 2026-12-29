@@ -1,13 +1,10 @@
-// Specialitatea fiecărui imperiu: ce primește în plus, doar el, de la upgrade-urile de la castel. Așa fiecare e cel mai bun
-// la alt fel de a juca: romanii la apărare, egiptenii la economie, vikingii la atac, dacii la echilibru. Nu obligă pe
-// nimeni: orice imperiu se poate juca oricum, iar calculatorul își alege stilul la întâmplare.
+// Specialitatea fiecărui imperiu: ce primește în plus, doar el, de la upgrade-urile de la castel. Din ea se înțelege
+// la ce e bun fiecare imperiu, fără etichetă scrisă explicit în meniu. Nu obligă pe nimeni: orice imperiu se poate
+// juca oricum, iar calculatorul își alege stilul la întâmplare.
 // Cifrele stau la fiecare civilizație, în civs.ts; efectele le aplică simularea (sim.ts).
 
 import type { CivDef } from './civs';
 import { ECONOMY, UPGRADES, UPGRADE_BY_ID, type CastleLevels, type CastleUpgradeId, type UpgradeId } from './economy';
-
-/** Felul de a juca la care un imperiu e cel mai bun (cuvântul de pe cardul lui din meniu). */
-export type PlayStyle = 'Defense' | 'Economy' | 'Attack' | 'Balance';
 
 /**
  * - `arrowGuard`: fiecare nivel de „Fortify Castle” micșorează cu `perLevel` daunele pe care săgețile (ale arcașilor și
@@ -18,7 +15,7 @@ export type PlayStyle = 'Defense' | 'Economy' | 'Attack' | 'Balance';
  * - `unity`: toată armata face cu `perLevel` mai multe daune pentru fiecare nivel la care au ajuns toate cele patru
  *   upgrade-uri de la castel (contează cel mai mic dintre ele).
  */
-export type Specialty = { name: string; style: PlayStyle } & (
+export type Specialty = { name: string } & (
   | { type: 'arrowGuard'; perLevel: number }
   | { type: 'killGold'; perLevel: number }
   | { type: 'plunder'; perLevel: number }
@@ -96,11 +93,11 @@ export function describeSpecialty({ specialty: s }: CivDef): string {
 }
 
 /** Cum se joacă imperiul ca să-i folosești specialitatea, pentru „i”-ul din meniu. */
-export const STYLE_TIPS: Record<PlayStyle, string> = {
-  Defense: 'Hold out, then strike back at worn-out enemies.',
-  Economy: 'Get rich first, then outspend everyone.',
-  Attack: 'Raid instead of trading, before the others grow strong.',
-  Balance: 'Raise all four together: the lowest one sets your bonus.',
+export const STYLE_TIPS: Record<Specialty['type'], string> = {
+  arrowGuard: 'Hold out, then strike back at worn-out enemies.',
+  killGold: 'Get rich first, then outspend everyone.',
+  plunder: 'Raid instead of trading, before the others grow strong.',
+  unity: 'Raise all four together: the lowest one sets your bonus.',
 };
 
 /**

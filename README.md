@@ -503,14 +503,14 @@ o atingi. Pe telefonul ținut pe lat, panoul stă în dreapta hărții, ca pe ca
 ### Specialitățile
 
 Fiecare imperiu primește ceva în plus, doar el, de la upgrade-urile de la castel, așa că fiecare e cel mai bun la alt fel de
-a juca. Cuvântul de pe cardul lui din meniu îl spune, dar nu obligă pe nimeni: orice imperiu se poate juca oricum.
+a juca. În meniu nu scrie explicit la ce e bun fiecare: se înțelege din descrierea specialității. Nu obligă pe nimeni: orice imperiu se poate juca oricum.
 
 | Imperiu | Se descurcă cel mai bine la | Specialitatea | Ce face | De unde vine |
 |---|---|---|---|---|
-| Romans | apărare (*Defense*) | Great Shields | Fiecare nivel de Fortify Castle micșorează cu 12% daunele pe care săgețile (ale arcașilor și ale turnurilor) le fac armatei | [Scutumul](https://en.wikipedia.org/wiki/Scutum), scutul mare al legionarilor, și *testudo*, formația în care îl lipeau de ale vecinilor |
-| Dacians | echilibru (*Balance*) | United Tribes | Toată armata face cu 8% mai multe daune pentru fiecare nivel la care au ajuns toate cele patru upgrade-uri de la castel (contează cel mai mic dintre ele) | [Burebista](https://en.wikipedia.org/wiki/Burebista), primul rege care a unit triburile geto-dace |
-| Egyptians | economie (*Economy*) | Gold of Valor | Fiecare nivel de Trade Routes aduce cu 20% mai mult aur pentru fiecare unitate inamică ucisă | „Aurul vitejiei”, cu care faraonul își răsplătea ostașii pentru dușmanii uciși; l-a primit și [Ahmose, fiul lui Ebana](https://en.wikipedia.org/wiki/Ahmose,_son_of_Ebana) |
-| Vikings | atac (*Attack*) | Plunder | Loviturile în clădirile inamice aduc aur: 20 la fiecare 1.000 de daune pentru fiecare nivel de Forged Weapons de peste Trade Routes (ori pradă, ori comerț) | Raidurile după pradă: în 845, la Paris, regele francilor a scăpat de ei cu [7.000 de livre](https://www.fordham.edu/halsall/source/843bertin.asp) |
+| Romans | apărare | Great Shields | Fiecare nivel de Fortify Castle micșorează cu 12% daunele pe care săgețile (ale arcașilor și ale turnurilor) le fac armatei | [Scutumul](https://en.wikipedia.org/wiki/Scutum), scutul mare al legionarilor, și *testudo*, formația în care îl lipeau de ale vecinilor |
+| Dacians | echilibru | United Tribes | Toată armata face cu 8% mai multe daune pentru fiecare nivel la care au ajuns toate cele patru upgrade-uri de la castel (contează cel mai mic dintre ele) | [Burebista](https://en.wikipedia.org/wiki/Burebista), primul rege care a unit triburile geto-dace |
+| Egyptians | economie | Gold of Valor | Fiecare nivel de Trade Routes aduce cu 20% mai mult aur pentru fiecare unitate inamică ucisă | „Aurul vitejiei”, cu care faraonul își răsplătea ostașii pentru dușmanii uciși; l-a primit și [Ahmose, fiul lui Ebana](https://en.wikipedia.org/wiki/Ahmose,_son_of_Ebana) |
+| Vikings | atac | Plunder | Loviturile în clădirile inamice aduc aur: 20 la fiecare 1.000 de daune pentru fiecare nivel de Forged Weapons de peste Trade Routes (ori pradă, ori comerț) | Raidurile după pradă: în 845, la Paris, regele francilor a scăpat de ei cu [7.000 de livre](https://www.fordham.edu/halsall/source/843bertin.asp) |
 
 La castel, un rând în plus arată cât primești acum și cât vei primi după nivelul următor, iar la „i” e regula întreagă.
 Cifrele sunt la fiecare imperiu, în `src/game/civs.ts` (`specialty`), iar regulile în `src/game/specialties.ts`.
