@@ -134,23 +134,29 @@ function renderMenu(): void {
   const cards = $('civ-cards');
   cards.innerHTML = '';
   for (const civ of SHOW_TEST_CIV ? CIVS : PLAYABLE_CIVS) {
-    const card = document.createElement('button');
+    // Cardul nu e un <button> mare cu „i”-ul înăuntru (buton în buton): e un articol, iar alegerea o face
+    // butonul transparent întins peste tot cardul (.civ-pick). „i”-ul stă deasupra lui și rămâne apăsabil separat.
+    const card = document.createElement('article');
     card.className = civ.testOnly ? 'civ-card test' : 'civ-card';
     card.style.setProperty('--civ', civ.css);
-    card.setAttribute('aria-pressed', 'false');
     card.innerHTML = `
       <h3>${escHtml(civ.name)}${civ.testOnly ? ' <span class="badge">TEST</span>' : ''}</h3>
       <span class="check-badge" aria-hidden="true">✓</span>
       <p class="bonus">${escHtml(civ.bonus)}</p>`;
     if (civ.specialty) card.querySelector('.bonus')!.before(specialtyText(civ));
-    card.addEventListener('click', () => {
+    const pick = document.createElement('button');
+    pick.className = 'civ-pick';
+    pick.setAttribute('aria-pressed', 'false');
+    pick.setAttribute('aria-label', `Choose the ${civ.name}`);
+    pick.addEventListener('click', () => {
       selectedCiv = civ.id;
       cards.querySelectorAll('.civ-card').forEach((c) => {
         c.classList.toggle('selected', c === card);
-        c.setAttribute('aria-pressed', String(c === card));
+        c.querySelector('.civ-pick')!.setAttribute('aria-pressed', String(c === card));
       });
       updateStartButton();
     });
+    card.appendChild(pick);
     cards.appendChild(card);
   }
   updateStartButton();
@@ -914,7 +920,7 @@ function renderLobby(): void {
       return `<li class="${s ? '' : 'ai'} ${i === you ? 'me' : ''}" ${civ ? `style="--civ:${civ.css}"` : ''}>
           <div class="pos">${SLOT_NAMES[i]}</div>
           <div class="who" title="${i === host ? 'Host: starts the game' : ''}">${who}</div>
-          <div class="civ">${civ ? civ.name : 'Random civilization'}</div>
+          <div class="civ">${civ ? civ.name : 'Random empire'}</div>
         </li>`;
     })
     .join('');
@@ -950,7 +956,7 @@ function renderLobby(): void {
     bonus.textContent = chosen.bonus;
     $('mp-specialty').replaceChildren(specialtyText(chosen), bonus);
   } else {
-    $('mp-specialty').replaceChildren('Pick one, or start with a random civilization.');
+    $('mp-specialty').replaceChildren('Pick an empire, or leave it to chance and start with a random one.');
   }
 
   const humans = slots.filter(Boolean).length;
@@ -1004,6 +1010,24 @@ $('mp-copy-link').addEventListener('click', (e) => copy(roomLink(), e.currentTar
 $('btn-menu').addEventListener('click', showMenu);
 $('btn-again').addEventListener('click', showMenu);
 $('btn-stats').addEventListener('click', openLiveStats);
+// Fereastra „How to play”: se deschide din meniu, se închide cu butonul, cu Escape sau apăsând pe fundal;
+// focusul se întoarce pe butonul din meniu, ca navigarea cu tastatura să continue de unde era.
+let helpReturnFocus: HTMLElement | null = null;
+function openHelp(): void {
+  helpReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  $('help-modal').classList.remove('hidden');
+  $('help-close').focus();
+}
+function closeHelp(): void {
+  $('help-modal').classList.add('hidden');
+  helpReturnFocus?.focus();
+}
+$('btn-how').addEventListener('click', openHelp);
+$('help-close').addEventListener('click', closeHelp);
+$('help-modal').addEventListener('click', (e) => e.target === $('help-modal') && closeHelp());
+$('help-modal').addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeHelp();
+});
 $('btn-settings').addEventListener('click', settings.open);
 $('btn-settings-menu').addEventListener('click', settings.open);
 $('btn-close-stats').addEventListener('click', closeLiveStats);

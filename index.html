@@ -13,48 +13,41 @@
     <section id="menu" class="screen">
       <div class="menu-box">
         <h1>Empires Chaos</h1>
-        <p class="subtitle">Four empires, four fronts, one survivor.</p>
-        <h2>Choose your civilization</h2>
-        <p class="hint civ-hint"><span class="touch-only">Tap</span><span class="keyboard-only">Click</span> <span aria-hidden="true">ⓘ</span> for troops and hero</p>
+        <p class="subtitle">Four empires. Three lanes each. One survivor.</p>
+        <h2>Choose your empire</h2>
+        <p class="hint civ-hint">Pick an empire to start. <span class="touch-only">Tap</span><span class="keyboard-only">Click</span> <span aria-hidden="true">ⓘ</span> on a card to see its troops and hero.</p>
         <div id="civ-cards" class="civ-cards"></div>
-        <div class="menu-buttons">
+        <div class="menu-actions">
           <button id="btn-start" class="primary" disabled>Choose your empire</button>
-          <button id="btn-watch" title="Four computer players fight each other">Watch AI match</button>
-          <button id="btn-mp" title="Play with friends: create a room and share its code">Multiplayer</button>
-          <button id="btn-settings-menu">⚙ Settings</button>
+          <div class="menu-actions-pair">
+            <button id="btn-watch" title="Four computer players fight each other">Watch AI battle</button>
+            <button id="btn-mp" title="Create a room and share its code with friends">Play with friends</button>
+          </div>
+          <div class="menu-actions-ghost">
+            <button id="btn-how" class="ghost">How to play</button>
+            <button id="btn-settings-menu" class="ghost">⚙ Settings</button>
+          </div>
         </div>
-        <p class="hint how-to">
-          How to play
-          <span class="info" aria-label="How to play"><span class="info-body">
-            Each of your three barracks sends waves of soldiers down its own lane: two along the edges and one through the middle.
-            A priest walks behind each group: some empires' priests heal the soldiers, others attack with spells.
-            Earn gold over time and for every kill, then spend it at your castle (for your whole army) or at a barracks (for its lane only).
-            To bring down a fortress, break through any one lane: first its two towers, then the barracks between them, then the castle.
-            Until you rebuild it, a destroyed barracks sends fewer waves and no hero. Destroy the castles of the other three empires to win.
-            <br /><br /><b>Three ways to win:</b> attack early (Forged Weapons, Conscription), hold out and strike back at worn-out enemies
-            (Fortify Castle, Tempered Armor), or get rich first and outspend everyone later (Trade Routes). Each empire's specialty,
-            the highlighted line on its card, shows what it does best, but you and the computer can play any empire any way.
-            <br /><br /><b>Counters:</b> <span class="counter-rules"></span>
-          </span></span>
-        </p>
       </div>
     </section>
 
     <section id="mp" class="screen hidden">
       <div class="menu-box mp-box">
-        <h1>Multiplayer</h1>
-        <p class="subtitle">Up to four players. Empty places are played by the computer.</p>
+        <h1>Play with friends</h1>
+        <p class="subtitle">Create a room and share its code, or join with a code a friend sent you. Up to four players — the computer fills any empty seats.</p>
 
         <div id="mp-entry">
           <label class="mp-field">Your name <input id="mp-name" maxlength="20" autocomplete="nickname" placeholder="Player" /></label>
           <div class="mp-panels">
             <div class="mp-panel">
-              <h2>Create a room <span class="info" aria-label="More info"><span class="info-body">You get a room code to send to your friends.</span></span></h2>
+              <h2>Create a room</h2>
+              <p class="hint">Start a new room. You will get a code to send to your friends so they can join.</p>
               <button id="mp-create" class="primary">Create room</button>
             </div>
             <div class="mp-panel">
-              <h2>Join a room <span class="info" aria-label="More info"><span class="info-body">Paste the room code you received.</span></span></h2>
-              <input id="mp-code" class="mp-code" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" spellcheck="false" autocomplete="off" />
+              <h2>Join a room</h2>
+              <p class="hint">Enter the room code your friend sent you.</p>
+              <input id="mp-code" class="mp-code" aria-label="Room code" placeholder="Paste room code" spellcheck="false" autocomplete="off" />
               <button id="mp-join" class="primary">Join room</button>
             </div>
           </div>
@@ -62,13 +55,13 @@
 
         <div id="mp-lobby" class="hidden">
           <div class="mp-room">
-            <span>Room code</span>
+            <span>Room code — share it with your friends:</span>
             <code id="mp-room-id"></code>
             <button id="mp-copy-code">Copy code</button>
             <button id="mp-copy-link">Copy link</button>
           </div>
           <ol id="mp-slots" class="mp-slots"></ol>
-          <h2>Your civilization</h2>
+          <h2>Your empire</h2>
           <div id="mp-civs" class="mp-civs"></div>
           <div id="mp-specialty" class="mp-specialty"></div>
           <p id="mp-wait" class="hint"></p>
@@ -208,6 +201,29 @@
         <p id="formation-text"></p>
         <div id="formation-options" class="formation-options"></div>
         <ul id="formation-status" class="formation-status"></ul>
+      </div>
+    </div>
+
+    <div id="help-modal" class="hidden">
+      <div class="overlay-box help-box" role="dialog" aria-modal="true" aria-labelledby="help-title">
+        <h2 id="help-title">How to play</h2>
+        <h3>Goal</h3>
+        <p>Destroy the castles of the other three empires. To break into a fortress, push through any one lane: first its two towers, then the barracks between them, then the castle.</p>
+        <h3>How a match flows</h3>
+        <p>Each of your three barracks sends waves of soldiers down its own lane — two along the edges and one through the middle. A priest walks behind each group: some empires' priests heal their soldiers, others attack with spells.</p>
+        <p>You earn gold over time and for every kill. Spend it at your castle to strengthen your whole army, or at a barracks to strengthen that lane only. A destroyed barracks sends fewer waves and no hero until you rebuild it.</p>
+        <h3>Ways to win</h3>
+        <ul>
+          <li><b>Strike early</b> with Forged Weapons and Conscription, before rivals grow strong.</li>
+          <li><b>Hold out, then counterattack</b> worn-down enemies with Fortify Castle and Tempered Armor.</li>
+          <li><b>Get rich first</b> with Trade Routes, then outspend everyone later.</li>
+        </ul>
+        <p>The highlighted line on each empire's card is what it does best — but any empire can be played any way, by you and by the computer.</p>
+        <h3>Counters</h3>
+        <p><span class="counter-rules"></span></p>
+        <div class="overlay-buttons">
+          <button id="help-close" class="primary">Got it</button>
+        </div>
       </div>
     </div>
 

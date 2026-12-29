@@ -173,7 +173,7 @@ const CIV_INPUTS: CivInput[] = [
     name: 'Romans',
     color: 0xc0392b,
     css: '#c0392b',
-    bonus: 'Scutum-armored infantry',
+    bonus: 'Shield-armored infantry that holds the line',
     // Sub scuturile mari (scutum), lipite unul de altul în testudo, legiunea înainta sub ploaia de săgeți.
     specialty: { type: 'arrowGuard', name: 'Great Shields', perLevel: 0.12 },
     units: {
@@ -199,7 +199,7 @@ const CIV_INPUTS: CivInput[] = [
     name: 'Dacians',
     color: 0x2e86de,
     css: '#2e86de',
-    bonus: 'Devastating falx melee',
+    bonus: 'Falx warriors that hit hard up close',
     // Burebista a fost primul rege care a unit triburile geto-dace: împreună erau puternice, dezbinate nu.
     specialty: { type: 'unity', name: 'United Tribes', perLevel: 0.08 },
     units: {
@@ -225,7 +225,7 @@ const CIV_INPUTS: CivInput[] = [
     name: 'Egyptians',
     color: 0xe1b12c,
     css: '#e1b12c',
-    bonus: 'Longest-range archers',
+    bonus: 'Archers with the longest range',
     // Faraonul își răsplătea ostașii cu „aurul vitejiei” pentru dușmanii uciși (așa povestește Ahmose, fiul lui Ebana).
     specialty: { type: 'killGold', name: 'Gold of Valor', perLevel: 0.2 },
     units: {
@@ -251,7 +251,7 @@ const CIV_INPUTS: CivInput[] = [
     name: 'Vikings',
     color: 0x9b59b6,
     css: '#9b59b6',
-    bonus: 'Tough, fast-attacking berserkers',
+    bonus: 'Tough berserkers that strike fast',
     // Raidurile vikinge trăiau din pradă: în 845, la Paris, regele francilor a scăpat de ei cu 7.000 de livre.
     specialty: { type: 'plunder', name: 'Plunder', perLevel: 0.02 },
     units: {
