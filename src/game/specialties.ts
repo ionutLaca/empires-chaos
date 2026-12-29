@@ -92,14 +92,6 @@ export function describeSpecialty({ specialty: s }: CivDef): string {
   }
 }
 
-/** Cum se joacă imperiul ca să-i folosești specialitatea, pentru „i”-ul din meniu. */
-export const STYLE_TIPS: Record<Specialty['type'], string> = {
-  arrowGuard: 'Hold out, then strike back at worn-out enemies.',
-  killGold: 'Get rich first, then outspend everyone.',
-  plunder: 'Raid instead of trading, before the others grow strong.',
-  unity: 'Raise all four together: the lowest one sets your bonus.',
-};
-
 /**
  * Rândul specialității de pe cardul unui upgrade; `loss` = upgrade-ul o slăbește. Textele sunt scurte ca să încapă pe un
  * singur rând din panou la orice nivel: un card care își schimbă înălțimea după o cumpărătură le-ar muta pe cele de sub el.

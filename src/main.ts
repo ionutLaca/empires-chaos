@@ -7,7 +7,7 @@ import { HERO, HERO_LEVELS, heroDamageFactor, heroHpFactor, heroPower, heroRespa
 import { infoBody, infoIcon, initInfoTips, refreshInfoTip } from './infoTip';
 import { FORMATIONS, FORMATION_IDS, type FormationPick } from './game/formations';
 import { ECONOMY } from './game/economy';
-import { STYLE_TIPS, describeSpecialty, specialtySummary } from './game/specialties';
+import { specialtySummary } from './game/specialties';
 import { Simulation, type SimEvent } from './game/sim';
 import { MatchController, type MatchLike } from './match';
 import { MpClient, playerToken } from './net/client';
@@ -98,22 +98,28 @@ if (DEBUG_URL) void openDebug();
  */
 const SHOW_TEST_CIV = new URLSearchParams(location.search).has('test');
 
-/** Specialitatea unui imperiu, pe cardul lui din meniu și în camera de multiplayer: pe scurt, cu regula întreagă la „i”. */
+/** Specialitatea unui imperiu, pe cardul lui din meniu și în camera de multiplayer; la „i” stau trupele și eroul. */
 function specialtyText(civ: CivDef): HTMLElement {
-  const { name, type } = civ.specialty!;
+  const { name } = civ.specialty!;
   const p = document.createElement('p');
   p.className = 'specialty';
   p.style.setProperty('--civ', civ.css);
   p.innerHTML = `<span><b>${escHtml(name)}</b>:&nbsp;${escHtml(specialtySummary(civ))}</span>`;
-  // Trupele nu mai stau pe card; sunt text aici, în „i”, cu clasa și vraja preotului.
+  // Specialitatea e deja pe card; „i”-ul nu o repetă mai amănunțit. Aici sunt doar trupele, cu clasa,
+  // vraja preotului și eroul cu aura și abilitățile lui (textele vin din heroes.ts, nu sunt inventate aici).
   const u = civ.units;
+  const h = civ.hero;
   const troops =
-    `<br><br><b>Troops:</b> ${escHtml(u.melee.name)} (${CLASS_NAMES[u.melee.unitClass]}), ` +
+    `<b>Troops:</b> ${escHtml(u.melee.name)} (${CLASS_NAMES[u.melee.unitClass]}), ` +
     `${escHtml(u.ranged.name)} (${CLASS_NAMES[u.ranged.unitClass]}), ` +
     `${escHtml(u.priest.name)} (priest: ${escHtml(u.priest.spell!.name)} — ${escHtml(describeSpell(u.priest))}), ` +
     `Tier 2 ${escHtml(u.heavy.name)} (${CLASS_NAMES[u.heavy.unitClass]}), ` +
-    `Tier 3 ${escHtml(u.siege.name)} (${CLASS_NAMES[u.siege.unitClass]}).`;
-  p.append(infoIcon(`<b>${escHtml(name)}</b> (${escHtml(civ.name)} only): ${escHtml(describeSpecialty(civ))}<br>${escHtml(STYLE_TIPS[type])}${troops}`, `About ${name}`));
+    `Tier 3 ${escHtml(u.siege.name)} (${CLASS_NAMES[u.siege.unitClass]}).` +
+    `<br><br><b>Hero:</b> ${escHtml(h.name)}, ${escHtml(h.title)} (${CLASS_NAMES[h.stats.unitClass]}). ` +
+    `${escHtml(h.aura.name)} aura: ${escHtml(h.aura.description)}. ` +
+    h.abilities.map((a) => `${escHtml(a.name)}: ${escHtml(a.description)}`).join('. ') +
+    '.';
+  p.append(infoIcon(troops, `${civ.name} troops and hero`));
   return p;
 }
 
