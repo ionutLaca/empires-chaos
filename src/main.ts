@@ -14,7 +14,7 @@ import { MpClient, playerToken } from './net/client';
 import { NetMatch } from './net/netMatch';
 import { laneName, lanesLeftToRight } from './game/map';
 import { NAME_MAX, ROOM_SIZE, SLOT_NAMES, isRoomId, type ClientMsg, type LobbySlot, type ServerMsg } from './net/protocol';
-import { $, isOff, setOff, setText } from './dom';
+import { $, isOff, setOff, setText, showWindow } from './dom';
 import { FORTRESS_KEYS, FortressPanel, type FortressBuilding } from './fortress';
 import { fmtTime, renderStats } from './stats';
 import { MAP_VIEW, castleView } from './render3d/camera';
@@ -1015,11 +1015,10 @@ $('btn-stats').addEventListener('click', openLiveStats);
 let helpReturnFocus: HTMLElement | null = null;
 function openHelp(): void {
   helpReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-  $('help-modal').classList.remove('hidden');
-  $('help-close').focus();
+  showWindow($('help-modal'), true);
 }
 function closeHelp(): void {
-  $('help-modal').classList.add('hidden');
+  showWindow($('help-modal'), false);
   helpReturnFocus?.focus();
 }
 $('btn-how').addEventListener('click', openHelp);

@@ -1,4 +1,5 @@
 import type { AudioEngine } from './audio/audio';
+import { showWindow } from './dom';
 import { installApp, onPwaChange, pwa } from './pwa';
 
 /** Setările de grafică, păstrate în browser. */
@@ -89,9 +90,11 @@ export function initSettings(opts: {
   $('set-close').addEventListener('click', () => close());
   // Click pe fundalul întunecat închide fereastra.
   modal.addEventListener('click', (e) => e.target === modal && close());
-  // Tastele apăsate în fereastră (săgețile pe un slider) nu ajung la joc și la cameră; Escape o închide.
-  modal.addEventListener('keydown', (e) => {
-    e.stopPropagation();
+  // Cât e deschisă, tastele (săgețile pe un slider, WASD) nu ajung la joc și la cameră, oriunde ar fi focusul (de exemplu
+  // după un click pe explicația unui „i”); Escape o închide.
+  document.addEventListener('keydown', (e) => {
+    if (!isOpen()) return;
+    e.stopImmediatePropagation();
     if (e.key === 'Escape') close();
     else if (e.code === 'KeyM' && !e.repeat) toggleMute();
   });
@@ -101,13 +104,12 @@ export function initSettings(opts: {
   const open = () => {
     if (isOpen()) return;
     sync();
-    modal.classList.remove('hidden');
+    showWindow(modal, true);
     opts.onOpen();
-    $('set-close').focus();
   };
   const close = () => {
     if (!isOpen()) return;
-    modal.classList.add('hidden');
+    showWindow(modal, false);
     opts.onClose();
   };
   const toggleMute = () => {

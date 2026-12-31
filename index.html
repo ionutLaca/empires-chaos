@@ -4,8 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Empires Chaos</title>
-    <meta name="description" content="Four empires, four fronts, one survivor. A 3D strategy game in your browser." />
-    <meta name="theme-color" content="#15181c" />
+    <meta name="description" content="Four empires, three lanes each, one survivor. A 3D strategy game in your browser." />
+    <meta name="theme-color" content="#0e1116" />
     <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
   </head>
@@ -205,13 +205,19 @@
     </div>
 
     <div id="help-modal" class="hidden">
-      <div class="overlay-box help-box" role="dialog" aria-modal="true" aria-labelledby="help-title">
+      <div class="overlay-box help-box" role="dialog" aria-modal="true" aria-labelledby="help-title" tabindex="-1">
         <h2 id="help-title">How to play</h2>
         <h3>Goal</h3>
         <p>Destroy the castles of the other three empires. To break into a fortress, push through any one lane: first its two towers, then the barracks between them, then the castle.</p>
         <h3>How a match flows</h3>
         <p>Each of your three barracks sends waves of soldiers down its own lane — two along the edges and one through the middle. A priest walks behind each group: some empires' priests heal their soldiers, others attack with spells.</p>
         <p>You earn gold over time and for every kill. Spend it at your castle to strengthen your whole army, or at a barracks to strengthen that lane only. A destroyed barracks sends fewer waves and no hero until you rebuild it.</p>
+        <h3>Easy to miss</h3>
+        <ul>
+          <li><b>Castle Wrath</b> and <b>Reinforcements</b> are free: use one, then wait for it to recharge.</li>
+          <li><b>Your hero</b> is worth saving gold for. Send him from a barracks. If he falls, you pay again, but he keeps his level.</li>
+          <li><b>Pause</b> at any time when you play alone, with <span class="keyboard-only">Space or </span>the button under the list of empires. You can still buy upgrades while the game is paused.</li>
+        </ul>
         <h3>Ways to win</h3>
         <ul>
           <li><b>Strike early</b> with Forged Weapons and Conscription, before rivals grow strong.</li>
@@ -228,7 +234,7 @@
     </div>
 
     <div id="settings-modal" class="hidden">
-      <div class="overlay-box settings-box" role="dialog" aria-labelledby="settings-title">
+      <div class="overlay-box settings-box" role="dialog" aria-modal="true" aria-labelledby="settings-title" tabindex="-1">
         <h2 id="settings-title">Settings</h2>
         <label class="setting"><span>Music</span><input id="set-music" type="range" min="0" max="100" step="5" /></label>
         <label class="setting"><span>Sound effects</span><input id="set-sfx" type="range" min="0" max="100" step="5" /></label>

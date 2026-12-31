@@ -1032,7 +1032,9 @@ button.active {
   max-width: 780px;
   width: 100%;
   max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
   overflow-y: auto;
+  overscroll-behavior: contain;
   text-align: center;
 }
 
@@ -1322,6 +1324,14 @@ button.active {
 
   .fort-tabs button {
     min-height: 44px;
+  }
+}
+
+/* Cu mouse, butoanele din panoul meciului rămân mai mici decât cele din meniu (44 px): altfel panoul se lungește și
+   ultimul upgrade de la castel nu mai încape pe un laptop. `:where` nu schimbă ordinea cu regulile lor proprii. */
+@media (pointer: fine) and (hover: hover) {
+  :where(#hud) button {
+    min-height: 0;
   }
 }
 
@@ -1789,6 +1799,23 @@ button.active {
   display: none;
 }
 
+/* Fereastra primește focusul la deschidere (showWindow din dom.ts), dar nu e un buton: fără contur în jurul ei. */
+.overlay-box:focus {
+  outline: none;
+}
+
+/* Butonul de închidere rămâne la vedere, jos în fereastră, și când textul e mai lung decât ecranul. Marginile negative îl
+   duc până în marginea ferestrei, peste cei 24 px ai ei (.overlay-box); umbra stinge rândul care intră sub el. */
+.help-box .overlay-buttons,
+.settings-box .overlay-buttons {
+  position: sticky;
+  bottom: -24px;
+  margin: 0 -24px -24px;
+  padding: 12px 24px 24px;
+  background: #14181e;
+  box-shadow: 0 -10px 12px -2px #14181e;
+}
+
 .help-box {
   max-width: 620px;
   text-align: left;
@@ -1821,10 +1848,6 @@ button.active {
 .help-box ul {
   margin: 0 0 0.5rem;
   padding-left: 1.2rem;
-}
-
-.help-box .overlay-buttons {
-  margin-top: 1.2rem;
 }
 
 .help-box .overlay-buttons button {
@@ -1873,6 +1896,18 @@ button.active {
   margin-left: auto;
 }
 
+/* Pe telefonul ținut pe lat, rândurile și butonul se strâng: încap toate setările și mai mult text. */
+@media (max-height: 480px) {
+  .setting {
+    margin-block: 4px;
+  }
+
+  .help-box .overlay-buttons,
+  .settings-box .overlay-buttons {
+    padding-block: 8px 12px;
+  }
+}
+
 /* ------------------------------------------------------------------ panoul de debug (?debug) */
 
 .debug-gui {
@@ -1882,6 +1917,11 @@ button.active {
   z-index: 40;
   max-height: calc(100vh - 16px);
   overflow-y: auto;
+}
+
+/* Panoul are mărimile lui; regula de 44 px a butoanelor din joc l-ar face mai înalt decât ecranul. */
+.debug-gui button {
+  min-height: 0;
 }
 
 .debug-stats {
@@ -1938,17 +1978,11 @@ button.active {
 
 /* ---------------- meniu pe telefon */
 
-/* Pe telefon cardurile sunt lungi, deci acțiunile stau într-o bară fixă jos: Start e mereu la îndemână,
-   fără derulare până la capăt. Meniul lasă loc sub el, ca ultimul card să nu rămână ascuns sub bară. */
 @media (max-width: 640px) {
   #menu,
   #mp {
     align-items: flex-start;
     padding: 24px 14px 32px;
-  }
-
-  #menu {
-    padding-bottom: 196px;
   }
 
   #menu::before,
@@ -1958,6 +1992,37 @@ button.active {
       center,
       58% 30%,
       center;
+  }
+
+  .menu-box h1 {
+    font-size: 2.3rem;
+  }
+
+  .menu-box > h2 {
+    margin-top: 1rem;
+  }
+
+  .civ-card {
+    padding: 14px 14px 12px;
+  }
+
+  .mp-field {
+    display: flex;
+    justify-content: center;
+  }
+
+  .mp-field input {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+/* Cu telefonul în picioare cardurile sunt unul sub altul, deci acțiunile stau într-o bară fixă jos: Start e mereu la
+   îndemână, fără derulare până la capăt. Meniul lasă loc sub el, ca ultimul card să nu rămână ascuns sub bară. Pe lat,
+   bara ar acoperi jumătate din ecran, cu tot cu imperii: acolo acțiunile rămân sub carduri. */
+@media (max-width: 640px) and (orientation: portrait) {
+  #menu {
+    padding-bottom: 196px;
   }
 
   .menu-actions {
@@ -1981,28 +2046,6 @@ button.active {
 
   .menu-actions-ghost button {
     background: rgb(35 42 52 / 0.55);
-  }
-
-  .menu-box h1 {
-    font-size: 2.3rem;
-  }
-
-  .menu-box > h2 {
-    margin-top: 1rem;
-  }
-
-  .civ-card {
-    padding: 14px 14px 12px;
-  }
-
-  .mp-field {
-    display: flex;
-    justify-content: center;
-  }
-
-  .mp-field input {
-    flex: 1;
-    min-width: 0;
   }
 }
 
