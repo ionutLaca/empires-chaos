@@ -1032,7 +1032,9 @@ button.active {
   max-width: 780px;
   width: 100%;
   max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
   overflow-y: auto;
+  overscroll-behavior: contain;
   text-align: center;
 }
 
@@ -1802,6 +1804,18 @@ button.active {
   outline: none;
 }
 
+/* Butonul de închidere rămâne la vedere, jos în fereastră, și când textul e mai lung decât ecranul. Marginile negative îl
+   duc până în marginea ferestrei, peste cei 24 px ai ei (.overlay-box); umbra stinge rândul care intră sub el. */
+.help-box .overlay-buttons,
+.settings-box .overlay-buttons {
+  position: sticky;
+  bottom: -24px;
+  margin: 0 -24px -24px;
+  padding: 12px 24px 24px;
+  background: #14181e;
+  box-shadow: 0 -10px 12px -2px #14181e;
+}
+
 .help-box {
   max-width: 620px;
   text-align: left;
@@ -1834,10 +1848,6 @@ button.active {
 .help-box ul {
   margin: 0 0 0.5rem;
   padding-left: 1.2rem;
-}
-
-.help-box .overlay-buttons {
-  margin-top: 1.2rem;
 }
 
 .help-box .overlay-buttons button {
@@ -1884,6 +1894,18 @@ button.active {
 
 .setting.check .info {
   margin-left: auto;
+}
+
+/* Pe telefonul ținut pe lat, rândurile și butonul se strâng: încap toate setările și mai mult text. */
+@media (max-height: 480px) {
+  .setting {
+    margin-block: 4px;
+  }
+
+  .help-box .overlay-buttons,
+  .settings-box .overlay-buttons {
+    padding-block: 8px 12px;
+  }
 }
 
 /* ------------------------------------------------------------------ panoul de debug (?debug) */

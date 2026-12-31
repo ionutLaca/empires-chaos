@@ -3,13 +3,14 @@
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
 /**
- * Deschide sau închide o fereastră peste pagină („How to play”, Settings). Cât e deschisă, ecranele din spate nu primesc
- * nici apăsări, nici Tab. Focusul stă pe fereastră, nu pe butonul de la capătul ei: browserul derulează până la ce are
- * focusul, deci pe un ecran mic textul s-ar deschide de la sfârșit. Tot așa, Escape merge și după un click pe text.
+ * Deschide sau închide o fereastră peste pagină („How to play”, Settings). Cât e deschisă, ce e în spate (în multiplayer
+ * pot fi și formațiile sau ecranul de final) nu primește nici apăsări, nici Tab. Focusul stă pe fereastră, nu pe butonul
+ * de la capătul ei: browserul derulează până la ce are focusul, deci pe un ecran mic textul s-ar deschide de la sfârșit.
+ * Tot așa, Escape merge și după un click pe text.
  */
 export function showWindow(modal: HTMLElement, open: boolean): void {
   modal.classList.toggle('hidden', !open);
-  for (const screen of document.querySelectorAll<HTMLElement>('.screen')) screen.inert = open;
+  for (const screen of document.querySelectorAll<HTMLElement>('.screen, #overlay, #formation-modal')) screen.inert = open;
   if (!open) return;
   const box = modal.querySelector<HTMLElement>('.overlay-box')!;
   box.focus({ preventScroll: true });
