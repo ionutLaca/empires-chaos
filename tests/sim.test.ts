@@ -1597,7 +1597,7 @@ describe('abilitatea castelului (Castle Wrath)', () => {
     expect(far.alive).toBe(true);
     expect(mine.alive).toBe(true);
     expect(sim.players[0].kills).toBe(kills + 3);
-    expect(sim.takeEvents()).toContainEqual({ type: 'wrath', slot: 0, killed: 3 });
+    expect(sim.takeEvents()).toContainEqual({ type: 'wrath', slot: 0, killed: 3, survivors: [] });
   });
 
   it('calculatorul o folosește când un atac mare ajunge la cetate', () => {
@@ -1967,6 +1967,21 @@ describe('eroii', () => {
       expect(hero.alive).toBe(extra > 0);
       if (extra > 0) expect(hero.hp).toBeCloseTo(extra);
     }
+  });
+
+  it('evenimentul Castle Wrath spune ai cui eroi au scăpat, ca jurnalul să le poată da numele', () => {
+    const sim = human0();
+    sim.time = CASTLE_WRATH.firstReady;
+    const c = sim.players[0].castle;
+    const strong = sim.spawnUnit(1, 'hero', c.x + 60, c.y + 150);
+    const weak = sim.spawnUnit(2, 'hero', c.x - 60, c.y + 150);
+    weak.hp = MAX_UNIT_HP;
+    const soldier = sim.spawnUnit(3, 'melee', c.x, c.y + 150);
+    sim.takeEvents();
+    expect(sim.castWrath(0)).toBe(true);
+    expect([strong.alive, weak.alive, soldier.alive]).toEqual([true, false, false]);
+    // Doar eroul care a scăpat; cel slăbit intră la „killed”, ca soldatul.
+    expect(sim.takeEvents()).toContainEqual({ type: 'wrath', slot: 0, killed: 2, survivors: [1] });
   });
 
   it('daunele Castle Wrath pentru eroi sunt viața celei mai rezistente unități obișnuite (fără Atlanteans)', () => {
