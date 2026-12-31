@@ -1412,6 +1412,11 @@ button.active {
     left: 12px;
     right: 12px;
   }
+
+  /* Anunțul stă fix exact peste indicația cu clădirile, iar textul ei se vedea prin fundalul lui: o ascundem cele 5 s. */
+  #map-note:not([hidden]) + #map-hint {
+    visibility: hidden;
+  }
 }
 
 /* Telefonul pe lat: panoul se derulează, iar aurul rămâne sus, ca să vezi mereu cât ai când cumperi.

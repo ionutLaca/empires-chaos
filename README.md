@@ -300,7 +300,7 @@ Castle Wrath unui erou e `MAX_UNIT_HP`, în `src/game/civs.ts`.
 
 | Abilitate | Tasta | Ce face | Prima folosire | Reîncărcare |
 |---|---|---|---|---|
-| Castle Wrath | **F** | Ucide unitățile inamice din jurul cetății tale și de pe începutul culoarelor ei; eroii inamici pierd doar atâta viață cât are cea mai rezistentă unitate obișnuită (azi 520, Huscarl-ul vikingilor), deci scapă orice erou care are în acel moment mai multă viață (jurnalul spune care eroi au scăpat) | la 1:00 | 120 s |
+| Castle Wrath | **F** | Ucide unitățile inamice din jurul cetății tale și de pe începutul culoarelor ei; eroii inamici pierd doar atâta viață cât are cea mai rezistentă unitate obișnuită (azi 520, Huscarl-ul vikingilor), deci scapă orice erou care are în acel moment mai multă viață (jurnalul spune care eroi au scăpat; după Castle Wrath-ul tău o spune și un anunț peste hartă) | la 1:00 | 120 s |
 | Reinforcements | **R** | Un val în plus pe toate culoarele, trimis imediat, cu aceleași unități ca un val normal; unde baraca e distrusă, iese din castel | la 0:30 | 60 s |
 
 ### Eroii

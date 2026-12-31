@@ -656,7 +656,8 @@ function handleEvents(events: SimEvent[]): void {
       pushLog(`${fmtTime(sim.time)} – ${actor(e.by)} destroyed ${what}.${open}`);
     }
     if (e.type === 'castleDestroyed') {
-      pushLog(`${fmtTime(sim.time)} – ${actor(e.by)} destroyed the castle of the ${sim.players[e.slot].name}.`);
+      const castle = e.slot === local ? 'your castle' : `the castle of the ${sim.players[e.slot].name}`;
+      pushLog(`${fmtTime(sim.time)} – ${actor(e.by)} destroyed ${castle}.`);
       if (e.slot === match.localSlot && !sim.isOver) {
         showOverlay(
           'Defeat!',
@@ -701,7 +702,9 @@ function handleEvents(events: SimEvent[]): void {
       pushLog(`${fmtTime(sim.time)} – ${actor(p.slot)} sent an extra wave.`);
     } else if (e.type === 'hero') {
       const p = sim.players[e.slot];
-      pushLog(`${fmtTime(sim.time)} – ${actor(p.slot)} sent ${p.civ.hero.name} towards the ${sim.players[e.lane].name}.`);
+      // e.lane e baza spre care merge eroul: poate fi chiar a ta, și atunci rândul e un avertisment.
+      const target = e.lane === local ? 'you' : `the ${sim.players[e.lane].name}`;
+      pushLog(`${fmtTime(sim.time)} – ${actor(p.slot)} sent ${p.civ.hero.name} towards ${target}.`);
     } else if (e.type === 'monument') {
       const p = sim.players[e.slot];
       const mineMon = p.slot === match.localSlot;
@@ -716,7 +719,7 @@ function handleEvents(events: SimEvent[]): void {
     } else if (e.type === 'heroLevel') {
       const p = sim.players[e.slot];
       // Nivelele propriului erou le vedem pe toate; ale celorlalți, din 5 în 5.
-      if (p.slot === match.localSlot) pushLog(`${fmtTime(sim.time)} – ${p.civ.hero.name} reached level ${e.level}.`);
+      if (p.slot === match.localSlot) pushLog(`${fmtTime(sim.time)} – Your hero ${p.civ.hero.name} reached level ${e.level}.`);
       else if (e.level % 5 === 0) pushLog(`${fmtTime(sim.time)} – ${p.civ.hero.name} (${p.name}) reached level ${e.level}.`);
     } else if (e.type === 'heroDied') {
       const p = sim.players[e.slot];
@@ -729,11 +732,17 @@ function handleEvents(events: SimEvent[]): void {
       // Eroii care au scăpat (aveau mai multă viață decât MAX_UNIT_HP): fără rândul acesta, jucătorul vede doar
       // „N enemies destroyed” și nu înțelege de ce eroul e încă în picioare.
       const heroes = e.survivors.map((s) => (s === local ? `your hero ${civOf(s).hero.name}` : `${civOf(s).hero.name} (${sim.players[s].name})`));
-      const names = heroes.length > 1 ? `${heroes.slice(0, -1).join(', ')} and ${heroes[heroes.length - 1]}` : heroes[0];
-      const survived = names
-        ? ` ${names[0].toUpperCase()}${names.slice(1)} survived, ${heroes.length > 1 ? 'each ' : ''}losing ${MAX_UNIT_HP} health.`
-        : '';
-      pushLog(`${fmtTime(sim.time)} – ${actor(e.slot)} unleashed Castle Wrath: ${e.killed} enem${e.killed === 1 ? 'y' : 'ies'} destroyed.${survived}`);
+      const list = heroes.length > 1 ? `${heroes.slice(0, -1).join(', ')} and ${heroes[heroes.length - 1]}` : heroes[0];
+      const names = list ? `${list[0].toUpperCase()}${list.slice(1)}` : '';
+      const survived = names ? ` ${names} survived, ${heroes.length > 1 ? 'each ' : ''}losing ${MAX_UNIT_HP} health.` : '';
+      // „0 enemies destroyed” lângă un erou care a scăpat sună ciudat: atunci spunem doar cine a scăpat.
+      const killed = e.killed === 0 && names ? '' : `: ${e.killed} enem${e.killed === 1 ? 'y' : 'ies'} destroyed`;
+      pushLog(`${fmtTime(sim.time)} – ${actor(e.slot)} unleashed Castle Wrath${killed}.${survived}`);
+      // Când apeși F, jurnalul e de obicei sub marginea ecranului (pe telefon cu mult), deci cine a scăpat de Wrath-ul
+      // tău apare și peste hartă. Când te lovește Wrath-ul altuia, cardul eroului tău arată deja viața scăzută.
+      if (e.slot === local && names) {
+        mapNote(`${names} survived your Castle Wrath${heroes.length > 1 ? '' : `, losing ${MAX_UNIT_HP} health`}.`);
+      }
     } else if (e.type === 'formationChoice') {
       pushLog(`${fmtTime(sim.time)} – Battle Formations! Every empire chooses a formation or ${e.gold} gold.`);
     } else if (e.type === 'formationsChosen') {
@@ -746,7 +755,7 @@ function handleEvents(events: SimEvent[]): void {
       if (!human) {
         showOverlay('Game over', `The ${winner.name} win after ${fmtTime(sim.time)}.`, false);
       } else if (winner === human) {
-        showOverlay('Victory!', `The ${winner.name} destroyed every enemy castle in ${fmtTime(sim.time)}.`, false);
+        showOverlay('Victory!', `You destroyed every enemy castle in ${fmtTime(sim.time)}.`, false);
       } else {
         showOverlay('Game over', `The ${winner.name} win. You finished ${ordinal(human.place!)} of 4.`, false);
       }
