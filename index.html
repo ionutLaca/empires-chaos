@@ -4,8 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Empires Chaos</title>
-    <meta name="description" content="Four empires, four fronts, one survivor. A 3D strategy game in your browser." />
-    <meta name="theme-color" content="#15181c" />
+    <meta name="description" content="Four empires, three lanes each, one survivor. A 3D strategy game in your browser." />
+    <meta name="theme-color" content="#0e1116" />
     <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
   </head>
@@ -205,7 +205,7 @@
     </div>
 
     <div id="help-modal" class="hidden">
-      <div class="overlay-box help-box" role="dialog" aria-modal="true" aria-labelledby="help-title">
+      <div class="overlay-box help-box" role="dialog" aria-modal="true" aria-labelledby="help-title" tabindex="-1">
         <h2 id="help-title">How to play</h2>
         <h3>Goal</h3>
         <p>Destroy the castles of the other three empires. To break into a fortress, push through any one lane: first its two towers, then the barracks between them, then the castle.</p>
@@ -228,7 +228,7 @@
     </div>
 
     <div id="settings-modal" class="hidden">
-      <div class="overlay-box settings-box" role="dialog" aria-labelledby="settings-title">
+      <div class="overlay-box settings-box" role="dialog" aria-modal="true" aria-labelledby="settings-title" tabindex="-1">
         <h2 id="settings-title">Settings</h2>
         <label class="setting"><span>Music</span><input id="set-music" type="range" min="0" max="100" step="5" /></label>
         <label class="setting"><span>Sound effects</span><input id="set-sfx" type="range" min="0" max="100" step="5" /></label>

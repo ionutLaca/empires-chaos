@@ -1,4 +1,5 @@
 import type { AudioEngine } from './audio/audio';
+import { showWindow } from './dom';
 import { installApp, onPwaChange, pwa } from './pwa';
 
 /** Setările de grafică, păstrate în browser. */
@@ -101,13 +102,12 @@ export function initSettings(opts: {
   const open = () => {
     if (isOpen()) return;
     sync();
-    modal.classList.remove('hidden');
+    showWindow(modal, true);
     opts.onOpen();
-    $('set-close').focus();
   };
   const close = () => {
     if (!isOpen()) return;
-    modal.classList.add('hidden');
+    showWindow(modal, false);
     opts.onClose();
   };
   const toggleMute = () => {

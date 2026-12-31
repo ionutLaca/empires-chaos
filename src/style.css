@@ -1325,6 +1325,14 @@ button.active {
   }
 }
 
+/* Cu mouse, butoanele din panoul meciului rămân mai mici decât cele din meniu (44 px): altfel panoul se lungește și
+   ultimul upgrade de la castel nu mai încape pe un laptop. `:where` nu schimbă ordinea cu regulile lor proprii. */
+@media (pointer: fine) and (hover: hover) {
+  :where(#hud) button {
+    min-height: 0;
+  }
+}
+
 /* ---------------- telefon */
 
 /*
@@ -1789,6 +1797,11 @@ button.active {
   display: none;
 }
 
+/* Fereastra primește focusul la deschidere (showWindow din dom.ts), dar nu e un buton: fără contur în jurul ei. */
+.overlay-box:focus {
+  outline: none;
+}
+
 .help-box {
   max-width: 620px;
   text-align: left;
@@ -1884,6 +1897,11 @@ button.active {
   overflow-y: auto;
 }
 
+/* Panoul are mărimile lui; regula de 44 px a butoanelor din joc l-ar face mai înalt decât ecranul. */
+.debug-gui button {
+  min-height: 0;
+}
+
 .debug-stats {
   position: fixed !important;
   left: 8px !important;
@@ -1938,17 +1956,11 @@ button.active {
 
 /* ---------------- meniu pe telefon */
 
-/* Pe telefon cardurile sunt lungi, deci acțiunile stau într-o bară fixă jos: Start e mereu la îndemână,
-   fără derulare până la capăt. Meniul lasă loc sub el, ca ultimul card să nu rămână ascuns sub bară. */
 @media (max-width: 640px) {
   #menu,
   #mp {
     align-items: flex-start;
     padding: 24px 14px 32px;
-  }
-
-  #menu {
-    padding-bottom: 196px;
   }
 
   #menu::before,
@@ -1958,6 +1970,37 @@ button.active {
       center,
       58% 30%,
       center;
+  }
+
+  .menu-box h1 {
+    font-size: 2.3rem;
+  }
+
+  .menu-box > h2 {
+    margin-top: 1rem;
+  }
+
+  .civ-card {
+    padding: 14px 14px 12px;
+  }
+
+  .mp-field {
+    display: flex;
+    justify-content: center;
+  }
+
+  .mp-field input {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+/* Cu telefonul în picioare cardurile sunt unul sub altul, deci acțiunile stau într-o bară fixă jos: Start e mereu la
+   îndemână, fără derulare până la capăt. Meniul lasă loc sub el, ca ultimul card să nu rămână ascuns sub bară. Pe lat,
+   bara ar acoperi jumătate din ecran, cu tot cu imperii: acolo acțiunile rămân sub carduri. */
+@media (max-width: 640px) and (orientation: portrait) {
+  #menu {
+    padding-bottom: 196px;
   }
 
   .menu-actions {
@@ -1981,28 +2024,6 @@ button.active {
 
   .menu-actions-ghost button {
     background: rgb(35 42 52 / 0.55);
-  }
-
-  .menu-box h1 {
-    font-size: 2.3rem;
-  }
-
-  .menu-box > h2 {
-    margin-top: 1rem;
-  }
-
-  .civ-card {
-    padding: 14px 14px 12px;
-  }
-
-  .mp-field {
-    display: flex;
-    justify-content: center;
-  }
-
-  .mp-field input {
-    flex: 1;
-    min-width: 0;
   }
 }
 
