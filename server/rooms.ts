@@ -43,6 +43,8 @@ import { LoadMeter, cpuLimit, gamesFor } from './load';
 const EMPTY_ROOM_TTL_MS = 2 * 60_000;
 /** Cât ține un pas de simulare, în milisecunde adevărate. */
 const TICK_MS = (SIM_DT / PACE) * 1000;
+/** Câți octeți netrimiși pot aștepta pentru un jucător: peste atât nu mai citește sau e cu mult în urmă. */
+export const MAX_UNSENT_BYTES = 1_000_000;
 
 /** Setările conexiunilor WebSocket (separat, pentru că `closeTimeout` lipsește încă din tipurile bibliotecii `ws`). */
 const WSS_OPTIONS = {
@@ -79,10 +81,8 @@ export interface RoomLimits {
   messagesPerSecond: number;
   /** De la câte mesaje într-o secundă închidem conexiunea (nimeni nu dă atâtea clicuri). */
   floodPerSecond: number;
-  /** De câte ori pe minut poate intra o conexiune într-o cameră: la fiecare intrare într-un meci pleacă toată starea lui. */
+  /** De câte ori pe minut se poate intra în camere de la o adresă IP: la fiecare intrare într-un meci pleacă toată starea lui. */
   entersPerMinute: number;
-  /** Câți octeți netrimiși pot aștepta pentru un jucător. Peste atât nu mai citește (sau e cu mult în urmă) și îl deconectăm. */
-  maxUnsentBytes: number;
   /** La Battle Formations: după câte secunde alege calculatorul pentru cine n-a ales. */
   formationSeconds: number;
   /**
@@ -107,8 +107,7 @@ export function defaultLimits(): RoomLimits {
     maxGamesPerIp: envNumber('MAX_GAMES_PER_IP', 1),
     messagesPerSecond: 20,
     floodPerSecond: 100,
-    entersPerMinute: 20,
-    maxUnsentBytes: 1_000_000,
+    entersPerMinute: 40,
     formationSeconds: FORMATION_EVENT.onlineSeconds,
     allowedOrigins: (process.env.ALLOWED_ORIGINS ?? 'https://ionutlaca.github.io')
       .split(',')
@@ -359,12 +358,7 @@ class Room {
     this.pendingEvents = [];
     this.sentHistory = sim.history.length;
     const data = packSnapshot(snap);
-    for (const m of this.slots) {
-      if (m?.socket?.readyState !== WebSocket.OPEN) continue;
-      // Ce nu pleacă se adună în memoria serverului. Cine e deconectat așa poate reveni, iar până atunci joacă AI-ul.
-      if (m.socket.bufferedAmount > this.limits.maxUnsentBytes) m.socket.terminate();
-      else m.socket.send(data);
-    }
+    for (const m of this.slots) transmit(m?.socket ?? null, data);
   }
 
   broadcastLobby(): void {
@@ -379,8 +373,18 @@ function validToken(token: unknown): string {
   return typeof token === 'string' && token.length >= 8 && token.length <= 64 ? token : randomUUID();
 }
 
+/**
+ * Trimite ceva unui browser. Ce nu apucă să plece se adună în memoria serverului, așa că pe cine nu mai citește de mult
+ * îl deconectăm: poate reveni, iar într-un meci joacă AI-ul până atunci.
+ */
+function transmit(socket: WebSocket | null, data: string | Uint8Array): void {
+  if (socket?.readyState !== WebSocket.OPEN) return;
+  if (socket.bufferedAmount > MAX_UNSENT_BYTES) socket.terminate();
+  else socket.send(data);
+}
+
 function send(socket: WebSocket | null, msg: ServerMsg): void {
-  if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(msg));
+  transmit(socket, JSON.stringify(msg));
 }
 
 /** Toate camerele unui server. */
@@ -464,10 +468,10 @@ export class RoomServer {
 
   /**
    * De ce nu poate porni acum încă un meci (sau null dacă poate). Meciurile care rulează au prioritate:
-   * nu pornim altul dacă le-ar încetini.
+   * nu pornim altul dacă le-ar încetini. `leaving`: meciurile care se închid când pornește cel nou (vezi leftBehind).
    */
-  private busyReason(): string | null {
-    const games = this.gamesRunning();
+  private busyReason(leaving: Room[]): string | null {
+    const games = this.gamesRunning() - leaving.length;
     let reason: string | null = null;
     if (games >= this.limits.maxGames) reason = `games ${games}/${this.limits.maxGames}`;
     else if (this.load.overloaded()) reason = `load cpu ${Math.round(this.load.cpu * 100)}% lag ${Math.round(this.load.lag * 100)}%`;
@@ -482,24 +486,33 @@ export class RoomServer {
       : 'The server is busy right now and another game would slow down the ones already running. Try again in a few minutes, or play singleplayer meanwhile.';
   }
 
-  /** De ce nu poate porni încă un meci de la adresa lui `ws` (sau null dacă poate). Meciul din care pleacă nu se numără. */
-  private tooManyGames(ws: WebSocket): string | null {
-    const ip = this.ipOf.get(ws);
-    let mine = 0;
-    for (const room of this.rooms.values()) {
-      const others = room.connectedCount() - (room.slotOf(ws) >= 0 ? 1 : 0);
-      if (room.running && room.starterIp === ip && others > 0) mine++;
-    }
-    return mine >= this.limits.maxGamesPerIp
-      ? 'Your network already has a game running. Try again when it ends, or play singleplayer meanwhile.'
-      : null;
+  /**
+   * Meciurile pe care le lasă în urmă cine pornește altul: cele în care are un loc (după token) și nu mai e nimeni în afară
+   * de el. Se închid abia când pornește cel nou: până atunci se poate întoarce în ele.
+   */
+  private leftBehind(ws: WebSocket, token: string): Room[] {
+    return [...this.rooms.values()].filter(
+      (r) => r.running && r.slots.some((m) => m?.token === token) && r.slots.every((m) => !m?.socket || m.socket === ws),
+    );
   }
 
-  /** Închide meciurile pornite de la adresa `ip` în care nu mai e nimeni: altfel ar ocupa degeaba locul celui nou. */
-  private dropEmptyGames(ip: string): void {
-    for (const room of this.rooms.values()) {
-      if (room.running && room.starterIp === ip && room.connectedCount() === 0) this.rooms.delete(room.id);
-    }
+  /**
+   * De ce nu poate porni încă un meci de la adresa lui `ws` (sau null dacă poate): un singur om ar ocupa altfel toate
+   * locurile. Numărăm meciurile pornite de la adresa lui în care mai e cineva de acolo, dar și pe cele rămase goale: omul
+   * căruia i-a căzut conexiunea se poate întoarce.
+   */
+  private tooManyGames(ws: WebSocket, leaving: Room[]): string | null {
+    const ip = this.ipOf.get(ws);
+    const mine = [...this.rooms.values()].filter(
+      (r) =>
+        r.running &&
+        r.starterIp === ip &&
+        !leaving.includes(r) &&
+        (r.connectedCount() === 0 || r.slots.some((m) => m?.socket && m.socket !== ws && this.ipOf.get(m.socket) === ip)),
+    );
+    return mine.length >= this.limits.maxGamesPerIp
+      ? 'Someone on your network is already in a game (maybe in another tab), and the server runs one per network. Try again when it ends, or play singleplayer meanwhile.'
+      : null;
   }
 
   /** Închide o cameră și conexiunile oamenilor din ea (cu un motiv pe care îl vede jucătorul). */
@@ -559,17 +572,22 @@ export class RoomServer {
     // Câte mesaje a trimis în secunda curentă (un clic = un mesaj; nimeni nu dă 20 de clicuri pe secundă).
     let windowStart = Date.now();
     let count = 0;
-
-    ws.on('message', (data: RawData, isBinary: boolean) => {
-      if (ws.readyState !== WebSocket.OPEN) return; // o închidem deja, nu mai ascultăm ce trimite
+    const countMessage = () => {
       const now = Date.now();
       if (now - windowStart >= 1000) {
         windowStart = now;
         count = 0;
       }
-      count++;
-      if (count > this.limits.floodPerSecond) return ws.close(CLOSE_FLOOD, 'Too many messages.');
-      if (count > this.limits.messagesPerSecond || isBinary) return;
+      if (++count > this.limits.floodPerSecond) ws.close(CLOSE_FLOOD, 'Too many messages.');
+    };
+    // Și ping-urile costă (la fiecare, biblioteca `ws` răspunde singură), dar nu vin ca mesaje.
+    ws.on('ping', countMessage);
+    ws.on('pong', countMessage);
+
+    ws.on('message', (data: RawData, isBinary: boolean) => {
+      countMessage();
+      // Dacă o închidem (chiar acum sau de dinainte), nu mai ascultăm ce trimite.
+      if (ws.readyState !== WebSocket.OPEN || count > this.limits.messagesPerSecond || isBinary) return;
       let msg: ClientMsg;
       try {
         msg = JSON.parse(data.toString());
@@ -603,7 +621,9 @@ export class RoomServer {
           return send(ws, { t: 'error', message: 'The server is full, try again later.' });
         }
         // Fără loc pentru încă un meci: spunem de acum, nu abia când apasă Start.
-        const busy = this.busyReason() ?? this.tooManyGames(ws);
+        const token = validToken(msg.token);
+        const leaving = this.leftBehind(ws, token);
+        const busy = this.busyReason(leaving) ?? this.tooManyGames(ws, leaving);
         if (busy) return send(ws, { t: 'error', message: busy });
         const ip = this.ipOf.get(ws) ?? 'unknown';
         let mine = 0;
@@ -616,7 +636,7 @@ export class RoomServer {
         const created = new Room(randomUUID(), this.limits);
         created.creatorIp = ip;
         this.rooms.set(created.id, created);
-        this.enter(ws, created, msg.name, msg.token);
+        this.enter(ws, created, msg.name, token);
         return;
       }
       case 'join': {
@@ -641,11 +661,11 @@ export class RoomServer {
       case 'start': {
         if (!room || room.started || room.slotOf(ws) !== room.host) return;
         // Între timp s-ar fi putut ocupa locurile (de ex. altă cameră a pornit înaintea noastră): camera rămâne deschisă.
-        const ip = this.ipOf.get(ws) ?? 'unknown';
-        this.dropEmptyGames(ip);
-        const busy = this.busyReason() ?? this.tooManyGames(ws);
+        const leaving = this.leftBehind(ws, room.slots[room.host]!.token);
+        const busy = this.busyReason(leaving) ?? this.tooManyGames(ws, leaving);
         if (busy) return send(ws, { t: 'error', message: busy });
-        room.starterIp = ip;
+        for (const old of leaving) this.rooms.delete(old.id);
+        room.starterIp = this.ipOf.get(ws) ?? 'unknown';
         return room.start(ws);
       }
       case 'buy':
@@ -658,15 +678,19 @@ export class RoomServer {
     }
   }
 
-  /** Câte intrări a făcut fiecare conexiune în minutul ei curent (limita entersPerMinute). */
-  private readonly enters = new WeakMap<WebSocket, { since: number; count: number }>();
+  /** Câte intrări în camere s-au făcut de la fiecare adresă IP în minutul început la `entersSince`. */
+  private readonly enters = new Map<string, number>();
+  private entersSince = Date.now();
 
-  /** True (și îi spune jucătorului) dacă intră în camere mult prea des. */
+  /** True (și îi spune jucătorului) dacă de la adresa lui se intră în camere mult prea des. */
   private entersTooOften(ws: WebSocket): boolean {
-    const now = Date.now();
-    let e = this.enters.get(ws);
-    if (!e || now - e.since >= 60_000) this.enters.set(ws, (e = { since: now, count: 0 }));
-    if (++e.count <= this.limits.entersPerMinute) return false;
+    if (Date.now() - this.entersSince >= 60_000) {
+      this.enters.clear();
+      this.entersSince = Date.now();
+    }
+    const ip = this.ipOf.get(ws) ?? 'unknown';
+    countIp(this.enters, ip, 1);
+    if (this.enters.get(ip)! <= this.limits.entersPerMinute) return false;
     send(ws, { t: 'error', message: 'You are changing rooms too quickly. Try again in a minute.' });
     return true;
   }

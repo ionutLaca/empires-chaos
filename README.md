@@ -108,7 +108,7 @@ exact ce ar trimite cineva rău-intenționat și verifică că serverul rămâne
   | Conexiuni de la aceeași adresă IP | 8 | `MAX_CONNECTIONS_PER_IP` |
   | Camere deschise de aceeași adresă IP | 3 | `MAX_ROOMS_PER_IP` |
   | Meciuri pornite de aceeași adresă IP, deodată | 1 | `MAX_GAMES_PER_IP` |
-  | Intrări în camere pe minut, de la un browser | 20 | – |
+  | Intrări în camere pe minut, de la aceeași adresă IP | 40 | – |
   | Mesaje pe secundă de la un browser | 20 (peste 100, conexiunea se închide) | – |
 
   Cine nu mai citește ce-i trimite serverul (peste 1 MB în așteptare) e deconectat, ca să nu-i umple memoria; poate

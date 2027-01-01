@@ -10,7 +10,7 @@ import { WebSocket } from 'ws';
 import { PAGES_URL, createGameServer, type GameServer } from '../server/app';
 import { compressedCacheSize, pickEncoding, precompress } from '../server/compress';
 import { LoadMeter, gamesFor } from '../server/load';
-import { RoomServer, type RoomLimits } from '../server/rooms';
+import { MAX_UNSENT_BYTES, RoomServer, type RoomLimits } from '../server/rooms';
 import { CLOSE_BUSY, CLOSE_FLOOD, CLOSE_ROOM_ERROR, MP_PATH, MP_VERSION, readServerMsg, type ServerMsg } from '../src/net/protocol';
 
 let server: GameServer | null = null;
@@ -434,11 +434,11 @@ describe('one person cannot stop multiplayer for everybody', { timeout: 20_000 }
     await a.next('start');
 
     b.send({ t: 'start' });
-    expect(await errorOf(b)).toMatch(/already has a game running/);
+    expect(await errorOf(b)).toMatch(/one per network/);
     // O cameră nouă ar fi degeaba: spunem de acum, nu abia la Start.
     const c = await client(port, from('203.0.113.1'));
     c.send({ t: 'create', name: 'Ana 3', token: 'token-ana-789' });
-    expect(await errorOf(c)).toMatch(/already has a game running/);
+    expect(await errorOf(c)).toMatch(/one per network/);
     // Altă adresă poate juca.
     const other = await client(port, from('203.0.113.2'));
     other.send({ t: 'create', name: 'Bogdan', token: 'token-bogdan-1' });
@@ -446,26 +446,66 @@ describe('one person cannot stop multiplayer for everybody', { timeout: 20_000 }
     other.send({ t: 'start' });
     await other.next('start');
 
-    // Ana iese din meci: cel rămas fără nimeni se închide când pornește altul.
-    a.send({ t: 'leave' });
+    // Anei îi cade conexiunea: altcineva din casă nu-i șterge meciul, iar ea se poate întoarce în el.
+    a.ws.terminate();
     await sleep(100);
     b.send({ t: 'start' });
-    await b.next('start');
-    expect(server!.rooms.rooms.has(roomA)).toBe(false);
+    expect(await errorOf(b)).toMatch(/one per network/);
+    const back = await client(port, from('203.0.113.1'));
+    back.send({ t: 'join', room: roomA, name: 'Ana', token: 'token-ana-123' });
+    await back.next('start');
   });
 
-  it('lets a player leave their own game for a new room right away', async () => {
+  it('a host who leaves friends from elsewhere to finish the game can start another one', async () => {
     const port = await start({ maxGames: 5 });
+    const a = await client(port, from('203.0.113.1'));
+    a.send({ t: 'create', name: 'Ana', token: 'token-ana-123' });
+    const { room } = await lobbyOf(a);
+    const friend = await client(port, from('203.0.113.2'));
+    friend.send({ t: 'join', room, name: 'Bogdan', token: 'token-bogdan-1' });
+    await lobbyOf(friend);
+    a.send({ t: 'start' });
+    await a.next('start');
+    a.send({ t: 'create', name: 'Ana', token: 'token-ana-123' });
+    await lobbyOf(a);
+    a.send({ t: 'start' });
+    await a.next('start');
+    // Prietenul joacă mai departe.
+    expect(server!.rooms.rooms.get(room)!.connectedCount()).toBe(1);
+    expect(server!.rooms.gamesRunning()).toBe(2);
+  });
+
+  it('lets a player leave their own game for a new one right away, even when the server is full', async () => {
+    const port = await start({ maxGames: 2 });
+    const other = await client(port, from('203.0.113.2'));
+    other.send({ t: 'create', name: 'Bogdan', token: 'token-bogdan-1' });
+    await lobbyOf(other);
+    other.send({ t: 'start' });
+    await other.next('start');
     const a = await client(port);
     a.send({ t: 'create', name: 'Ana', token: 'token-ana-123' });
-    await lobbyOf(a);
+    const first = (await lobbyOf(a)).room;
     a.send({ t: 'start' });
     await a.next('start');
+
+    // Direct din meci, apoi după ce a ieșit din el.
+    a.send({ t: 'create', name: 'Ana', token: 'token-ana-123' });
+    await lobbyOf(a);
+    // Cât serverul o refuză, meciul ei vechi rămâne: se poate întoarce în el.
+    server!.rooms.load.overloaded = () => true;
+    a.send({ t: 'start' });
+    expect(await errorOf(a)).toMatch(/server is busy/);
+    expect(server!.rooms.rooms.has(first)).toBe(true);
+    server!.rooms.load.overloaded = () => false;
+    a.send({ t: 'start' });
+    await a.next('start');
+    expect(server!.rooms.rooms.has(first)).toBe(false);
+    a.send({ t: 'leave' });
     a.send({ t: 'create', name: 'Ana', token: 'token-ana-123' });
     await lobbyOf(a);
     a.send({ t: 'start' });
     await a.next('start');
-    expect(server!.rooms.gamesRunning()).toBe(1);
+    expect(server!.rooms.gamesRunning()).toBe(2);
   });
 
   it('refused connections that never hang up do not take the places of other players', async () => {
@@ -489,32 +529,63 @@ describe('one person cannot stop multiplayer for everybody', { timeout: 20_000 }
     again.socket.destroy();
   });
 
-  it('drops a player who stopped reading, before the unsent states fill the memory', async () => {
+  it('drops a player who stopped reading, before the unsent messages fill the memory', async () => {
     const port = await start();
     const a = await client(port);
     a.send({ t: 'create', name: 'Ana', token: 'token-ana-123' });
     const { room } = await lobbyOf(a);
-    a.send({ t: 'start' });
-    await a.next('start');
+    const b = await client(port);
+    b.send({ t: 'join', room, name: 'Bogdan', token: 'token-bogdan-1' });
+    await lobbyOf(b);
     const r = server!.rooms.rooms.get(room)!;
     // Ca și cum browserul n-ar mai citi de mult: atâția octeți așteaptă să plece spre el.
-    Object.defineProperty(r.slots[0]!.socket!, 'bufferedAmount', { value: server!.rooms.limits.maxUnsentBytes + 1 });
+    const stuck = (slot: number) => Object.defineProperty(r.slots[slot]!.socket!, 'bufferedAmount', { value: MAX_UNSENT_BYTES + 1 });
+
+    // În lobby...
+    stuck(1);
+    a.send({ t: 'civ', civ: 'daci' });
+    await b.closed;
+    await sleep(50);
+    expect(r.connectedCount()).toBe(1);
+    // ...și în meci, unde până revine joacă AI-ul.
+    a.send({ t: 'start' });
+    await a.next('start');
+    stuck(0);
     await a.closed;
     await sleep(50);
     expect(r.connectedCount()).toBe(0);
     expect(r.sim!.players[0].isHuman).toBe(false);
   });
 
-  it('slows down a client that keeps entering rooms, because each time gets the whole match again', async () => {
+  it('cuts off a client that floods the server with pings, which the browser never sends', async () => {
+    const port = await start();
+    for (const flood of ['ping', 'pong'] as const) {
+      const a = await client(port);
+      // Pe rând, câte puține: dacă vin toate deodată, le oprește chiar biblioteca `ws`.
+      for (let i = 0; i < 6; i++) {
+        for (let k = 0; k < 25; k++) a.ws[flood]();
+        await sleep(20);
+      }
+      expect((await a.closed).code).toBe(CLOSE_FLOOD);
+    }
+  });
+
+  it('slows down an address that keeps entering rooms, because each time gets the whole match again', async () => {
     const port = await start({ entersPerMinute: 3 });
-    const a = await client(port);
+    // Și cu câte o conexiune nouă de fiecare dată.
     for (let i = 0; i < 3; i++) {
+      const a = await client(port);
       a.send({ t: 'create', name: 'Ana', token: 'token-ana-123' });
       await lobbyOf(a);
-      a.send({ t: 'leave' });
+      a.ws.close();
+      await a.closed;
     }
+    const a = await client(port);
     a.send({ t: 'create', name: 'Ana', token: 'token-ana-123' });
     expect(await errorOf(a)).toMatch(/too quickly/);
+    const other = await client(port, from('203.0.113.2'));
+    other.send({ t: 'create', name: 'Bogdan', token: 'token-bogdan-1' });
+    await lobbyOf(other);
   });
 });
 
