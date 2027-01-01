@@ -21,7 +21,7 @@ Alte comenzi:
 | Comandă | Ce face |
 |---|---|
 | `npm run build` | Verifică tipurile, creează versiunea finală în `dist/` și o comprimă dinainte (`.br`, `.gz`), ca serverul să nu mai comprime nimic cât rulează meciuri |
-| `npm start` | Pornește serverul de producție: jocul din `dist/` + camerele de multiplayer, pe portul 8787 (sau `PORT`); așa rulează și pe Render |
+| `npm start` | Pornește serverul de producție: jocul din `dist/` + camerele de multiplayer, pe portul 8787 (sau `PORT`). Pe Render rulează doar camerele |
 | `npm test` | Rulează testele simulării și ale serverului de multiplayer |
 | `npx tsx tests/balance.ts 40` | Simulează 40 de meciuri între 4 calculatoare și arată câte victorii are fiecare civilizație, cu fiecare stil de joc (meciurile se împart pe nucleele procesorului) |
 
@@ -75,9 +75,10 @@ Prima dată (o singură dată):
    `MP_SERVER_URL` = `wss://<numele-tău>.onrender.com/mp`, apoi Actions → „Deploy pe GitHub Pages” → **Run workflow**.
 
 Pe planul gratuit serverul „adoarme” după 15 minute fără jucători; primul care apasă Create / Join îl trezește
-(durează cam un minut, jocul arată „Waking up the multiplayer server…”). Serverul servește și jocul, deci merge și
-direct la adresa lui de pe Render. Doar modelele 3D (3 MB) le trimite spre GitHub Pages, ca să nu consume traficul
-planului gratuit (5 GB pe lună).
+(durează cam un minut, jocul arată „Waking up the multiplayer server…”). Pe Render sunt doar camerele: cine deschide
+adresa serverului într-un browser ajunge pe GitHub Pages, cu tot cu codul camerei din link. Altfel, oricine ar putea
+consuma traficul planului gratuit (5 GB pe lună) descărcând fișierele jocului. Cine și-a instalat jocul de la adresa de
+pe Render îl instalează din nou de pe GitHub Pages, ca să meargă și offline.
 
 Dacă o publicare schimbă mesajele dintre pagină și server, cine avea jocul deschis dinainte vede la multiplayer „The
 game was just updated. Reload the page or close and reopen the app.” (aplicația de pe telefon n-are buton de
@@ -107,10 +108,15 @@ exact ce ar trimite cineva rău-intenționat și verifică că serverul rămâne
   | Conexiuni în total | 100 | `MAX_CONNECTIONS` |
   | Conexiuni de la aceeași adresă IP | 8 | `MAX_CONNECTIONS_PER_IP` |
   | Camere deschise de aceeași adresă IP | 3 | `MAX_ROOMS_PER_IP` |
+  | Meciuri pornite de aceeași adresă IP, deodată | 1 | `MAX_GAMES_PER_IP` |
+  | Intrări în camere pe minut, de la aceeași adresă IP | 40 | – |
   | Mesaje pe secundă de la un browser | 20 (peste 100, conexiunea se închide) | – |
 
-  Adresa IP vine din antetul `X-Forwarded-For` pus de Render. Cine scrie singur cereri îl poate falsifica și
-  ocoli limitele pe IP, dar nu și pe cele totale, care țin serverul în picioare oricum.
+  Cine nu mai citește ce-i trimite serverul (peste 1 MB în așteptare) e deconectat, ca să nu-i umple memoria; poate
+  reveni în meci. O conexiune are un singur loc într-o cameră. Cererile WebSocket pe altă adresă decât `/mp` sunt refuzate.
+
+  Pe Render, adresa IP vine din antetul `CF-Connecting-IP`, pus de Cloudflare, prin care trec toate cererile. În spatele
+  altui proxy vine din `X-Forwarded-For`, pe care cine scrie singur cereri îl poate falsifica.
 - **Meciurile care rulează au prioritate** (`server/load.ts`): fiecare meci rulează pe server o simulare întreagă.
   Planul gratuit Render dă serverului 0,15 dintr-un procesor, iar un meci de 4 folosește până la ~0,06 spre final,
   deci încap două. Serverul nu mai deschide camere noi și nu mai pornește meciuri când:
@@ -373,10 +379,11 @@ Ca jocul să nu fie decis prea devreme, cine o ia mult înaintea celorlalți dev
 
 Fără formație, fiecare unitate merge cu viteza ei, iar grupul se întinde pe culoar. În 80% din meciuri apare,
 o singură dată, evenimentul formațiilor: devreme (înaintea unuia din valurile 3–6) sau târziu (valurile 12–18).
-Jocul se oprește și fiecare jucător alege, într-un pop-up, una din variantele de mai jos. Jocul rămâne oprit până aleg toți
-(și în multiplayer); calculatoarele aleg pe loc, după personalitate: agresivul Wedge, echilibratul Battle Line, defensivul
-Shield Wall, iar cel economic War Chest. La un eveniment târziu ia și el Battle Line: aurul ar însemna atunci doar cât câștigă
-oricum într-un minut și ceva, iar în lupta finală i-ar lipsi formația.
+Jocul se oprește și fiecare jucător alege, într-un pop-up, una din variantele de mai jos. Jocul rămâne oprit până aleg toți;
+în multiplayer, după 30 de secunde alege calculatorul pentru cine n-a ales. Calculatoarele aleg pe loc, după personalitate:
+agresivul Wedge, echilibratul Battle Line, defensivul Shield Wall, iar cel economic War Chest. La un eveniment târziu ia și
+el Battle Line: aurul ar însemna atunci doar cât câștigă oricum într-un minut și ceva, iar în lupta finală i-ar lipsi
+formația.
 
 | Alegere | Stil | Ce face |
 |---|---|---|
@@ -665,7 +672,7 @@ art/           modelele 3D (.pack), cu autorii și licența lor: README.md, LICE
 server/        serverul de multiplayer (Node.js)
   rooms.ts     camerele: creare cu UUID, intrare, alegerea civilizației, rularea meciului, AI în locul celor plecați,
                plus limitele și verificarea site-ului de pe care vine conexiunea
-  app.ts       serverul HTTP: jocul din dist/, /health, antetele de securitate
+  app.ts       serverul HTTP: jocul din dist/ (pe Render, drumul spre GitHub Pages), /health, antetele de securitate
   compress.ts  fișierele jocului comprimate (brotli, gzip): pregătite la build, doar citite de server
   load.ts      cât poate duce serverul: câte meciuri încap pe procesor și cât de încărcat e acum
   index.ts     serverul de producție (`npm start`, și pe Render): pornește app.ts pe portul PORT

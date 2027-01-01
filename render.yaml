@@ -1,6 +1,6 @@
 # Serverul de multiplayer pe Render (https://render.com), planul gratuit.
 # Render citește fișierul ăsta când creezi un „Blueprint” din repo: New → Blueprint → alegi empires-chaos.
-# Serverul servește și jocul, deci merge și direct la adresa lui (https://<nume>.onrender.com).
+# Aici rulează doar camerele: adresa lui (https://<nume>.onrender.com), deschisă într-un browser, duce la GitHub Pages.
 services:
   - type: web
     name: empires-chaos

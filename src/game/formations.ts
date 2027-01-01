@@ -87,6 +87,8 @@ export const FORMATION_EVENT = {
   /** Dacă apare, e la fel de probabil să fie devreme sau târziu: la începutul unuia din valurile astea. */
   earlyWaves: [3, 6] as const,
   lateWaves: [12, 18] as const,
+  /** În multiplayer, după câte secunde adevărate alege calculatorul pentru cine n-a ales (altfel meciul ar sta pe loc). */
+  onlineSeconds: 30,
 };
 
 /**

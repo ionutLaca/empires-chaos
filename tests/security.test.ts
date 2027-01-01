@@ -2,24 +2,28 @@
 // (linkuri stricate, mesaje falsificate, prea multe conexiuni) și verifică că serverul rămâne în picioare.
 import { mkdirSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
-import { connect, type AddressInfo } from 'node:net';
+import { connect, type AddressInfo, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { PAGES_URL, createGameServer, type GameServer } from '../server/app';
 import { compressedCacheSize, pickEncoding, precompress } from '../server/compress';
 import { LoadMeter, gamesFor } from '../server/load';
-import { RoomServer, type RoomLimits } from '../server/rooms';
+import { MAX_UNSENT_BYTES, RoomServer, type RoomLimits } from '../server/rooms';
 import { CLOSE_BUSY, CLOSE_FLOOD, CLOSE_ROOM_ERROR, MP_PATH, MP_VERSION, readServerMsg, type ServerMsg } from '../src/net/protocol';
 
 let server: GameServer | null = null;
 let tmp = '';
 const sockets: WebSocket[] = [];
+/** Conexiunile deschise „de mână”, fără biblioteca `ws`. */
+const rawSockets: Socket[] = [];
 
 afterEach(async () => {
   for (const s of sockets) s.terminate();
   sockets.length = 0;
+  for (const s of rawSockets) s.destroy();
+  rawSockets.length = 0;
   if (server) {
     server.rooms.close();
     await new Promise((r) => server!.http.close(r));
@@ -30,14 +34,14 @@ afterEach(async () => {
 });
 
 /** Pornește serverul adevărat (cu un dist/ de test) și întoarce portul. */
-async function start(limits: Partial<RoomLimits> = {}, modelsFrom?: string): Promise<number> {
+async function start(limits: Partial<RoomLimits> = {}, site?: string): Promise<number> {
   tmp = mkdtempSync(join(tmpdir(), 'ec-sec-'));
   mkdirSync(join(tmp, 'dist'));
   writeFileSync(join(tmp, 'dist', 'index.html'), '<!doctype html><title>game</title>');
   // Un dosar vecin cu un nume care începe la fel: nu trebuie să poată fi citit prin server.
   mkdirSync(join(tmp, 'dist-secret'));
   writeFileSync(join(tmp, 'dist-secret', 'secret.txt'), 'SECRET');
-  server = createGameServer({ dist: join(tmp, 'dist'), rooms: new RoomServer(limits), modelsFrom });
+  server = createGameServer({ dist: join(tmp, 'dist'), rooms: new RoomServer(limits), site });
   await new Promise<void>((r) => server!.http.listen(0, '127.0.0.1', r));
   return (server.http.address() as AddressInfo).port;
 }
@@ -136,15 +140,56 @@ describe('server security', { timeout: 20_000 }, () => {
     expect(res.headers['strict-transport-security']).toBeDefined();
   });
 
-  it('sends the 3D models from GitHub Pages when it runs on Render, and only them', async () => {
+  it('sends the whole page to GitHub Pages when it runs on Render: every file there costs monthly traffic', async () => {
     const port = await start({}, PAGES_URL);
-    const res = await get(port, '/assets/romani-D2Cva5il.pack?x=1');
-    expect(res.status).toBe(302);
-    expect(res.headers.location).toBe('https://ionutlaca.github.io/empires-chaos/assets/romani-D2Cva5il.pack');
-    expect(String(res.headers['content-security-policy'])).toContain(' https://ionutlaca.github.io;');
-    for (const path of ['/', '/assets/index-D2Cva5il.js', '/assets/..%2f..%2fother.pack', '//evil.example/a.pack', '/assets/a%0d%0ab.pack']) {
-      expect((await get(port, path)).status, path).not.toBe(302);
+    const at = async (path: string) => {
+      const res = await get(port, path);
+      expect(res.status, path).toBe(302);
+      expect(res.body, path).toBe('');
+      return String(res.headers.location);
+    };
+    expect(await at('/')).toBe('https://ionutlaca.github.io/empires-chaos/');
+    // Linkul către o cameră merge mai departe cu tot cu codul ei.
+    expect(await at('/?room=6f1c')).toBe('https://ionutlaca.github.io/empires-chaos/?room=6f1c');
+    // Și când o rețea socială i-a adăugat parametrul ei lung.
+    const room = '3b241101-e2bb-4255-8caf-4136c566a962';
+    expect(await at(`/?fbclid=${'x'.repeat(200)}&room=${room}`)).toBe(`https://ionutlaca.github.io/empires-chaos/?room=${room}`);
+    expect(await at('/assets/index-D2Cva5il.js')).toBe('https://ionutlaca.github.io/empires-chaos/assets/index-D2Cva5il.js');
+    expect(await at('/assets//romani-D2Cva5il.pack')).toBe('https://ionutlaca.github.io/empires-chaos/assets/romani-D2Cva5il.pack');
+    // Nimeni nu poate folosi linkul nostru ca să trimită pe cineva pe alt site.
+    for (const path of ['//evil.example/a', '///evil.example', '/\\evil.example', '/%2f%2fevil.example', '/../../evil', '/@evil.example', '/a%0d%0ab']) {
+      expect(await at(path), path).toMatch(/^https:\/\/ionutlaca\.github\.io\/empires-chaos\//);
     }
+    for (const path of ['/%252e%252e/%252e%252e/other', '/..%5c..%5cother']) {
+      expect(new URL(await at(path)).pathname, path).toBe('/empires-chaos/');
+    }
+    // Ce ține de multiplayer rămâne aici.
+    const health = await get(port, '/health');
+    expect(health.status).toBe(200);
+    expect(health.headers['access-control-allow-origin']).toBe('*');
+    const a = await client(port);
+    a.send({ t: 'create', name: 'Ana', token: 'token-ana-123' });
+    await a.next('lobby');
+  });
+
+  it('keeps the way to GitHub Pages short, and lets the browser remember it', async () => {
+    const port = await start({}, PAGES_URL);
+    // Altfel, o cerere lungă ar primi înapoi un răspuns de trei ori mai lung, din același trafic.
+    for (const path of ['/' + '<'.repeat(10_000), '/?room=' + '"'.repeat(10_000), '/' + 'a'.repeat(10_000)]) {
+      expect((await get(port, path)).headers.location, path.slice(0, 5)).toBe(PAGES_URL);
+    }
+    // Cine are adresa veche salvată nu mai așteaptă de fiecare dată să se trezească serverul.
+    expect((await get(port, '/')).headers['cache-control']).toBe('public, max-age=86400');
+  });
+
+  it('serves a service worker that removes the game kept by older visits to the Render address, instead of redirecting it', async () => {
+    const port = await start({}, PAGES_URL);
+    // Un service worker redirecționat e refuzat de browser: cel vechi ar rămâne pentru totdeauna, cu jocul vechi.
+    const sw = await get(port, '/sw.js');
+    expect(sw.status).toBe(200);
+    expect(String(sw.headers['content-type'])).toMatch(/javascript/);
+    expect(sw.headers['cache-control']).toBe('no-cache');
+    expect(sw.body).toMatch(/unregister/);
   });
 
   it('serves the 3D models itself everywhere else', async () => {
@@ -184,7 +229,7 @@ describe('server security', { timeout: 20_000 }, () => {
     expect(a.inbox.filter((m) => m.t === 'snap').length).toBeGreaterThan(before);
     expect(a.ws.readyState).toBe(WebSocket.OPEN);
     expect(await alive(port)).toBe(true);
-    const b = await client(port);
+    const b = await client(port, { 'X-Forwarded-For': '203.0.113.2' });
     b.send({ t: 'create', name: 'Bogdan', token: 'token-bogdan-1' });
     await b.next('lobby');
   });
@@ -204,7 +249,7 @@ describe('server security', { timeout: 20_000 }, () => {
     const roomA = ((await a.next('lobby')) as Extract<ServerMsg, { t: 'lobby' }>).room;
     a.send({ t: 'start' });
     await a.next('start');
-    const b = await client(port);
+    const b = await client(port, { 'X-Forwarded-For': '203.0.113.2' });
     b.send({ t: 'create', name: 'Bogdan', token: 'token-bogdan-1' });
     await b.next('lobby');
     b.send({ t: 'start' });
@@ -320,6 +365,293 @@ describe('server security', { timeout: 20_000 }, () => {
     const closed = await a.closed;
     expect(closed.code).toBe(CLOSE_FLOOD);
     expect(await alive(port)).toBe(true);
+  });
+});
+
+describe('the address of a player on Render', { timeout: 20_000 }, () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('comes from Cloudflare, in front of Render, not from a header that anybody can write', async () => {
+    vi.stubEnv('RENDER', 'true');
+    const port = await start({ maxConnectionsPerIp: 2 });
+    const from = (forged: string, real: string) => ({ 'X-Forwarded-For': `${forged}, ${real}`, 'CF-Connecting-IP': real });
+    await client(port, from('198.51.100.1', '203.0.113.1'));
+    await client(port, from('198.51.100.2', '203.0.113.1'));
+    const third = await client(port, from('198.51.100.3', '203.0.113.1'));
+    expect((await third.closed).reason).toMatch(/Too many connections/);
+    await client(port, from('198.51.100.1', '203.0.113.2'));
+  });
+
+  it('is not read from that header anywhere else, where anybody could write it too', async () => {
+    const port = await start({ maxConnectionsPerIp: 1 });
+    await client(port, { 'CF-Connecting-IP': '203.0.113.1' });
+    const second = await client(port, { 'CF-Connecting-IP': '203.0.113.2' });
+    expect((await second.closed).reason).toMatch(/Too many connections/);
+  });
+});
+
+describe('one person cannot stop multiplayer for everybody', { timeout: 20_000 }, () => {
+  const errorOf = async (c: TestClient) => ((await c.next('error')) as Extract<ServerMsg, { t: 'error' }>).message;
+  const lobbyOf = async (c: TestClient) => (await c.next('lobby')) as Extract<ServerMsg, { t: 'lobby' }>;
+  const from = (ip: string) => ({ 'X-Forwarded-For': ip });
+
+  /** O cerere Upgrade „de mână”. Spune ce a primit și dacă serverul a închis conexiunea. */
+  async function upgrade(port: number, path: string, ip = '203.0.113.9') {
+    const socket = connect(port, '127.0.0.1');
+    rawSockets.push(socket);
+    const seen = { socket, text: '', closed: false };
+    socket.on('error', () => {});
+    socket.on('data', (d) => (seen.text += d.toString('latin1')));
+    socket.on('end', () => (seen.closed = true));
+    socket.write(
+      `GET ${path} HTTP/1.1\r\nHost: x\r\nX-Forwarded-For: ${ip}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n` +
+        'Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n',
+    );
+    await sleep(60);
+    return seen;
+  }
+
+  it('answers an Upgrade request on any other path and closes it, instead of keeping it open forever', async () => {
+    const port = await start();
+    const other = await upgrade(port, '/something-else');
+    expect(other.text).toMatch(/^HTTP\/1\.1 404 /);
+    expect(other.closed).toBe(true);
+  });
+
+  it('an Upgrade request on another path that breaks off does not stop the server', async () => {
+    const port = await start();
+    const errors: Error[] = [];
+    const crash = (err: Error) => errors.push(err);
+    process.prependListener('uncaughtException', crash);
+    try {
+      for (let i = 0; i < 5; i++) {
+        await new Promise<void>((done) => {
+          const s = connect(port, '127.0.0.1', () => {
+            s.write('GET /x HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: x\r\n\r\n', () => setTimeout(() => s.resetAndDestroy(), i * 10));
+          });
+          s.on('error', () => {});
+          s.on('close', () => done());
+        });
+      }
+      await sleep(100);
+    } finally {
+      process.off('uncaughtException', crash);
+    }
+    expect(errors).toEqual([]);
+    expect(await alive(port)).toBe(true);
+  });
+
+  it('gives a connection one place in a room, and the room disappears when it leaves', async () => {
+    const port = await start();
+    const a = await client(port);
+    a.send({ t: 'create', name: 'Ana', token: 'token-ana-123' });
+    const { room } = await lobbyOf(a);
+    for (let i = 0; i < 3; i++) a.send({ t: 'join', room, name: 'Ghost', token: `token-ghost-${i}` });
+    await sleep(150);
+    expect(server!.rooms.rooms.get(room)!.connectedCount()).toBe(1);
+
+    // Nici în timpul meciului un „join” repetat nu mai trimite o dată tot meciul.
+    a.send({ t: 'start' });
+    await a.next('start');
+    for (let i = 0; i < 3; i++) a.send({ t: 'join', room, name: 'Ana', token: 'token-ana-123' });
+    await sleep(150);
+    expect(a.inbox.filter((m) => m.t === 'start')).toHaveLength(1);
+
+    a.ws.close();
+    await a.closed;
+    await sleep(100);
+    expect(server!.rooms.rooms.get(room)!.connectedCount()).toBe(0);
+  });
+
+  it('chooses a formation for a player who does not, so the others can play on', async () => {
+    const port = await start({ formationSeconds: 1 });
+    const a = await client(port);
+    a.send({ t: 'create', name: 'Ana', token: 'token-ana-123' });
+    const { room } = await lobbyOf(a);
+    const b = await client(port);
+    b.send({ t: 'join', room, name: 'Bogdan', token: 'token-bogdan-1' });
+    await lobbyOf(b);
+    a.send({ t: 'start' });
+    await a.next('start');
+    const sim = server!.rooms.rooms.get(room)!.sim!;
+    sim.debugFormations();
+    a.send({ t: 'formation', pick: 'shieldWall' });
+    await sleep(400);
+    // Cât se așteaptă, toți văd câte secunde mai sunt.
+    const waiting = a.inbox.filter((m) => m.t === 'snap').at(-1) as Extract<ServerMsg, { t: 'snap' }>;
+    expect(waiting.choice).toMatchObject({ left: 1 });
+    expect(waiting.choice!.picks.slice(0, 2)).toEqual(['shieldWall', null]);
+
+    await sleep(900);
+    expect(sim.formationChoice).toBeNull();
+    expect(sim.players[0].formation).toBe('shieldWall');
+    const after = a.inbox.filter((m) => m.t === 'snap').at(-1) as Extract<ServerMsg, { t: 'snap' }>;
+    expect(after.time).toBeGreaterThan(waiting.time);
+  });
+
+  it('runs one game at a time for one address, so nobody takes all the places', async () => {
+    const port = await start({ maxGames: 5 });
+    const [a, b] = [await client(port, from('203.0.113.1')), await client(port, from('203.0.113.1'))];
+    a.send({ t: 'create', name: 'Ana', token: 'token-ana-123' });
+    const roomA = (await lobbyOf(a)).room;
+    b.send({ t: 'create', name: 'Ana 2', token: 'token-ana-456' });
+    await lobbyOf(b);
+    a.send({ t: 'start' });
+    await a.next('start');
+
+    b.send({ t: 'start' });
+    expect(await errorOf(b)).toMatch(/one per network/);
+    // O cameră nouă ar fi degeaba: spunem de acum, nu abia la Start.
+    const c = await client(port, from('203.0.113.1'));
+    c.send({ t: 'create', name: 'Ana 3', token: 'token-ana-789' });
+    expect(await errorOf(c)).toMatch(/one per network/);
+    // Altă adresă poate juca.
+    const other = await client(port, from('203.0.113.2'));
+    other.send({ t: 'create', name: 'Bogdan', token: 'token-bogdan-1' });
+    await lobbyOf(other);
+    other.send({ t: 'start' });
+    await other.next('start');
+
+    // Anei îi cade conexiunea: altcineva din casă nu-i șterge meciul, iar ea se poate întoarce în el.
+    a.ws.terminate();
+    await sleep(100);
+    b.send({ t: 'start' });
+    expect(await errorOf(b)).toMatch(/one per network/);
+    const back = await client(port, from('203.0.113.1'));
+    back.send({ t: 'join', room: roomA, name: 'Ana', token: 'token-ana-123' });
+    await back.next('start');
+  });
+
+  it('a host who leaves friends from elsewhere to finish the game can start another one', async () => {
+    const port = await start({ maxGames: 5 });
+    const a = await client(port, from('203.0.113.1'));
+    a.send({ t: 'create', name: 'Ana', token: 'token-ana-123' });
+    const { room } = await lobbyOf(a);
+    const friend = await client(port, from('203.0.113.2'));
+    friend.send({ t: 'join', room, name: 'Bogdan', token: 'token-bogdan-1' });
+    await lobbyOf(friend);
+    a.send({ t: 'start' });
+    await a.next('start');
+    a.send({ t: 'create', name: 'Ana', token: 'token-ana-123' });
+    await lobbyOf(a);
+    a.send({ t: 'start' });
+    await a.next('start');
+    // Prietenul joacă mai departe.
+    expect(server!.rooms.rooms.get(room)!.connectedCount()).toBe(1);
+    expect(server!.rooms.gamesRunning()).toBe(2);
+  });
+
+  it('lets a player leave their own game for a new one right away, even when the server is full', async () => {
+    const port = await start({ maxGames: 2 });
+    const other = await client(port, from('203.0.113.2'));
+    other.send({ t: 'create', name: 'Bogdan', token: 'token-bogdan-1' });
+    await lobbyOf(other);
+    other.send({ t: 'start' });
+    await other.next('start');
+    const a = await client(port);
+    a.send({ t: 'create', name: 'Ana', token: 'token-ana-123' });
+    const first = (await lobbyOf(a)).room;
+    a.send({ t: 'start' });
+    await a.next('start');
+
+    // Direct din meci, apoi după ce a ieșit din el.
+    a.send({ t: 'create', name: 'Ana', token: 'token-ana-123' });
+    await lobbyOf(a);
+    // Cât serverul o refuză, meciul ei vechi rămâne: se poate întoarce în el.
+    server!.rooms.load.overloaded = () => true;
+    a.send({ t: 'start' });
+    expect(await errorOf(a)).toMatch(/server is busy/);
+    expect(server!.rooms.rooms.has(first)).toBe(true);
+    server!.rooms.load.overloaded = () => false;
+    a.send({ t: 'start' });
+    await a.next('start');
+    expect(server!.rooms.rooms.has(first)).toBe(false);
+    a.send({ t: 'leave' });
+    a.send({ t: 'create', name: 'Ana', token: 'token-ana-123' });
+    await lobbyOf(a);
+    a.send({ t: 'start' });
+    await a.next('start');
+    expect(server!.rooms.gamesRunning()).toBe(2);
+  });
+
+  it('refused connections that never hang up do not take the places of other players', async () => {
+    const port = await start({ maxConnections: 4, maxConnectionsPerIp: 3 });
+    // O pagină veche e refuzată cu un motiv, dar clientul acesta nu închide niciodată.
+    const refused = [];
+    for (let i = 0; i < 6; i++) refused.push(await upgrade(port, `${MP_PATH}?v=old`));
+    expect(refused.every((r) => r.text.startsWith('HTTP/1.1 101'))).toBe(true);
+    const a = await client(port, from('203.0.113.1'));
+    a.send({ t: 'create', name: 'Ana', token: 'token-ana-123' });
+    await lobbyOf(a);
+
+    // De la aceeași adresă, peste dublul limitei nu mai deschidem deloc conexiunea.
+    const more = await upgrade(port, `${MP_PATH}?v=old`);
+    expect(more.text).toMatch(/^HTTP\/1\.1 429 /);
+    expect(more.closed).toBe(true);
+    for (const r of refused) r.socket.destroy();
+    await sleep(100);
+    const again = await upgrade(port, `${MP_PATH}?v=old`);
+    expect(again.text).toMatch(/^HTTP\/1\.1 101 /);
+    again.socket.destroy();
+  });
+
+  it('drops a player who stopped reading, before the unsent messages fill the memory', async () => {
+    const port = await start();
+    const a = await client(port);
+    a.send({ t: 'create', name: 'Ana', token: 'token-ana-123' });
+    const { room } = await lobbyOf(a);
+    const b = await client(port);
+    b.send({ t: 'join', room, name: 'Bogdan', token: 'token-bogdan-1' });
+    await lobbyOf(b);
+    const r = server!.rooms.rooms.get(room)!;
+    // Ca și cum browserul n-ar mai citi de mult: atâția octeți așteaptă să plece spre el.
+    const stuck = (slot: number) => Object.defineProperty(r.slots[slot]!.socket!, 'bufferedAmount', { value: MAX_UNSENT_BYTES + 1 });
+
+    // În lobby...
+    stuck(1);
+    a.send({ t: 'civ', civ: 'daci' });
+    await b.closed;
+    await sleep(50);
+    expect(r.connectedCount()).toBe(1);
+    // ...și în meci, unde până revine joacă AI-ul.
+    a.send({ t: 'start' });
+    await a.next('start');
+    stuck(0);
+    await a.closed;
+    await sleep(50);
+    expect(r.connectedCount()).toBe(0);
+    expect(r.sim!.players[0].isHuman).toBe(false);
+  });
+
+  it('cuts off a client that floods the server with pings, which the browser never sends', async () => {
+    const port = await start();
+    for (const flood of ['ping', 'pong'] as const) {
+      const a = await client(port);
+      // Pe rând, câte puține: dacă vin toate deodată, le oprește chiar biblioteca `ws`.
+      for (let i = 0; i < 6; i++) {
+        for (let k = 0; k < 25; k++) a.ws[flood]();
+        await sleep(20);
+      }
+      expect((await a.closed).code).toBe(CLOSE_FLOOD);
+    }
+  });
+
+  it('slows down an address that keeps entering rooms, because each time gets the whole match again', async () => {
+    const port = await start({ entersPerMinute: 3 });
+    // Și cu câte o conexiune nouă de fiecare dată.
+    for (let i = 0; i < 3; i++) {
+      const a = await client(port);
+      a.send({ t: 'create', name: 'Ana', token: 'token-ana-123' });
+      await lobbyOf(a);
+      a.ws.close();
+      await a.closed;
+    }
+    const a = await client(port);
+    a.send({ t: 'create', name: 'Ana', token: 'token-ana-123' });
+    expect(await errorOf(a)).toMatch(/too quickly/);
+    const other = await client(port, from('203.0.113.2'));
+    other.send({ t: 'create', name: 'Bogdan', token: 'token-bogdan-1' });
+    await lobbyOf(other);
   });
 });
 

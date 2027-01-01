@@ -2249,6 +2249,28 @@ describe('evenimentul formațiilor de luptă', () => {
     expect(sim.players[HUMAN].formation).toBe('line');
   });
 
+  it('când trece timpul (în multiplayer), calculatorul alege doar pentru cine n-a ales', () => {
+    const sim = new Simulation({
+      civs: CIVS_R,
+      humanSlot: -1,
+      humanSlots: [0, HUMAN],
+      seed: 21,
+      formationEvent: 1,
+      personalities: ['aggressive', 'defensive', 'economic', 'balanced'],
+    });
+    runToChoice(sim);
+    expect(sim.chooseFormation(0, 'gold')).toBe(true);
+    expect(sim.formationChoice).not.toBeNull();
+    sim.finishFormationChoice();
+    expect(sim.formationChoice).toBeNull();
+    expect(sim.players.map((p) => p.formation)).toEqual([null, 'shieldWall', null, 'line']);
+    // Omul rămâne om: calculatorul a ales doar formația.
+    expect(sim.players[HUMAN].isHuman).toBe(true);
+    // Fără eveniment, nu face nimic.
+    sim.finishFormationChoice();
+    expect(sim.players[HUMAN].formation).toBe('line');
+  });
+
   it('cu aurul ales (sau fără eveniment), fiecare unitate merge cu viteza ei', () => {
     const { sim, mine } = humanWave('gold');
     expect(mine.length).toBeGreaterThan(0);

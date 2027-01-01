@@ -4,7 +4,7 @@ import { registerSW } from 'virtual:pwa-register';
  * Jocul ca aplicație instalabilă, care merge și fără internet (PWA).
  * La prima vizită, un service worker (generat de vite-plugin-pwa în vite.config.ts) păstrează în browser
  * toate fișierele jocului; după aceea, singleplayer-ul pornește și offline, iar paginile se încarcă din
- * telefon, nu de pe server (mai puțin trafic pe Render). Multiplayer-ul are nevoie de internet.
+ * telefon, nu de pe internet. Multiplayer-ul are nevoie de internet.
  */
 
 /** Evenimentul prin care Chrome / Android oferă instalarea (nu e încă în tipurile standard ale DOM-ului). */

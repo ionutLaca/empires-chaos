@@ -1754,6 +1754,17 @@ button.active {
   display: none;
 }
 
+/* Rămâne la vedere și când derulezi lista pe telefon. */
+.formation-timer {
+  position: sticky;
+  top: -24px; /* fereastra are 24px liberi sus */
+  margin: 0 0 12px;
+  padding: 6px 0;
+  background: rgb(20 24 30);
+  color: var(--gold);
+  font-weight: 600;
+}
+
 .formation-options {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
