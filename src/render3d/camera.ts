@@ -3,18 +3,22 @@ import { CASTLE_POS } from '../game/map';
 import { HALF, wx, wz } from './coords';
 
 const PITCH = THREE.MathUtils.degToRad(56);
+/** Până unde urcă ce e pe hartă (acoperișurile și vrăjile care cad pe ele): nimic nu e mai aproape de cameră. */
+const TALLEST = 200;
 const MIN_DIST = 110;
 const MAX_DIST = 2600;
 const ROTATE_SPEED = 1.6;
 /** Câți pixeli se poate mișca mouse-ul sau degetul între apăsare și ridicare ca să fie tot un click, nu o tragere a hărții. */
 const CLICK_SLOP = { mouse: 6, touch: 10 };
 /**
- * Vederea castelului propriu: depărtarea camerei, aleasă ca să încapă toată cetatea, monumentul din spatele ei
- * și piața din centru, unde se întâlnesc primele valuri.
+ * Vederea castelului propriu: camera stă cât mai aproape, ca să se vadă detaliile, dar să încapă toată cetatea
+ * (castelul, barăcile, turnurile și zidul din spate).
  */
-const CASTLE_VIEW_DIST = 1150;
+const CASTLE_VIEW_DIST = 700;
 /** Cât de mult în fața castelului, spre centru, e mijlocul ecranului (așa castelul stă jos, nu pe mijloc). */
-const CASTLE_VIEW_AHEAD = 205;
+const CASTLE_VIEW_AHEAD = 80;
+/** Pe o hartă mai îngustă de atât (lățime / înălțime) camera stă mai sus, ca să încapă și turnurile din lateral. */
+const CASTLE_VIEW_ASPECT = 0.75;
 /**
  * Coborârea de la începutul meciului pornește puțin mai de sus decât MAP_VIEW, ca pe harta pătrată de pe telefon să
  * încapă întregi și castelele din lateral.
@@ -30,36 +34,42 @@ const INTRO_MAX_DIST = 3200;
  */
 const INTRO_HOLD = 0.7;
 /** Cât ține apoi coborârea până la castelul tău (secunde). */
-const INTRO_DESCENT = 1;
+const INTRO_DESCENT = 1.2;
+
+/** De la de câte ori depărtarea de „acasă” se văd și luptele de pe culoare, nu doar cetatea. */
+const ABOVE = 2;
 
 /** Un castel desenat, nu un caracter ca ⟲: arată la fel pe orice telefon. (O casă ar părea butonul de meniu.) */
-const CASTLE_ICON =
+export const CASTLE_ICON =
   '<svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor" aria-hidden="true">' +
   '<path d="M3 21V4h4v3h3V4h4v3h3V4h4v17h-6.5v-4a2.5 2.5 0 0 0-5 0v4z"/></svg>';
 
 /** O vedere a camerei: punctul de pe sol din mijlocul ecranului, depărtarea față de el și rotirea hărții. */
-export interface CameraView {
+interface CameraView {
   x: number;
   z: number;
   distance: number;
   yaw: number;
 }
 
-/** Toată harta, cu sudul jos: acolo e castelul tău în singleplayer. */
-export const MAP_VIEW: CameraView = { x: 0, z: 100, distance: 2200, yaw: 0 };
+/** Toată harta, cu sudul jos: vederea celui care doar privește un meci între calculatoare. */
+const MAP_VIEW: CameraView = { x: 0, z: 100, distance: 2200, yaw: 0 };
 
 /**
  * Castelul de pe poziția `slot` în prim plan: camera stă în spatele lui, cu fața spre centrul hărții, deci pe ecran
- * castelul e jos, iar culoarul din mijloc urcă spre piață. Așa pornește fiecare jucător în multiplayer.
+ * castelul e jos, iar culoarul din mijloc urcă spre piață. Așa începe meciul pentru fiecare jucător.
+ * `aspect`: forma hărții de pe ecran (lățime / înălțime).
  */
-export function castleView(slot: number): CameraView {
+function castleView(slot: number, aspect: number): CameraView {
   const x = wx(CASTLE_POS[slot].x);
   const z = wz(CASTLE_POS[slot].y);
   const yaw = Math.atan2(x, z);
+  // Când urcă, camera privește și mai în față: pe înălțimea ecranului, cetatea rămâne la locul ei.
+  const k = Math.max(1, CASTLE_VIEW_ASPECT / aspect);
   return {
-    x: x - Math.sin(yaw) * CASTLE_VIEW_AHEAD,
-    z: z - Math.cos(yaw) * CASTLE_VIEW_AHEAD,
-    distance: CASTLE_VIEW_DIST,
+    x: x - Math.sin(yaw) * CASTLE_VIEW_AHEAD * k,
+    z: z - Math.cos(yaw) * CASTLE_VIEW_AHEAD * k,
+    distance: CASTLE_VIEW_DIST * k,
     yaw,
   };
 }
@@ -70,7 +80,7 @@ export function castleView(slot: number): CameraView {
  * - zoom: rotița mouse-ului (pe telefon: ciupit cu două degete)
  * - rotire: Q / E, tragi cu click dreapta, iar pe telefon rotești două degete
  *   sau ții apăsat butoanele ⟲ / ⟳ de pe hartă
- * - H: revine „acasă” (în multiplayer la castelul tău, unde te duce și butonul cu castelul, pe telefon)
+ * - H: revine „acasă” (la castelul tău, unde te duce și butonul cu castelul, pe telefon)
  * O apăsare scurtă, fără mișcare, nu e un gest al camerei (`dragged`): cu ea se aleg clădirile (Renderer3D).
  */
 export class RtsCamera {
@@ -87,6 +97,10 @@ export class RtsCamera {
   private pressedAt = { x: 0, y: 0 };
   /** True dacă apăsarea de acum (sau ultima) a mișcat camera: ai tras sau ai folosit două degete, deci nu e un click. */
   dragged = false;
+  /** Jucătorul s-a uitat deja de sus, de unde se văd luptele (nu se mai schimbă la întoarcerea „acasă”)... */
+  zoomedOut = false;
+  /** ...apoi s-a întors la castelul lui sau s-a apropiat iar. */
+  cameBack = false;
   /** Rotire din butoanele de pe ecran (telefon): -1, 0 sau 1. */
   private buttonSpin = 0;
   /** Cutremurul camerei (castel prăbușit, Castle Wrath): cât de tare (unități de lume) și cât mai ține (secunde). */
@@ -97,12 +111,12 @@ export class RtsCamera {
   private readonly abort = new AbortController();
 
   /**
-   * `home`: vederea la care revine tasta H; tot aici pornește camera.
-   * `intro`: camera pornește în schimb de la toată harta (cu „acasă” jos) și coboară singură la `home`.
+   * `homeSlot`: poziția castelului tău, la care pornește camera și revine tasta H (-1 = doar privești: toată harta).
+   * `intro`: camera pornește în schimb de la toată harta, cu castelul tău jos, și coboară singură la el.
    */
   constructor(
     private readonly dom: HTMLElement,
-    private readonly home: CameraView = MAP_VIEW,
+    private readonly homeSlot = -1,
     intro = false,
   ) {
     const opts = { signal: this.abort.signal };
@@ -122,16 +136,27 @@ export class RtsCamera {
   }
 
   setAspect(aspect: number): void {
+    const { x, z, distance, yaw } = this.home;
+    const untouched = this.tx === x && this.tz === z && this.distance === distance && this.yaw === yaw;
     this.camera.aspect = aspect;
     this.camera.updateProjectionMatrix();
+    // Cât timp nu ai mișcat camera, vederea se potrivește cu noua formă a hărții (de ex. ai întors telefonul).
+    if (untouched) this.reset();
   }
 
   reset(): void {
+    const { x, z, distance, yaw } = this.home;
     this.introTime = null;
-    this.tx = this.home.x;
-    this.tz = this.home.z;
-    this.distance = this.home.distance;
-    this.yaw = this.home.yaw;
+    this.cameBack = this.zoomedOut;
+    this.tx = x;
+    this.tz = z;
+    this.distance = distance;
+    this.yaw = yaw;
+  }
+
+  /** „Acasă”, pe harta de acum: castelul tău sau, dacă doar privești, toată harta. */
+  private get home(): CameraView {
+    return this.homeSlot < 0 ? MAP_VIEW : castleView(this.homeSlot, this.camera.aspect);
   }
 
   /**
@@ -205,6 +230,10 @@ export class RtsCamera {
       this.tz + Math.cos(this.yaw) * horiz,
     );
     this.camera.lookAt(this.tx, 0, this.tz);
+    // Placa video ține adâncimea cu atât mai fin cu cât începe mai aproape de ce se vede. Dacă ar începe mereu de lângă
+    // cameră, de sus un relief de pe zid ar ajunge la aceeași adâncime cu zidul și ar pâlpâi.
+    this.camera.near = Math.max(5, 0.7 * (this.camera.position.y - TALLEST));
+    this.camera.updateProjectionMatrix();
     if (this.shakeAmount > 0) {
       // Scade spre final (pătratul timpului rămas), cu o mișcare la întâmplare în fiecare cadru.
       const k = this.shakeAmount * Math.min(1, this.shakeLeft / 0.4) ** 2 * Math.sqrt(this.distance / 1000);
@@ -222,6 +251,9 @@ export class RtsCamera {
 
   private zoom(factor: number): void {
     this.distance = THREE.MathUtils.clamp(this.distance * factor, MIN_DIST, MAX_DIST);
+    const { distance } = this.home;
+    if (this.distance > distance * ABOVE) this.zoomedOut = true;
+    else if (this.distance < distance * 1.2) this.cameBack = this.zoomedOut;
   }
 
   private onWheel = (e: WheelEvent): void => {
@@ -300,7 +332,7 @@ export class RtsCamera {
 
   /**
    * Butoanele de peste hartă, afișate doar pe ecrane tactile (vezi CSS): ⟲ / ⟳ și, când „acasă” e castelul tău
-   * (în multiplayer), cel cu castelul, care ține loc de tasta H.
+   * (deci joci, nu doar privești), cel cu castelul, care ține loc de tasta H.
    */
   private addButtons(opts: AddEventListenerOptions): void {
     const host = this.dom.parentElement;
@@ -340,7 +372,7 @@ export class RtsCamera {
     };
     place('cam-rotate', rotate('⟲', 'Rotate camera left', 1), rotate('⟳', 'Rotate camera right', -1));
 
-    if (this.home === MAP_VIEW) return;
+    if (this.homeSlot < 0) return;
     const castle = button(CASTLE_ICON, 'Move camera to your castle');
     castle.addEventListener('click', () => this.reset(), opts);
     // Cu alt deget deja pe hartă, sau când atingerea închide o explicație „i”, `click` nu mai ajunge la buton.

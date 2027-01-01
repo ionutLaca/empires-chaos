@@ -28,27 +28,28 @@ export type AiAction = PlanAction | 'rebuild';
  * Planurile sunt alese din meciuri între calculatoare, ca fiecare stil să câștige cam la fel de des: fiecare se apleacă
  * spre stilul lui, dar cumpără și restul (cine merge pe un singur lucru pierde), iar eroul vine pe la mijloc (cumpărat
  * printre primele, lasă armata fără upgrade-uri). Și cel economic ia „Fortify Castle”: fără el își pierdea barăcile
- * înainte să apuce să cheltuiască aurul strâns.
+ * înainte să apuce să cheltuiască aurul strâns. Cel agresiv nu îl ia: cu el, romanii ar avea scuturile lor mari și la
+ * atac, deși imperiul lor trebuie să fie cel mai bun la apărare.
  */
 const OPENINGS: Record<Personality, PlanAction[]> = {
-  aggressive: ['attack', 'levy', 'trade', 'attack', 'tier', 'levy', 'attack', 'armor', 'levy', 'attack', 'tier', 'hero', 'levy', 'attack', 'armor', 'levy'],
+  aggressive: ['attack', 'tier', 'levy', 'attack', 'trade', 'tier', 'armor', 'attack', 'hero', 'levy', 'armor', 'attack', 'levy', 'armor', 'attack', 'levy'],
   defensive: [
-    'fortify', 'trade', 'levy', 'armor', 'fortify', 'tier', 'levy', 'fortify', 'armor', 'trade',
-    'levy', 'fortify', 'attack', 'tier', 'hero', 'armor', 'fortify', 'levy', 'attack',
+    'fortify', 'trade', 'levy', 'armor', 'tier', 'fortify', 'attack', 'levy', 'armor', 'fortify',
+    'tier', 'hero', 'attack', 'levy', 'armor', 'fortify', 'attack', 'trade', 'levy',
   ],
   economic: [
     'trade', 'trade', 'levy', 'tier', 'attack', 'armor', 'trade', 'fortify', 'levy',
     'tier', 'hero', 'attack', 'fortify', 'armor', 'trade', 'levy', 'attack',
   ],
   balanced: [
-    'attack', 'armor', 'trade', 'levy', 'fortify', 'tier', 'hero', 'levy', 'attack', 'armor',
-    'trade', 'fortify', 'levy', 'tier', 'attack', 'armor', 'trade', 'levy', 'fortify',
+    'attack', 'armor', 'trade', 'levy', 'fortify', 'tier', 'hero', 'levy', 'tier', 'attack',
+    'armor', 'trade', 'fortify', 'levy', 'attack', 'armor', 'trade', 'levy', 'fortify',
   ],
 };
 
 /** După deschidere, cumpără pe rând din lista asta, la nesfârșit (sare peste ce e deja la nivel maxim). */
 const LATE_GAME: Record<Personality, PlanAction[]> = {
-  aggressive: ['tier', 'attack', 'levy', 'armor', 'hero', 'attack', 'levy'],
+  aggressive: ['tier', 'attack', 'armor', 'levy', 'hero', 'attack', 'levy'],
   defensive: ['tier', 'armor', 'attack', 'levy', 'fortify', 'hero', 'armor', 'attack', 'levy'],
   economic: ['tier', 'attack', 'armor', 'levy', 'fortify', 'trade', 'hero', 'attack', 'levy'],
   balanced: ['tier', 'attack', 'armor', 'trade', 'fortify', 'levy', 'hero', 'levy'],
@@ -254,7 +255,7 @@ export class AiPlayer {
   /**
    * Ce alege la evenimentul formațiilor de la valul `wave`, după personalitate: agresivul pana, defensivul zidul de
    * scuturi, echilibratul linia de bătaie, iar cel economic ia aurul. La un eveniment târziu ia și el linia de bătaie:
-   * aurul ar însemna doar cât câștigă oricum în vreo două minute, iar în lupta finală i-ar lipsi formația.
+   * aurul ar însemna doar cât câștigă oricum într-un minut și ceva, iar în lupta finală i-ar lipsi formația.
    */
   chooseFormation(wave: number): FormationPick {
     const pick = FORMATION_BY_PERSONALITY[this.personality];

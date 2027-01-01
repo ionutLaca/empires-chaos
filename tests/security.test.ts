@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
-import { createGameServer, type GameServer } from '../server/app';
+import { PAGES_URL, createGameServer, type GameServer } from '../server/app';
 import { compressedCacheSize, pickEncoding, precompress } from '../server/compress';
 import { LoadMeter, gamesFor } from '../server/load';
 import { RoomServer, type RoomLimits } from '../server/rooms';
@@ -30,14 +30,14 @@ afterEach(async () => {
 });
 
 /** Pornește serverul adevărat (cu un dist/ de test) și întoarce portul. */
-async function start(limits: Partial<RoomLimits> = {}): Promise<number> {
+async function start(limits: Partial<RoomLimits> = {}, modelsFrom?: string): Promise<number> {
   tmp = mkdtempSync(join(tmpdir(), 'ec-sec-'));
   mkdirSync(join(tmp, 'dist'));
   writeFileSync(join(tmp, 'dist', 'index.html'), '<!doctype html><title>game</title>');
   // Un dosar vecin cu un nume care începe la fel: nu trebuie să poată fi citit prin server.
   mkdirSync(join(tmp, 'dist-secret'));
   writeFileSync(join(tmp, 'dist-secret', 'secret.txt'), 'SECRET');
-  server = createGameServer({ dist: join(tmp, 'dist'), rooms: new RoomServer(limits) });
+  server = createGameServer({ dist: join(tmp, 'dist'), rooms: new RoomServer(limits), modelsFrom });
   await new Promise<void>((r) => server!.http.listen(0, '127.0.0.1', r));
   return (server.http.address() as AddressInfo).port;
 }
@@ -134,6 +134,24 @@ describe('server security', { timeout: 20_000 }, () => {
     expect(res.headers['x-content-type-options']).toBe('nosniff');
     expect(res.headers['x-frame-options']).toBe('DENY');
     expect(res.headers['strict-transport-security']).toBeDefined();
+  });
+
+  it('sends the 3D models from GitHub Pages when it runs on Render, and only them', async () => {
+    const port = await start({}, PAGES_URL);
+    const res = await get(port, '/assets/romani-D2Cva5il.pack?x=1');
+    expect(res.status).toBe(302);
+    expect(res.headers.location).toBe('https://ionutlaca.github.io/empires-chaos/assets/romani-D2Cva5il.pack');
+    expect(String(res.headers['content-security-policy'])).toContain(' https://ionutlaca.github.io;');
+    for (const path of ['/', '/assets/index-D2Cva5il.js', '/assets/..%2f..%2fother.pack', '//evil.example/a.pack', '/assets/a%0d%0ab.pack']) {
+      expect((await get(port, path)).status, path).not.toBe(302);
+    }
+  });
+
+  it('serves the 3D models itself everywhere else', async () => {
+    const port = await start();
+    const res = await get(port, '/assets/romani-D2Cva5il.pack');
+    expect(res.status).toBe(200);
+    expect(String(res.headers['content-security-policy'])).not.toContain('github.io');
   });
 
   it('ignores forged messages (made-up civilizations and upgrades, bad lanes, junk) and keeps running', async () => {

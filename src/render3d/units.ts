@@ -1,8 +1,13 @@
 import * as THREE from 'three';
-import { isRangedKind, type CivId, type UnitModel } from '../game/civs';
-import type { Simulation, Unit } from '../game/sim';
+import { isRangedKind, type CivId, type UnitKind, type UnitModel } from '../game/civs';
+import type { Vec } from '../game/map';
+import type { Projectile, Simulation, Target, Unit } from '../game/sim';
 import { wx, wz } from './coords';
-import { merge, paint, place } from './materials';
+import { Glide, StepClock } from './glide';
+import { merge, paint, place, setInnerRadius } from './materials';
+import { Army, type Stance } from './models/army';
+import type { Eye } from './models/eye';
+import { Spacing, type Body, type Solid } from './spacing';
 
 const MAX_UNITS = 2500;
 /** Preoții sunt puțini: câte unul pe culoar la un val, cel mult patru cu toată Conscription. */
@@ -222,15 +227,38 @@ function unitGeometries(look: LookId): { team: THREE.BufferGeometry; neutral: TH
   }
 }
 
-interface Tracked {
-  x: number;
-  y: number;
-  heading: number;
-  moving: boolean;
+/** Peste viteza asta (pe secundă), o unitate oprită pornește; sub cealaltă, una care merge se oprește. */
+const START = 14;
+const STOP = 7;
+/** Cât se mai desenează o unitate după ce a murit (secunde). */
+const BURIAL = 2.9;
+/** De la ce înălțime a modelului pleacă săgeata sau piatra (1 = creștetul). */
+const RELEASE = 0.7;
+/** Inelul eroului (față de raza lui): marginea dinafară și cât e de gros când camera e sus (vezi Eye.signs). */
+const HERO_RING = { outer: 1.35, width: 0.35 };
+
+/** Ce ținem minte despre fiecare unitate de la un cadru la altul. */
+interface Tracked extends Stance, Body {
+  at: Glide;
+  /** Viteza, netezită: un pas mic, făcut ca să nu calce pe altcineva, nu înseamnă că merge. */
+  vx: number;
+  vy: number;
+  /** Doar la formele simple: cât au săltat din mers. */
   phase: number;
 }
 
+/** Un proiectil: `dx`, `dy` și `height` sunt ale celui care l-a tras (mutarea lui de pe ecran și înălțimea mâinii). */
+interface Shot {
+  at: Glide;
+  dx: number;
+  dy: number;
+  height: number | null;
+  spear: boolean;
+}
+
 interface Dying {
+  id: number;
+  kind: UnitKind;
   model: UnitModel;
   owner: number;
   x: number;
@@ -251,10 +279,14 @@ export class UnitsView {
   private readonly stones: THREE.InstancedMesh;
   /** Inelul auriu de sub fiecare erou, ca să se vadă ușor printre soldați. */
   private readonly heroRings: THREE.InstancedMesh;
+  private signs = 1;
   /** Eticheta „Lv N” de deasupra fiecărui erou (una pe jucător, refăcută când crește nivelul). */
   private readonly levelLabels = new Map<number, { sprite: THREE.Sprite; level: number }>();
   private readonly tracked = new Map<number, Tracked>();
   private readonly lastSeen = new Map<number, Unit>();
+  private readonly clock = new StepClock();
+  private readonly spacing = new Spacing();
+  private readonly shots = new Map<number, Shot>();
   private dying: Dying[] = [];
   private readonly civColors: THREE.Color[];
 
@@ -268,7 +300,15 @@ export class UnitsView {
   private readonly white = new THREE.Color(0xffffff);
   private readonly right = new THREE.Vector3();
 
-  constructor(private readonly sim: Simulation) {
+  /** Unitățile cu modele istorice; cele care nu au încă modele se desenează cu formele simple de aici. */
+  readonly army: Army;
+
+  constructor(
+    private readonly sim: Simulation,
+    private readonly eye: Eye,
+  ) {
+    this.army = new Army(sim, eye);
+    this.group.add(this.army.group);
     this.civColors = sim.players.map((p) => new THREE.Color(p.color));
     const make = (geo: THREE.BufferGeometry, mat: THREE.Material, count: number, shadows = true) => {
       const mesh = new THREE.InstancedMesh(geo, mat, count);
@@ -307,7 +347,7 @@ export class UnitsView {
     );
     this.stones = make(new THREE.DodecahedronGeometry(2.4, 0), new THREE.MeshLambertMaterial({ color: 0x5a554c }), MAX_PROJECTILES);
     this.heroRings = make(
-      new THREE.RingGeometry(1, 1.35, 32).rotateX(-Math.PI / 2),
+      new THREE.RingGeometry(HERO_RING.outer - HERO_RING.width, HERO_RING.outer, 32).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({ color: 0xffd54a, transparent: true, opacity: 0.85, depthWrite: false }),
       MAX_HEROES,
       false,
@@ -325,13 +365,22 @@ export class UnitsView {
     look.team.setColorAt(i, color);
   }
 
-  /** dt = timpul de joc scurs (secunde), pentru animații; camera e folosită pentru barele de viață. */
-  update(dt: number, camera: THREE.Camera): void {
+  /**
+   * `dt`: timpul de joc scurs de la cadrul trecut (secunde), pentru animații; `viewTime`: momentul care se desenează
+   * (MatchLike.viewTime); `camera` e folosită pentru barele de viață; `solids`: clădirile prin care nu trece nimeni.
+   */
+  update(dt: number, camera: THREE.Camera, viewTime: number, solids: Solid[]): void {
+    this.clock.update(this.sim, viewTime);
     this.right.set(1, 0, 0).applyQuaternion(camera.quaternion);
     for (const look of this.looks.values()) look.count = 0;
     let bars = 0;
     let rings = 0;
+    if (this.signs !== this.eye.signs) {
+      this.signs = this.eye.signs;
+      setInnerRadius(this.heroRings.geometry as THREE.RingGeometry, HERO_RING.outer - HERO_RING.width * this.signs);
+    }
     for (const l of this.levelLabels.values()) l.sprite.visible = false;
+    this.army.begin(dt);
 
     // Unitățile care au dispărut din simulare de la cadrul trecut au murit: le animăm căderea.
     const present = new Set<number>();
@@ -339,29 +388,40 @@ export class UnitsView {
     for (const [id, u] of this.lastSeen) {
       if (!present.has(id)) {
         const t = this.tracked.get(id);
-        this.dying.push({ model: u.stats.model, owner: u.owner, x: u.x, y: u.y, heading: t?.heading ?? 0, t: 0, scale: (u.radius / MODEL_RADIUS[u.stats.model]) * VISUAL_SCALE });
+        this.dying.push({ id, kind: u.kind, model: u.stats.model, owner: u.owner, x: t?.x ?? u.x, y: t?.y ?? u.y, heading: t?.heading ?? 0, t: 0, scale: (u.radius / MODEL_RADIUS[u.stats.model]) * VISUAL_SCALE });
         this.tracked.delete(id);
         this.lastSeen.delete(id);
+        this.army.forget(id);
       }
     }
 
+    this.spacing.begin();
     for (const u of this.sim.units) {
       this.lastSeen.set(u.id, u);
-      let t = this.tracked.get(u.id);
-      if (!t) {
-        t = { x: u.x, y: u.y, heading: this.initialHeading(u), moving: false, phase: Math.random() * 10 };
-        this.tracked.set(u.id, t);
+      const t = this.track(u, dt);
+      const info = this.army.info(u);
+      if (info) {
+        [t.long, t.wide] = info.foot;
+        this.spacing.add(t);
+      } else {
+        t.dx = t.dy = 0;
+        t.x = t.at.x;
+        t.y = t.at.y;
       }
-      const dx = u.x - t.x;
-      const dy = u.y - t.y;
-      const moved = Math.hypot(dx, dy);
-      t.moving = dt > 0 && moved > u.stats.speed * dt * 0.3;
+    }
+    this.spacing.settle(dt, solids);
+
+    for (const u of this.sim.units) {
+      const t = this.tracked.get(u.id)!;
+      const { x, y } = t;
       let desired = t.heading;
-      if (t.moving) desired = Math.atan2(dy, dx);
-      else if (u.target) desired = Math.atan2(u.target.y - u.y, u.target.x - u.x);
+      if (t.moving) desired = Math.atan2(t.vy, t.vx);
+      else if (u.target) {
+        // Se întoarce spre locul unde se vede ținta, nu spre cel din simulare (în multiplayer, ținta e doar un punct).
+        const to = this.tracked.get((u.target as Unit).id) ?? u.target;
+        desired = Math.atan2(to.y - y, to.x - x);
+      }
       t.heading = lerpAngle(t.heading, desired, Math.min(1, dt * 10));
-      t.x = u.x;
-      t.y = u.y;
       if (t.moving) t.phase += dt * u.stats.speed * 0.4;
 
       const model = u.stats.model;
@@ -370,35 +430,44 @@ export class UnitsView {
       const scale = (u.radius / MODEL_RADIUS[model]) * VISUAL_SCALE;
       const bob = t.moving && model !== 'catapult' ? Math.abs(Math.sin(t.phase)) * (model === 'rider' ? 1.1 : 1.6) * scale : 0;
       const lunge = (u.attackFlash > 0 ? (isRangedKind(u.kind) ? (model === 'catapult' ? -2 : 0) : 2.5) : 0) * scale;
-      this.p.set(wx(u.x) + Math.cos(t.heading) * lunge, bob, wz(u.y) + Math.sin(t.heading) * lunge);
+      this.p.set(wx(x) + Math.cos(t.heading) * lunge, bob, wz(y) + Math.sin(t.heading) * lunge);
       this.q.setFromAxisAngle(Y_AXIS, -t.heading);
       this.s.setScalar(scale);
       this.m.compose(this.p, this.q, this.s);
       this.c.copy(this.civColors[u.owner]);
-      if (u.attackFlash > 0) this.c.lerp(this.white, 0.55);
-      this.draw(model, u.owner, this.c);
+      if (!this.army.draw(u, t, dt, this.c)) {
+        if (u.attackFlash > 0) this.c.lerp(this.white, 0.55);
+        this.draw(model, u.owner, this.c);
+      }
+      const info = this.army.info(u);
+      const barHeight = info ? info.top + 4 : (BAR_HEIGHT[model] / VISUAL_SCALE) * scale;
 
       if (u.kind === 'hero') {
         // Eroul: inel auriu pe sol și bara de viață mereu vizibilă, mai lată.
         if (rings < MAX_HEROES) {
-          this.p.set(wx(u.x), 4, wz(u.y));
+          this.p.set(wx(x), 4, wz(y));
           this.s.setScalar(u.radius * 1.9);
           this.m.compose(this.p, IDENTITY, this.s);
           this.heroRings.setMatrixAt(rings++, this.m);
         }
-        const barY = (BAR_HEIGHT[model] / VISUAL_SCALE) * scale + 4;
-        if (bars < MAX_UNITS) this.addBar(bars++, wx(u.x), barY, wz(u.y), 22, 2.4, u.hp / u.maxHp, camera);
+        const barY = barHeight + 4;
+        if (bars < MAX_UNITS) this.addBar(bars++, wx(x), barY, wz(y), 22, 2.4, u.hp / u.maxHp, camera);
         const label = this.levelLabel(u.owner, this.sim.players[u.owner].heroLevel);
-        label.position.set(wx(u.x), barY + 6, wz(u.y));
+        label.position.set(wx(x), barY + 6, wz(y));
         label.visible = true;
       } else if (u.hp < u.maxHp && bars < MAX_UNITS) {
-        this.addBar(bars++, wx(u.x), (BAR_HEIGHT[model] / VISUAL_SCALE) * scale, wz(u.y), model === 'catapult' || model === 'rider' ? 13 : 10, 1.6, u.hp / u.maxHp, camera);
+        const wide = model === 'catapult' || model === 'rider';
+        // Deasupra modelelor istorice, bara e mai mică: în luptă, soldații se văd printre bare.
+        const [w, h] = info ? [wide ? 11 : 8, 1.1] : [wide ? 13 : 10, 1.6];
+        this.addBar(bars++, wx(x), barHeight, wz(y), w, h, u.hp / u.maxHp, camera);
       }
     }
 
     // Căderea unităților moarte: se răstoarnă pe spate, apoi intră în pământ.
-    this.dying = this.dying.filter((d) => (d.t += dt) < 1.4);
+    this.dying = this.dying.filter((d) => (d.t += dt) < BURIAL);
     for (const d of this.dying) {
+      this.c.copy(this.civColors[d.owner]).multiplyScalar(0.6);
+      if (this.army.drawDead(d.owner, d.kind, d.x, d.y, d.heading, d.t, this.c)) continue;
       const fall = Math.min(1, d.t / 0.35);
       const sink = Math.max(0, d.t - 0.7) * 30 * d.scale;
       // Catapulta doar se înclină și se scufundă; restul se răstoarnă pe spate.
@@ -408,9 +477,10 @@ export class UnitsView {
       this.p.set(wx(d.x), -sink, wz(d.y));
       this.s.setScalar(d.scale);
       this.m.compose(this.p, this.q, this.s);
-      this.draw(d.model, d.owner, this.c.copy(this.civColors[d.owner]).multiplyScalar(0.6));
+      this.draw(d.model, d.owner, this.c);
     }
 
+    this.army.end();
     for (const { team, neutral, count } of this.looks.values()) {
       for (const mesh of [team, neutral]) {
         mesh.count = count;
@@ -429,6 +499,37 @@ export class UnitsView {
     this.updateProjectiles();
   }
 
+  /** Locul unde se vede acum o unitate, vie sau abia căzută. Clădirile stau unde sunt în simulare. */
+  seen(target: Target): Vec {
+    if (target.isBuilding) return target;
+    return this.tracked.get(target.id) ?? this.dying.find((d) => d.id === target.id) ?? target;
+  }
+
+  /** Locul din simulare al unei unități, netezit, și cât de repede se mișcă. */
+  private track(u: Unit, dt: number): Tracked {
+    let t = this.tracked.get(u.id);
+    if (!t) {
+      const { x, y } = u;
+      t = { id: u.id, at: new Glide(x, y), x, y, dx: 0, dy: 0, long: 0, wide: 0, still: 0, heading: this.initialHeading(u), moving: false, speed: 0, moved: 0, vx: 0, vy: 0, phase: Math.random() * 10 };
+      this.tracked.set(u.id, t);
+    }
+    const { x, y } = t.at;
+    t.at.update(u.x, u.y, this.clock);
+    const mx = t.at.x - x;
+    const my = t.at.y - y;
+    t.moved = Math.hypot(mx, my);
+    if (dt > 0) {
+      const k = 1 - Math.exp(-dt * 12);
+      t.vx += (mx / dt - t.vx) * k;
+      t.vy += (my / dt - t.vy) * k;
+      t.speed = Math.hypot(t.vx, t.vy);
+      // Pornește și se oprește la viteze diferite, ca să nu treacă întruna de la mers la stat pe loc.
+      t.moving = t.speed > (t.moving ? STOP : START);
+      t.still = t.moving ? 0 : t.still + dt;
+    }
+    return t;
+  }
+
   private initialHeading(u: Unit): number {
     const wp = u.path[u.waypoint];
     return wp ? Math.atan2(wp.y - u.y, wp.x - u.x) : 0;
@@ -438,7 +539,8 @@ export class UnitsView {
   private addBar(i: number, x: number, y: number, z: number, w: number, h: number, frac: number, camera: THREE.Camera): void {
     const f = Math.max(0, Math.min(1, frac));
     this.p.set(x, y, z);
-    this.s.set(w + 1, h + 1, 1);
+    const edge = Math.min(1, h * 0.6);
+    this.s.set(w + edge, h + edge, 1);
     this.m.compose(this.p, camera.quaternion, this.s);
     this.hpBg.setMatrixAt(i, this.m);
     const shift = (-w / 2) * (1 - f);
@@ -452,22 +554,31 @@ export class UnitsView {
   private updateProjectiles(): void {
     let arrows = 0;
     let stones = 0;
+    const flying = new Set<number>();
     for (const pr of this.sim.projectiles) {
-      const tx = pr.target.x;
-      const ty = pr.target.y;
-      const done = Math.hypot(pr.x - pr.originX, pr.y - pr.originY);
-      const left = Math.hypot(tx - pr.x, ty - pr.y);
-      const total = done + left || 1;
-      const t = done / total;
+      flying.add(pr.id);
+      let shot = this.shots.get(pr.id);
+      if (!shot) this.shots.set(pr.id, (shot = this.shoot(pr)));
+      else shot.at.update(pr.x, pr.y, this.clock);
+      const { at } = shot;
+      const goal = this.tracked.get((pr.target as Unit).id);
+      const done = Math.hypot(at.x - pr.originX, at.y - pr.originY);
+      const t = done / (done + Math.hypot(pr.target.x - at.x, pr.target.y - at.y) || 1);
+      // Pleacă din mâna celui care a tras și ajunge la țintă, acolo unde se văd ele pe ecran.
+      const x = at.x + shot.dx * (1 - t) + (goal?.dx ?? 0) * t;
+      const z = at.y + shot.dy * (1 - t) + (goal?.dy ?? 0) * t;
+      const tx = goal?.x ?? pr.target.x;
+      const ty = goal?.y ?? pr.target.y;
+      const total = Math.hypot(tx - pr.originX - shot.dx, ty - pr.originY - shot.dy) || 1;
       const siege = pr.visual === 'stone' && pr.source === 'unit';
       // Înălțimea de unde pleacă: din vârful donjonului, de pe turn, sau din mâna / catapulta unității.
-      const h0 = pr.source === 'castle' ? 120 : pr.source === 'tower' ? 66 : siege ? 9 : 8;
+      const h0 = pr.source === 'castle' ? 120 : pr.source === 'tower' ? 66 : (shot.height ?? (siege ? 9 : 8));
       const h1 = pr.target.isBuilding ? TARGET_HEIGHT[pr.target.type] : 6;
       const arc = total * (pr.source !== 'unit' ? 0.1 : siege ? 0.35 : 0.18);
       const y = h0 + (h1 - h0) * t + Math.sin(Math.PI * t) * arc;
-      const heading = Math.atan2(ty - pr.y, tx - pr.x);
+      const heading = Math.atan2(ty - z, tx - x);
       const slope = (h1 - h0) / total + (Math.PI * arc * Math.cos(Math.PI * t)) / total;
-      this.p.set(wx(pr.x), y, wz(pr.y));
+      this.p.set(wx(x), y, wz(z));
       if (pr.visual === 'stone') {
         if (stones >= MAX_PROJECTILES) continue;
         this.q.identity();
@@ -478,15 +589,33 @@ export class UnitsView {
         if (arrows >= MAX_PROJECTILES) continue;
         this.e.set(0, -heading, Math.atan(slope), 'YZX');
         this.q.setFromEuler(this.e);
-        this.s.setScalar(1);
+        this.s.setScalar(shot.spear ? 1.9 : 1);
         this.m.compose(this.p, this.q, this.s);
         this.arrows.setMatrixAt(arrows++, this.m);
       }
     }
+    for (const id of this.shots.keys()) if (!flying.has(id)) this.shots.delete(id);
     this.arrows.count = arrows;
     this.stones.count = stones;
     this.arrows.instanceMatrix.needsUpdate = true;
     this.stones.instanceMatrix.needsUpdate = true;
+  }
+
+  /** Un proiectil abia plecat: găsește cine l-a tras (nu scrie în simulare; e cel mai aproape de locul de plecare). */
+  private shoot(pr: Projectile): Shot {
+    const shot: Shot = { at: new Glide(pr.x, pr.y, pr.originX, pr.originY), dx: 0, dy: 0, height: null, spear: false };
+    if (pr.source !== 'unit') return shot;
+    let nearest = 12;
+    for (const u of this.sim.units) {
+      const d = Math.hypot(u.x - pr.originX, u.y - pr.originY);
+      if (d >= nearest || !isRangedKind(u.kind)) continue;
+      const info = this.army.info(u);
+      const t = this.tracked.get(u.id);
+      if (!info || !t) continue;
+      nearest = d;
+      Object.assign(shot, { dx: t.dx, dy: t.dy, height: info.top * RELEASE, spear: u.kind === 'ranged' && this.sim.players[u.owner].civ.id === 'vikingi' });
+    }
+    return shot;
   }
 
   /** Eticheta de nivel a eroului unui jucător (o refacem doar când se schimbă nivelul). */

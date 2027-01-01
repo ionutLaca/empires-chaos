@@ -177,7 +177,7 @@ const CIV_INPUTS: CivInput[] = [
     // Sub scuturile mari (scutum), lipite unul de altul în testudo, legiunea înainta sub ploaia de săgeți.
     specialty: { type: 'arrowGuard', name: 'Great Shields', perLevel: 0.12 },
     units: {
-      melee: melee({ name: 'Legionary', model: 'infantry', hp: 230, damage: 14, armor: 5, attackCooldown: 1.0, range: 6, speed: SPEED.heavyInfantry }),
+      melee: melee({ name: 'Legionary', model: 'infantry', hp: 230, damage: 12, armor: 5, attackCooldown: 1.0, range: 6, speed: SPEED.heavyInfantry }),
       ranged: ranged({ name: 'Sagittarius', model: 'archer', hp: 130, damage: 15, armor: 1, attackCooldown: 1.3, range: 150, speed: SPEED.archer }),
       // Haruspicii etrusci însoțeau armata romană și tălmăceau fulgerele, semnele lui Jupiter.
       priest: priest({
@@ -201,9 +201,9 @@ const CIV_INPUTS: CivInput[] = [
     css: '#2e86de',
     bonus: 'Falx warriors that hit hard up close',
     // Burebista a fost primul rege care a unit triburile geto-dace: împreună erau puternice, dezbinate nu.
-    specialty: { type: 'unity', name: 'United Tribes', perLevel: 0.08 },
+    specialty: { type: 'unity', name: 'United Tribes', perLevel: 0.1 },
     units: {
-      melee: melee({ name: 'Falx Warrior', model: 'infantry', hp: 215, damage: 26, armor: 1, attackCooldown: 1.0, range: 6, speed: SPEED.lightInfantry }),
+      melee: melee({ name: 'Falx Warrior', model: 'infantry', hp: 215, damage: 27, armor: 1, attackCooldown: 1.0, range: 6, speed: SPEED.lightInfantry }),
       ranged: ranged({ name: 'Dacian Archer', model: 'archer', hp: 130, damage: 16, armor: 0, attackCooldown: 1.3, range: 150, speed: SPEED.archer }),
       // Vindecătorii lui Zalmoxis lecuiau cu leacuri din plante și descântece (Platon, „Charmides”).
       priest: priest({
@@ -230,7 +230,7 @@ const CIV_INPUTS: CivInput[] = [
     specialty: { type: 'killGold', name: 'Gold of Valor', perLevel: 0.2 },
     units: {
       melee: melee({ name: 'Khopesh Warrior', model: 'infantry', hp: 220, damage: 18, armor: 2, attackCooldown: 1.0, range: 6, speed: SPEED.infantry }),
-      ranged: ranged({ name: 'Egyptian Archer', model: 'archer', hp: 125, damage: 12, armor: 0, attackCooldown: 1.25, range: 170, speed: SPEED.archer }),
+      ranged: ranged({ name: 'Egyptian Archer', model: 'archer', hp: 125, damage: 13, armor: 0, attackCooldown: 1.3, range: 170, speed: SPEED.archer }),
       // Preoții zeiței Sekhmet erau medicii Egiptului: papirusurile medicale îi numesc printre vindecători.
       priest: priest({
         name: 'Priest of Sekhmet',
@@ -256,7 +256,7 @@ const CIV_INPUTS: CivInput[] = [
     specialty: { type: 'plunder', name: 'Plunder', perLevel: 0.02 },
     units: {
       melee: melee({ name: 'Berserker', model: 'infantry', hp: 300, damage: 19, armor: 1, attackCooldown: 0.88, range: 6, speed: SPEED.lightInfantry }),
-      ranged: ranged({ name: 'Spear Thrower', model: 'archer', hp: 150, damage: 17, armor: 1, attackCooldown: 1.4, range: 120, speed: SPEED.skirmisher }),
+      ranged: ranged({ name: 'Spear Thrower', model: 'archer', hp: 150, damage: 17, armor: 1, attackCooldown: 1.4, range: 135, speed: SPEED.skirmisher }),
       // Sagele povestesc cum jertfa jarlului Haakon a adus o furtună cu grindină peste dușmani, la Hjörungavágr.
       priest: priest({
         name: 'Gothi',

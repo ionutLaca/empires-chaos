@@ -1,4 +1,5 @@
 import { CIV_BY_ID, UNIT_KINDS, type CivId } from '../game/civs';
+import { PACE } from '../game/config';
 import { heroHpFactor } from '../game/heroes';
 import type { Projectile, SimEvent, SpellCast, Target, Unit } from '../game/sim';
 import { CAST_SECONDS, Simulation } from '../game/sim';
@@ -6,10 +7,10 @@ import type { MatchLike } from '../match';
 import { PROJ_FIELDS, TARGET_TYPES, UNIT_FIELDS, applyPlayers, buildingAt, type ServerMsg, type Snapshot } from './protocol';
 
 /**
- * Cu cât rămânem în urma serverului: desenăm mereu între două stări deja primite,
- * ca mișcarea să fie lină chiar dacă stările (15 pe secundă) sosesc neregulat.
+ * Cu cât rămânem în urma serverului (0,16 secunde adevărate, scrise în timp de joc): desenăm mereu între două stări
+ * deja primite, ca mișcarea să fie lină chiar dacă stările (9 pe secundă) sosesc neregulat.
  */
-const RENDER_DELAY = 0.12;
+const RENDER_DELAY = 0.16 * PACE;
 
 /**
  * Meciul în multiplayer, văzut din browser. Simularea adevărată rulează pe server; aici ținem o copie
@@ -42,6 +43,11 @@ export class NetMatch implements MatchLike {
     this.receive(start.snap);
     this.clock = start.snap.time;
     this.render(start.snap, start.snap, 0);
+  }
+
+  /** `render` pune deja unitățile între două stări primite de la server, la momentul de acum. */
+  get viewTime(): number {
+    return this.sim.time;
   }
 
   receive(snap: Snapshot): void {
@@ -93,7 +99,7 @@ export class NetMatch implements MatchLike {
       this.render(latest, latest, 0);
       return;
     }
-    this.clock += dt;
+    this.clock += dt * PACE;
     // Ceasul local urmărește serverul cu o mică întârziere; dacă o ia razna (tab în fundal), sare direct.
     const target = latest.time - RENDER_DELAY;
     if (Math.abs(this.clock - target) > 0.5) this.clock = target;
@@ -195,6 +201,14 @@ export class NetMatch implements MatchLike {
         abilityReadyAt: [],
         formation: null,
         rank: { back: 0, side: 0 },
+        stepX: 0,
+        stepY: 0,
+        held: false,
+        planted: false,
+        side: 0,
+        queued: false,
+        room: 0,
+        attackers: 0,
       };
       this.unitCache.set(id, u);
     }

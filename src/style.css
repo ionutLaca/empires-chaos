@@ -371,6 +371,15 @@ button.active {
   gap: 10px;
 }
 
+.menu-actions-ghost {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+/* Trei pe rând: „How to play” încape pe un rând și pe un telefon îngust. */
+.menu-actions-ghost button {
+  padding-inline: 0.3rem;
+}
+
 .menu-actions-pair button {
   background: var(--glass);
   font-size: 1.02rem;
@@ -475,6 +484,24 @@ button.active {
 
 .map-messages .alert {
   border-color: #e17055;
+}
+
+/* Cât camera coboară de la toată harta la castelul tău (INTRO_* din camera.ts), indicațiile ar acoperi castelul de sus. */
+#map-hint,
+#map-hint-zoom {
+  animation: hint-in 0.3s 2s backwards;
+}
+
+@keyframes hint-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.map-messages svg {
+  width: 20px;
+  height: 20px;
+  vertical-align: -4px;
 }
 
 #hud {
@@ -1352,6 +1379,16 @@ button.active {
     flex: none;
     width: 100%;
     height: 100vw;
+    overflow: clip;
+  }
+
+  /* Anunțurile rămân pe ecran și când pagina e derulată până la magazin (clădirea aleasă aduce panoul ei la vedere). */
+  .map-messages {
+    position: sticky;
+    left: auto;
+    right: auto;
+    height: 0;
+    margin: 0 12px;
   }
 
   #hud {
@@ -1807,7 +1844,8 @@ button.active {
 /* Butonul de închidere rămâne la vedere, jos în fereastră, și când textul e mai lung decât ecranul. Marginile negative îl
    duc până în marginea ferestrei, peste cei 24 px ai ei (.overlay-box); umbra stinge rândul care intră sub el. */
 .help-box .overlay-buttons,
-.settings-box .overlay-buttons {
+.settings-box .overlay-buttons,
+.credits .overlay-buttons {
   position: sticky;
   bottom: -24px;
   margin: 0 -24px -24px;
@@ -1873,7 +1911,20 @@ button.active {
 }
 
 .setting > span:first-child {
-  min-width: 110px;
+  flex: 0 1 110px;
+}
+
+.setting button {
+  flex: 1;
+  padding-inline: 0.4rem;
+}
+
+#set-graphics-note {
+  margin: -8px 0 14px;
+}
+
+#set-graphics-note:empty {
+  display: none;
 }
 
 .setting input[type='range'] {
@@ -1903,9 +1954,40 @@ button.active {
   }
 
   .help-box .overlay-buttons,
-  .settings-box .overlay-buttons {
+  .settings-box .overlay-buttons,
+  .credits .overlay-buttons {
     padding-block: 8px 12px;
   }
+}
+
+/* ------------------------------------------------------------------ autorii modelelor 3D */
+
+.credits {
+  width: calc(100% - 32px);
+  max-width: 520px;
+  color: var(--text);
+  text-align: left;
+  line-height: 1.5;
+}
+
+.credits::backdrop {
+  background: rgb(0 0 0 / 0.6);
+}
+
+.credits h2 {
+  text-align: center;
+}
+
+.credits ul {
+  padding-left: 1.2rem;
+}
+
+.credits li {
+  margin: 6px 0;
+}
+
+.credits a {
+  color: var(--accent);
 }
 
 /* ------------------------------------------------------------------ panoul de debug (?debug) */
@@ -1960,6 +2042,7 @@ button.active {
 @media (pointer: coarse), (hover: none) {
   .hud-buttons button,
   .settings-box .overlay-buttons button,
+  .credits .overlay-buttons button,
   .hud-title .icon-btn {
     min-height: 44px;
   }
@@ -2045,6 +2128,7 @@ button.active {
   }
 
   .menu-actions-ghost button {
+    font-size: 0.94rem;
     background: rgb(35 42 52 / 0.55);
   }
 }

@@ -53,10 +53,11 @@ export function contentSecurityPolicy(connect: string[], inPage = false): string
   ].join('; ');
 }
 
-export function securityHeaders(req: IncomingMessage): Record<string, string> {
+/** `connect` = adresele în plus la care pagina are voie să se conecteze (de unde vin modelele 3D). */
+export function securityHeaders(req: IncomingMessage, connect: string[] = []): Record<string, string> {
   const host = req.headers.host ?? '';
   // 'self' acoperă și ws/wss pe același server în browserele noi; pentru cele mai vechi îl scriem explicit.
-  const csp = contentSecurityPolicy(HOST_RE.test(host) ? [`ws://${host}`, `wss://${host}`] : []);
+  const csp = contentSecurityPolicy([...(HOST_RE.test(host) ? [`ws://${host}`, `wss://${host}`] : []), ...connect]);
   return {
     'content-security-policy': csp,
     'x-content-type-options': 'nosniff',
@@ -68,18 +69,31 @@ export function securityHeaders(req: IncomingMessage): Record<string, string> {
   };
 }
 
+/** Jocul publicat pe GitHub Pages, din același commit: fișierele din assets/ au acolo exact aceleași nume. */
+export const PAGES_URL = 'https://ionutlaca.github.io/empires-chaos/';
+
+/** Un pachet cu modele 3D din build (assets/romani-D2Cva5il.pack). */
+const PACK_RE = /^\/assets\/[\w-]+\.pack$/;
+
 export interface GameServer {
   http: Server;
   rooms: RoomServer;
 }
 
-/** Creează serverul (fără să-l pornească): `http.listen(port)` îl pornește. */
-export function createGameServer(options: { dist?: string; rooms?: RoomServer } = {}): GameServer {
+/**
+ * Creează serverul (fără să-l pornească): `http.listen(port)` îl pornește.
+ * `modelsFrom`: adresa de unde se descarcă modelele 3D (3 MB), dacă nu de aici. Pe Render e GitHub Pages: planul gratuit
+ * are 5 GB de trafic pe lună, iar Pages dă voie oricărui site să-i citească fișierele. Dacă modelul nu e încă acolo
+ * (Pages publică cu un minut mai târziu), jocul rămâne la formele simple până la meciul următor.
+ */
+export function createGameServer(options: { dist?: string; rooms?: RoomServer; modelsFrom?: string } = {}): GameServer {
   const dist = resolve(options.dist ?? join(import.meta.dirname, '../dist'));
   const rooms = options.rooms ?? new RoomServer();
+  const { modelsFrom } = options;
+  const connect = modelsFrom ? [new URL(modelsFrom).origin] : [];
 
   const handle = (req: IncomingMessage, res: ServerResponse) => {
-    const headers = securityHeaders(req);
+    const headers = securityHeaders(req, connect);
     const reply = (status: number, text: string, extra: Record<string, string> = {}) => {
       res.writeHead(status, { ...headers, 'content-type': 'text/plain; charset=utf-8', ...extra });
       res.end(req.method === 'HEAD' ? undefined : text);
@@ -100,6 +114,8 @@ export function createGameServer(options: { dist?: string; rooms?: RoomServer } 
       // Răspunsul poate fi citit și de pe alt domeniu (jocul de pe GitHub Pages îl folosește ca să trezească serverul).
       return reply(200, `ok, ${rooms.status()}`, { 'access-control-allow-origin': '*', 'cache-control': 'no-store' });
     }
+
+    if (modelsFrom && PACK_RE.test(path)) return reply(302, '', { location: new URL(path.slice(1), modelsFrom).href });
 
     // Doar fișiere din dist/. Prefixul se verifică împreună cu separatorul: altfel și un dosar vecin
     // cu numele „dist-ceva” ar trece de verificare (prin căi de tipul /../dist-ceva/fișier).

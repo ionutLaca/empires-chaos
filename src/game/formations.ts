@@ -1,7 +1,8 @@
 // Formațiile de luptă: un eveniment care poate apărea (sau nu) o dată pe meci.
 // Când apare, jocul se oprește și fiecare jucător alege o formație pentru valurile lui de acum înainte,
 // sau o sumă de aur (și atunci soldații lui merg fiecare cu viteza proprie, ca până atunci).
-// Cifrele formațiilor sunt provizorii (fără balansare deocamdată); aurul din „War Chest” e ales din meciuri între calculatoare.
+// Cifrele formațiilor sunt provizorii (fără balansare deocamdată); aurul din „War Chest” și durata șarjei
+// de la „Wedge” sunt alese din meciuri între calculatoare.
 
 import { isRangedKind, type UnitKind } from './civs';
 import type { BuffEffect } from './heroes';
@@ -29,7 +30,7 @@ export interface FormationDef {
   waitsForSiege?: boolean;
   /** Bonusul permanent al soldaților care merg în formație. */
   bonus: BuffEffect;
-  /** Bonusul din primele `chargeSeconds` secunde ale fiecărei lupte (șarja); doar la pană. */
+  /** Bonusul din șarjă, timp de `chargeSeconds` secunde de fiecare dată când formația dă de un inamic nou; doar la pană. */
   charge?: BuffEffect;
   chargeSeconds?: number;
   /** Cât de departe urmăresc soldații un inamic (multiplicator al distanței obișnuite). */
@@ -44,11 +45,11 @@ export const FORMATIONS: Record<FormationId, FormationDef> = {
     id: 'wedge',
     name: 'Wedge',
     style: 'Aggressive',
-    describe: 'A V-shaped spearhead. Marches at the average pace of the group and hits harder in the first seconds of each fight, but is less armored.',
+    describe: 'A V-shaped spearhead. Marches at the average pace of the group and hits harder for a few seconds every time it meets new enemies, but is less armored.',
     pace: (s) => s.reduce((a, b) => a + b, 0) / s.length,
     bonus: { armor: -1 },
     charge: { damageMult: 1.2 },
-    chargeSeconds: 4,
+    chargeSeconds: 8,
     leash: 1,
     spacing: 12,
   },
@@ -92,7 +93,7 @@ export const FORMATION_EVENT = {
  * Aurul oferit în locul formației; crește cu numărul valului la care apare evenimentul. Cât face o formație s-a măsurat
  * în meciuri între calculatoare: cu mult mai puțin aur, cine îl alege pierde aproape sigur.
  */
-const WAR_CHEST = { base: 1400, perWave: 150 };
+const WAR_CHEST = { base: 1100, perWave: 110 };
 
 export function formationGold(wave: number): number {
   return WAR_CHEST.base + WAR_CHEST.perWave * wave;
