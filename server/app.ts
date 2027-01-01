@@ -84,16 +84,17 @@ self.addEventListener('activate', (e) => e.waitUntil(
 ));
 `;
 
-/** Ce se păstrează dintr-o adresă redirecționată: căi obișnuite și parametri scurți, ca răspunsul să nu poată fi umflat. */
+/** Ce se păstrează dintr-o adresă redirecționată: o cale obișnuită și codul camerei, ca răspunsul să nu poată fi umflat. */
 const PAGE_PATH_RE = /^[\w./-]{1,100}$/;
-const MAX_PAGE_QUERY = 100;
+const ROOM_RE = /^[\w-]{1,64}$/;
 
-/** Aceeași cale și aceiași parametri (`?room=...`), dar pe `site`; o cale ciudată duce la prima pagină de acolo. */
+/** Aceeași cale și aceeași cameră (`?room=...`), dar pe `site`; o cale ciudată duce la prima pagină de acolo. */
 function pageOn(site: string, path: string, query: string): string {
   const url = new URL(site);
   const file = normalize(path).replace(/^\/+/, '');
   if (PAGE_PATH_RE.test(file)) url.pathname += file;
-  if (query.length <= MAX_PAGE_QUERY) url.search = query;
+  const room = new URLSearchParams(query).get('room') ?? '';
+  if (ROOM_RE.test(room)) url.searchParams.set('room', room);
   return url.href;
 }
 

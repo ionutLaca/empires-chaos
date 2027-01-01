@@ -150,7 +150,10 @@ describe('server security', { timeout: 20_000 }, () => {
     };
     expect(await at('/')).toBe('https://ionutlaca.github.io/empires-chaos/');
     // Linkul către o cameră merge mai departe cu tot cu codul ei.
-    expect(await at('/?room=6f1c&x=1')).toBe('https://ionutlaca.github.io/empires-chaos/?room=6f1c&x=1');
+    expect(await at('/?room=6f1c')).toBe('https://ionutlaca.github.io/empires-chaos/?room=6f1c');
+    // Și când o rețea socială i-a adăugat parametrul ei lung.
+    const room = '3b241101-e2bb-4255-8caf-4136c566a962';
+    expect(await at(`/?fbclid=${'x'.repeat(200)}&room=${room}`)).toBe(`https://ionutlaca.github.io/empires-chaos/?room=${room}`);
     expect(await at('/assets/index-D2Cva5il.js')).toBe('https://ionutlaca.github.io/empires-chaos/assets/index-D2Cva5il.js');
     expect(await at('/assets//romani-D2Cva5il.pack')).toBe('https://ionutlaca.github.io/empires-chaos/assets/romani-D2Cva5il.pack');
     // Nimeni nu poate folosi linkul nostru ca să trimită pe cineva pe alt site.
@@ -172,14 +175,14 @@ describe('server security', { timeout: 20_000 }, () => {
   it('keeps the way to GitHub Pages short, and lets the browser remember it', async () => {
     const port = await start({}, PAGES_URL);
     // Altfel, o cerere lungă ar primi înapoi un răspuns de trei ori mai lung, din același trafic.
-    for (const path of ['/' + '<'.repeat(10_000), '/?x=' + '"'.repeat(10_000), '/' + 'a'.repeat(10_000)]) {
+    for (const path of ['/' + '<'.repeat(10_000), '/?room=' + '"'.repeat(10_000), '/' + 'a'.repeat(10_000)]) {
       expect((await get(port, path)).headers.location, path.slice(0, 5)).toBe(PAGES_URL);
     }
     // Cine are adresa veche salvată nu mai așteaptă de fiecare dată să se trezească serverul.
     expect((await get(port, '/')).headers['cache-control']).toBe('public, max-age=86400');
   });
 
-  it('replaces the game kept in the browser by older visits to the Render address, so those players move too', async () => {
+  it('serves a service worker that removes the game kept by older visits to the Render address, instead of redirecting it', async () => {
     const port = await start({}, PAGES_URL);
     // Un service worker redirecționat e refuzat de browser: cel vechi ar rămâne pentru totdeauna, cu jocul vechi.
     const sw = await get(port, '/sw.js');
