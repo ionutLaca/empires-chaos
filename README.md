@@ -107,7 +107,12 @@ exact ce ar trimite cineva rău-intenționat și verifică că serverul rămâne
   | Conexiuni în total | 100 | `MAX_CONNECTIONS` |
   | Conexiuni de la aceeași adresă IP | 8 | `MAX_CONNECTIONS_PER_IP` |
   | Camere deschise de aceeași adresă IP | 3 | `MAX_ROOMS_PER_IP` |
+  | Meciuri pornite de aceeași adresă IP, deodată | 1 | `MAX_GAMES_PER_IP` |
+  | Intrări în camere pe minut, de la aceeași adresă IP | 40 | – |
   | Mesaje pe secundă de la un browser | 20 (peste 100, conexiunea se închide) | – |
+
+  Cine nu mai citește ce-i trimite serverul (peste 1 MB în așteptare) e deconectat, ca să nu-i umple memoria; poate
+  reveni în meci. O conexiune are un singur loc într-o cameră. Cererile WebSocket pe altă adresă decât `/mp` sunt refuzate.
 
   Adresa IP vine din antetul `X-Forwarded-For` pus de Render. Cine scrie singur cereri îl poate falsifica și
   ocoli limitele pe IP, dar nu și pe cele totale, care țin serverul în picioare oricum.
@@ -373,10 +378,11 @@ Ca jocul să nu fie decis prea devreme, cine o ia mult înaintea celorlalți dev
 
 Fără formație, fiecare unitate merge cu viteza ei, iar grupul se întinde pe culoar. În 80% din meciuri apare,
 o singură dată, evenimentul formațiilor: devreme (înaintea unuia din valurile 3–6) sau târziu (valurile 12–18).
-Jocul se oprește și fiecare jucător alege, într-un pop-up, una din variantele de mai jos. Jocul rămâne oprit până aleg toți
-(și în multiplayer); calculatoarele aleg pe loc, după personalitate: agresivul Wedge, echilibratul Battle Line, defensivul
-Shield Wall, iar cel economic War Chest. La un eveniment târziu ia și el Battle Line: aurul ar însemna atunci doar cât câștigă
-oricum într-un minut și ceva, iar în lupta finală i-ar lipsi formația.
+Jocul se oprește și fiecare jucător alege, într-un pop-up, una din variantele de mai jos. Jocul rămâne oprit până aleg toți;
+în multiplayer, după 30 de secunde alege calculatorul pentru cine n-a ales. Calculatoarele aleg pe loc, după personalitate:
+agresivul Wedge, echilibratul Battle Line, defensivul Shield Wall, iar cel economic War Chest. La un eveniment târziu ia și
+el Battle Line: aurul ar însemna atunci doar cât câștigă oricum într-un minut și ceva, iar în lupta finală i-ar lipsi
+formația.
 
 | Alegere | Stil | Ce face |
 |---|---|---|

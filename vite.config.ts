@@ -12,7 +12,7 @@ function multiplayer(): Plugin {
   const attach = (http: Parameters<RoomServer['attach']>[0] | null) => {
     if (!http) return;
     rooms ??= new RoomServer();
-    rooms.attach(http);
+    rooms.attach(http, true); // pe același server ascultă și Vite (reîncărcarea paginii)
     http.on('close', () => {
       rooms?.close();
       rooms = null;

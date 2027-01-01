@@ -195,6 +195,8 @@ export interface FormationChoice {
   gold: number;
   /** Ce a ales fiecare jucător (null = încă n-a ales). */
   picks: (FormationPick | null)[];
+  /** Doar în multiplayer: câte secunde mai sunt până alege calculatorul pentru cine n-a ales (le numără serverul). */
+  left?: number;
 }
 
 export type ActiveBuff = BuffEffect & { until: number };
@@ -654,6 +656,13 @@ export class Simulation {
       this.events.push({ type: 'formationsChosen', picks: c.picks as FormationPick[] });
     }
     return true;
+  }
+
+  /** A trecut timpul de ales (în multiplayer): pentru cine n-a ales, alege calculatorul, după personalitatea poziției. */
+  finishFormationChoice(): void {
+    this.formationChoice?.picks.forEach((pick, slot) => {
+      if (pick === null) this.chooseFormation(slot, this.makeAi(slot, this.personalityBySlot[slot]).chooseFormation(this.wave));
+    });
   }
 
   get isOver(): boolean {
