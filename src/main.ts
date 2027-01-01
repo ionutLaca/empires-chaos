@@ -378,6 +378,8 @@ function updateFormationModal(): void {
   }
   const sim = match.sim;
   const slot = match.localSlot;
+  // Cine a ales, a pierdut conexiunea și a revenit: alegerea lui vine de la server.
+  if (slot >= 0 && sim.players[slot].castle.alive) myFormationPick ??= choice.picks[slot];
   const mine = slot >= 0 && sim.players[slot].castle.alive ? (choice.picks[slot] ?? myFormationPick) : null;
   const canPick = slot >= 0 && sim.players[slot].castle.alive && mine === null;
 
@@ -406,6 +408,9 @@ function updateFormationModal(): void {
     : slot >= 0 && sim.players[slot].castle.alive
       ? `You chose ${pickName(mine!)}. Waiting for the other players…`
       : 'The players are choosing their battle formations. The game is paused until everyone has chosen.';
+  // Doar în multiplayer: cât mai așteaptă serverul.
+  $('formation-timer').classList.toggle('hidden', choice.left === undefined);
+  setText($('formation-timer'), canPick ? `${choice.left} s left, then the computer chooses for you` : `The game continues in ${choice.left} s at most`);
   $('formation-options').querySelectorAll<HTMLButtonElement>('.formation-option').forEach((b) => {
     b.disabled = !canPick;
     b.classList.toggle('chosen', b.dataset.pick === mine);
@@ -797,6 +802,10 @@ function handleEvents(events: SimEvent[]): void {
     } else if (e.type === 'formationsChosen') {
       const picks = sim.players.filter((p) => p.castle.alive).map((p) => `${p.slot === match!.localSlot ? 'You' : p.name}: ${pickName(e.picks[p.slot])}`);
       pushLog(`${fmtTime(sim.time)} – Formations chosen. ${picks.join(', ')}.`);
+      // În multiplayer a trecut timpul și a ales calculatorul: altfel ar scrie doar în jurnal, sub marginea ecranului.
+      if (net && local >= 0 && sim.players[local].castle.alive && !myFormationPick) {
+        mapNote(`Time ran out: the computer chose ${pickName(e.picks[local])} for you.`);
+      }
     } else if (e.type === 'gameOver') {
       const winner = sim.players[e.winner];
       pushLog(`${fmtTime(sim.time)} – ${winner.slot === local ? 'You win' : `The ${winner.name} win`} the game!`);
@@ -925,6 +934,8 @@ function onServerMessage(msg: ServerMsg): void {
   switch (msg.t) {
     case 'error':
       setMpStatus(msg.message);
+      // Pe telefon, rândul acesta e sub butoane, adesea sub marginea ecranului.
+      $('mp-status').scrollIntoView({ block: 'nearest' });
       return;
     case 'lobby': {
       const first = !lobby;
