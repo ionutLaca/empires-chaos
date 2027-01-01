@@ -46,6 +46,25 @@ singur „nu mă privește” dacă schimbarea nu atinge partea lui. Toți au op
 instrucțiunea să nu schimbe nimic din repo. Reparațiile, testele și commit-urile rămân în sesiunea principală (un agent
 care rulează testele ar ascunde exact detaliile de care ai nevoie când pică ceva).
 
+## Studioul de agenți (Claude Code Game Studios)
+
+Pe lângă agenții de mai sus, în `.claude/` e instalat [Claude Code Game Studios](https://github.com/Donchitos/Claude-Code-Game-Studios)
+1.3.0 (licență MIT): 49 de agenți (`game-designer`, `art-director`, `sound-designer`...) și 78 de skill-uri (`/brainstorm`,
+`/quick-design`, `/team-combat`, `/perf-profile`...). Setările lui sunt în `project.yaml`.
+
+- **Regulile din acest fișier au prioritate** față de orice spun agenții, skill-urile sau documentele studioului. De
+  exemplu, cifrele de joc rămân în `config.ts`, `civs.ts` etc., nu în fișiere JSON.
+- Review-ul înainte de PR îl fac tot `reviewer`, `balance` și `ux`.
+- Folosește studioul când îl cere utilizatorul sau pentru o funcție mare; pentru schimbări mici nu e nevoie.
+- **`/code-review` e aici cel al studioului** (arhitectură, SOLID), nu cel din Claude Code care caută bug-uri. Pentru
+  bug-uri folosește agentul `reviewer`.
+- **Nu rula `/test-setup`, `/setup-engine` sau `/start`:** testele, CI-ul și motorul există deja, iar `/test-setup` ar
+  adăuga un al doilea CI și Playwright.
+- Hook-urile lui nu sunt activate, iar setările și regulile lui de stil pentru cod nu sunt instalate, ca să nu schimbe
+  felul de lucru de aici. Nu șterge `.claude/hooks/`: skill-urile folosesc `yaml-helper.sh` de acolo. Ce spune
+  `docs/WORKFLOW-GUIDE.md` despre hook-uri și `settings.json` nu se aplică aici.
+- `/skill-test` și `/skill-improve` sunt incomplete: fișierele lor (`studio-tests/`) nu au fost copiate.
+
 ## Unde e fiecare lucru
 
 | Vreau să schimb... | Fișierul |
@@ -87,6 +106,7 @@ care rulează testele ar ascunde exact detaliile de care ai nevoie când pică c
 | Publicarea: GitHub Pages / Render | `.github/workflows/deploy.yml`, `render.yaml` |
 | Agenții Claude Code (`explorer`, `reviewer`, `balance`, `ux`) | `.claude/agents/` (câte un fișier `.md` pe agent) |
 | Teste: simulare / lupta corp la corp / preoți / specialități / ritm / camera / multiplayer / securitate / sunet și debug / modele 3D / echilibru | `tests/sim.test.ts`, `steering.test.ts`, `priests.test.ts`, `specialties.test.ts`, `match.test.ts`, `camera.test.ts`, `multiplayer.test.ts`, `security.test.ts`, `audio.test.ts`, `models.test.ts`, `balance.ts` |
+| Studioul de agenți: agenți, skill-uri, scripturi / setări / ghid | `.claude/` / `project.yaml` / `docs/WORKFLOW-GUIDE.md` |
 | Verificările de pe PR (teste, typecheck, build) | `.github/workflows/ci.yml` |
 
 ## Reguli care nu se văd ușor din cod

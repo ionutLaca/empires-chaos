@@ -694,6 +694,8 @@ tests/
   reviewer.md          review înainte de PR, după regulile proiectului (Opus, citește diff-ul și raportează)
   balance.md           echilibrul civilizațiilor: main față de branch, cu meciuri între calculatoare (Sonnet)
   ux.md                interfața: propuneri pentru funcții noi și review cu jocul pornit (Opus)
+.claude/           agenții și skill-urile Claude Code: ai noștri + Claude Code Game Studios (MIT)
+project.yaml       setările studioului; ghidul lui: docs/WORKFLOW-GUIDE.md
 ```
 
 ## Plan
