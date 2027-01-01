@@ -236,8 +236,8 @@ export function encodeSnapshot(
 }
 
 /**
- * Starea pe care o primește jucătorul `slot`: fără ce știe doar fiecare despre el. Ecranul nu arată reîncărcările
- * celorlalți sau ce formație au ales cât încă se alege, dar un browser modificat le-ar putea citi din mesaj.
+ * Starea pe care o primește jucătorul `slot`, fără reîncărcările și experiența eroului celorlalți și fără ce formație au
+ * ales cât încă se alege: ecranul nu le arată, dar un browser modificat le-ar putea citi din mesaj.
  */
 export function snapshotFor(snap: Snapshot, slot: number): Snapshot {
   return {
@@ -311,18 +311,24 @@ const PROJ_BYTES = 17;
 const NO_TARGET = -32768;
 const q = (n: number) => Math.max(-32767, Math.min(32767, Math.round(n * 10)));
 
-export function packSnapshot(snap: Snapshot): Uint8Array {
+/** `moving`: partea cu unitățile și proiectilele, la fel pentru toți jucătorii; dată de afară, se face o singură dată. */
+export function packSnapshot(snap: Snapshot, moving = packMoving(snap)): Uint8Array {
   const { units, proj, ...rest } = snap;
   const head = new TextEncoder().encode(JSON.stringify(rest));
+  const buf = new Uint8Array(4 + head.length + moving.length);
+  new DataView(buf.buffer).setUint32(0, head.length);
+  buf.set(head, 4);
+  buf.set(moving, 4 + head.length);
+  return buf;
+}
+
+export function packMoving({ units, proj }: Snapshot): Uint8Array {
   const nUnits = units.length / UNIT_FIELDS;
   const nProj = proj.length / PROJ_FIELDS;
-  const buf = new Uint8Array(4 + head.length + 2 + nUnits * UNIT_BYTES + 2 + nProj * PROJ_BYTES);
+  const buf = new Uint8Array(2 + nUnits * UNIT_BYTES + 2 + nProj * PROJ_BYTES);
   const v = new DataView(buf.buffer);
-  v.setUint32(0, head.length);
-  buf.set(head, 4);
-  let o = 4 + head.length;
-  v.setUint16(o, nUnits);
-  o += 2;
+  v.setUint16(0, nUnits);
+  let o = 2;
   for (let i = 0; i < units.length; i += UNIT_FIELDS) {
     const [id, owner, kind, x, y, hp, flash, tx, ty] = units.slice(i, i + UNIT_FIELDS);
     v.setUint32(o, id);

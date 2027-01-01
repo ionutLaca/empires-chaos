@@ -655,7 +655,7 @@ describe('one person cannot stop multiplayer for everybody', { timeout: 20_000 }
   });
 });
 
-describe('a changed browser learns nothing that the screen does not show', { timeout: 20_000 }, () => {
+describe('what a changed browser can read about the other players', { timeout: 20_000 }, () => {
   it('does not get the recharge times and hero experience of the other players, nor the formation they chose while others still choose', async () => {
     const port = await start();
     const a = await client(port);

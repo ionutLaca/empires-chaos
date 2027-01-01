@@ -32,6 +32,7 @@ import {
   isFormationPick,
   isRoomId,
   isUpgradeId,
+  packMoving,
   packSnapshot,
   snapshotFor,
   type ClientMsg,
@@ -366,7 +367,8 @@ class Room {
     const snap = encodeSnapshot(sim, this.online(), this.pendingEvents, sim.history.slice(this.sentHistory), withStats, casts);
     this.pendingEvents = [];
     this.sentHistory = sim.history.length;
-    this.slots.forEach((m, slot) => m?.socket && transmit(m.socket, packSnapshot(snapshotFor(snap, slot))));
+    const moving = packMoving(snap);
+    this.slots.forEach((m, slot) => m?.socket && transmit(m.socket, packSnapshot(snapshotFor(snap, slot), moving)));
   }
 
   broadcastLobby(): void {
