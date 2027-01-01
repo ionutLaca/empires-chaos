@@ -1,6 +1,6 @@
 # Analiza etapei proiectului
 
-**Data**: 2027-01-01 (commit `218df3e` din `main`)
+**Data**: 2027-01-01, adusă la zi după reparații (`main` la commitul `f9f7f1e`, plus branch-ul acestui raport)
 **Etapa**: Production
 **Încredere**: PASS, semnalele sunt clare
 **Ce acoperă**: tot proiectul
@@ -12,11 +12,11 @@ Am trecut numărători în loc de procente, pentru că la nivelul `minimal` nu e
 
 | Zonă | Stare |
 |---|---|
-| Design | 0 din 1 documente cerute: lipsește `design/game-brief.md`. Regulile complete sunt în `README.md`. |
-| Cod | 55 de fișiere TypeScript în `src/` (13.840 de linii) și 5 în `server/`. |
+| Design | 1 din 1 documente cerute: `design/game-brief.md`. Regulile complete sunt în `README.md`. |
+| Cod | 55 de fișiere TypeScript în `src/` (13.867 de linii) și 5 în `server/`. |
 | Arhitectură | 0 ADR-uri, care nu sunt cerute la `minimal`. Regulile și harta fișierelor sunt în `CLAUDE.md`. |
-| Producție | 65 de commit-uri pe `main` și niciun PR deschis. În „Plan” din `README.md`, pașii 1–5 sunt gata (la pasul 3 au rămas idei pentru mai târziu) și mai e pasul 6, finisarea. |
-| Teste | 339 de teste în 10 fișiere, toate trecute în CI pe commitul de mai sus. |
+| Producție | În „Plan” din `README.md`, pașii 1–5 sunt gata (la pasul 3 au rămas idei pentru mai târziu) și mai e pasul 6, finisarea. |
+| Teste | 390 de teste în 11 fișiere, toate trecute. |
 
 ## De ce Production
 
@@ -24,21 +24,22 @@ Am trecut numărători în loc de procente, pentru că la nivelul `minimal` nu e
 - **Etapa observată**: Production. Motorul e configurat (`Web`), codul are mult peste pragul de 10 fișiere, iar ultimele schimbări au intrat pe `main` chiar în ziua analizei.
 - Jocul e deja publicat. Studioul trece totuși la Polish sau Release doar când etapa e setată explicit prin `/gate-check`, care nu se folosește la nivelul `minimal`.
 
-## Lipsuri
+## Lipsurile găsite la prima analiză
 
-1. **Brief-ul jocului** (`design/game-brief.md`) e singurul document cerut la `minimal`. E util dacă skill-urile studioului vor fi folosite pentru funcții mari. Pentru schimbări obișnuite ajung `README.md` și `CLAUDE.md`.
+| Lipsa | Acum |
+|---|---|
+| Brief-ul jocului | Scris: `design/game-brief.md`. Ce e marcat *(inferred (strong))* e dedus din joc și mai trebuie confirmat de autor. |
+| Interfața fără teste | `tests/ui.test.ts` pornește `index.html` și `main.ts` într-o pagină simulată: meniul, panoul, tastele, ferestrele, setările, statisticile, camera de multiplayer. |
+| Auditul de securitate | Făcut pe 2027-01-01; problemele serioase sunt reparate în #67 și #68. |
 
 ## De știut
 
-- **Testele și CI-ul există**, deși `artifact-check.sh` raportează `test-setup` ca `ABSENT`: scriptul caută `.github/workflows/tests.yml`, iar aici fișierul se numește `ci.yml`. `/test-setup` nu trebuie rulat (vezi `CLAUDE.md`).
-- **Interfața e mai puțin testată decât regulile.** Niciun test nu importă direct `main.ts`, `stats.ts`, `settings.ts`, `infoTip.ts`, `dom.ts` sau `pwa.ts`. Din `src/render3d/` sunt importate direct 7 din 24 de fișiere.
-- **Nu există un raport de audit de securitate** în formatul studioului. Există 21 de teste declarate în `tests/security.test.ts`. Studioul cere auditul abia la Polish, dar îl recomandă înaintea unui multiplayer public, iar jocul are deja unul.
+- **Ce nu acoperă testele de interfață:** cum arată pagina (mărimi, culori, ce încape pe telefon) și scena 3D. Din `src/render3d/` sunt importate direct de teste 7 din 24 de fișiere. Acolo verificarea rămâne cu capturi și cu agentul `ux`.
+- **CI-ul există**, deși `artifact-check.sh` raportează `test-setup` ca `ABSENT`: scriptul caută `.github/workflows/tests.yml`, iar aici fișierul se numește `ci.yml`. `/test-setup` nu trebuie rulat (vezi `CLAUDE.md`).
 
-## Pași recomandați
+## Pasul următor
 
-1. Continuarea pasului 6 din „Plan” (`README.md`): finisare, adică grafică, sunete și echilibrare.
-2. `/security-audit`, pentru că multiplayer-ul e deja public.
-3. `/reverse-document design src`, doar dacă studioul va fi folosit pentru o funcție mare.
+Pasul 6 din „Plan” (`README.md`): finisarea, adică grafică, sunete și echilibrare.
 
 ## Anexă: fișiere pe directoare
 
@@ -51,8 +52,8 @@ src/             55 de fișiere .ts
   debug/          1
   (rădăcină)      9
 server/           5
-tests/           10 fișiere de test + balance.ts
-design/           nu există
+tests/           11 fișiere de test + balance.ts
+design/           1
 docs/architecture/ nu există
 prototypes/       nu există
 ```

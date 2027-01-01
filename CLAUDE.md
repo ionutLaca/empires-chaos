@@ -105,8 +105,9 @@ Pe lângă agenții de mai sus, în `.claude/` e instalat [Claude Code Game Stud
 | Încărcarea serverului / comprimarea fișierelor | `server/load.ts`, `server/compress.ts`, `scripts/compress-dist.ts` |
 | Publicarea: GitHub Pages / Render | `.github/workflows/deploy.yml`, `render.yaml` |
 | Agenții Claude Code (`explorer`, `reviewer`, `balance`, `ux`) | `.claude/agents/` (câte un fișier `.md` pe agent) |
-| Teste: simulare / lupta corp la corp / preoți / specialități / ritm / camera / multiplayer / securitate / sunet și debug / modele 3D / echilibru | `tests/sim.test.ts`, `steering.test.ts`, `priests.test.ts`, `specialties.test.ts`, `match.test.ts`, `camera.test.ts`, `multiplayer.test.ts`, `security.test.ts`, `audio.test.ts`, `models.test.ts`, `balance.ts` |
+| Teste: simulare / lupta corp la corp / preoți / specialități / ritm / camera / multiplayer / securitate / sunet și debug / modele 3D / interfață (meniu, panou, ferestre, într-o pagină simulată) / echilibru | `tests/sim.test.ts`, `steering.test.ts`, `priests.test.ts`, `specialties.test.ts`, `match.test.ts`, `camera.test.ts`, `multiplayer.test.ts`, `security.test.ts`, `audio.test.ts`, `models.test.ts`, `ui.test.ts`, `balance.ts` |
 | Studioul de agenți: agenți, skill-uri, scripturi / setări / ghid | `.claude/` / `project.yaml` / `docs/WORKFLOW-GUIDE.md` |
+| Jocul pe o pagină (pentru studio) / în ce etapă e proiectul | `design/game-brief.md` / `production/project-stage-report.md` |
 | Verificările de pe PR (teste, typecheck, build) | `.github/workflows/ci.yml` |
 
 ## Reguli care nu se văd ușor din cod
