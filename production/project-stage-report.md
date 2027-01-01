@@ -30,7 +30,7 @@ Am trecut numărători în loc de procente, pentru că la nivelul `minimal` nu e
 |---|---|
 | Brief-ul jocului | Scris: `design/game-brief.md`. Ce e marcat *(inferred (strong))* e dedus din joc și mai trebuie confirmat de autor. |
 | Interfața fără teste | `tests/ui.test.ts` pornește `index.html` și `main.ts` într-o pagină simulată: meniul, panoul, tastele, ferestrele, setările, statisticile, camera de multiplayer. |
-| Auditul de securitate | Făcut pe 2027-01-01; problemele serioase sunt reparate în #67 și #68. |
+| Auditul de securitate | Făcut pe 2027-01-01; reparațiile sunt în #67 și #68. |
 
 ## De știut
 

@@ -19,7 +19,7 @@
 **Intent:** merge și singur, contra calculatorului, și cu prietenii, în camere de 4
 
 ## Look and references
-- Look: soldați, cetăți și copaci după surse istorice, pe o hartă în cruce, cu iarbă între culoare; culoarea jucătorului pe steaguri și acoperișuri. Grafica „Classic”, din forme simple, e pentru telefoanele slabe.
+- Look: soldați, cetăți și copaci după surse istorice, pe o hartă în cruce, cu iarbă între culoare; culoarea jucătorului pe steaguri, scuturi și haine, iar de departe și pe acoperișuri. Grafica „Classic”, din forme simple, e pentru telefoanele slabe.
 - References: *Survival Chaos* din Warcraft 3 (valurile automate, patru baze, ultimul castel).
 - View: 3D · Camera: de sus, înclinată; pornește aproape de castelul tău, cu harta întreagă la zoom out.
 

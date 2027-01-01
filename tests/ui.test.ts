@@ -104,6 +104,8 @@ function play(): void {
 }
 
 const reload = vi.fn();
+/** Cum arată butonul de start la deschiderea paginii, înainte ca vreun test să aleagă un imperiu. */
+let startAtOpen: { text: string | null; disabled: boolean };
 
 beforeAll(async () => {
   vi.useFakeTimers();
@@ -115,12 +117,15 @@ beforeAll(async () => {
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 10, 10));
   vi.spyOn(window.location, 'reload').mockImplementation(reload);
   await import('../src/main');
+  startAtOpen = { text: $('btn-start').textContent, disabled: $<HTMLButtonElement>('btn-start').disabled };
 });
 
 beforeEach(() => {
-  // Înapoi în meniu, cu toate ferestrele închise, oricum s-ar fi terminat testul dinainte.
+  // Înapoi în meniu, cu ferestrele închise, sunetul pornit și grafica realistă, oricum s-ar fi terminat testul dinainte.
   for (const id of ['set-close', 'help-close', 'btn-menu']) $(id).click();
   key('Escape');
+  if ($('hud-sound').getAttribute('aria-pressed') === 'true') $('hud-sound').click();
+  for (const on of ['[data-graphics="realistic"]:not(.active)', '#set-effects:not(:checked)']) document.querySelector<HTMLElement>(on)?.click();
   Object.assign(fake, { models: 'ready', sent: [] });
   reload.mockClear();
 });
@@ -142,9 +147,7 @@ describe('meniul', () => {
   it('arată cele patru imperii, fără cel de test, și pornește abia după ce alegi unul', () => {
     const names = [...document.querySelectorAll('.civ-card h3')].map((h) => h.textContent);
     expect(names).toEqual(PLAYABLE_CIVS.map((c) => c.name));
-    // Încă nu s-a ales nimic de când s-a deschis pagina: testul acesta rulează înaintea celor care pornesc meciuri.
-    expect($('btn-start').textContent).toBe('Choose your empire');
-    expect($<HTMLButtonElement>('btn-start').disabled).toBe(true);
+    expect(startAtOpen).toEqual({ text: 'Choose your empire', disabled: true });
 
     pickCiv(2);
     expect($('btn-start').textContent).toBe('Start game');
@@ -167,14 +170,15 @@ describe('meniul', () => {
     expect(fake.scenes).toHaveLength(length);
   });
 
-  it('cine doar privește nu vede aurul și magazinul, iar tastele de joc nu fac nimic', () => {
+  it('cine doar privește nu vede aurul și magazinul, iar F, R și tastele clădirilor nu fac nimic', () => {
     $('btn-watch').click();
     expect(game()!.localSlot).toBe(-1);
     expect([hidden('hud-economy'), hidden('hud-watch')]).toEqual([true, false]);
-    for (const p of game()!.sim.players) p.reinforceReadyAt = 0;
+    for (const p of game()!.sim.players) Object.assign(p, { reinforceReadyAt: 0, wrathReadyAt: 0 });
     for (const code of ['KeyF', 'KeyR', 'KeyC']) key(code);
     tickHud();
-    expect(game()!.sim.players.every((p) => p.reinforcements === 0)).toBe(true);
+    expect(game()!.sim.players.every((p) => p.reinforcements === 0 && p.wrathReadyAt === 0)).toBe(true);
+    expect(scene().selected).toEqual([]);
     expect($('hud-players').textContent).not.toContain('(You)');
   });
 
@@ -258,12 +262,15 @@ describe('panoul meciului', () => {
     me().gold = 5000;
     pickBuilding('KeyC');
     card(UPGRADE_BY_ID.tier.name).click();
-    expect(me().barracks.filter((b) => b.levels.tier === 1)).toHaveLength(1);
+    const lane = scene().selected.at(-1) as number;
+    expect(me().barracks.filter((b) => b.levels.tier === 1).map((b) => b.lane)).toEqual([lane]);
 
     const gold = me().gold;
     card('Send hero').click();
     expect(me().gold).toBe(gold - HERO.cost);
     expect(card('Send hero').querySelector('.up-level')!.textContent).toBe('Already on the battlefield');
+    tickHud();
+    expect(logLines()).toContain(`You sent ${me().civ.hero.name} towards the ${game()!.sim.players[lane].name}.`);
   });
 
   it('o baracă distrusă vinde doar reclădirea, și abia după o clipă, ca un click pornit înainte să nu cumpere altceva', () => {
@@ -404,13 +411,13 @@ describe('sunetul', () => {
     expect(shown()).toEqual([false, '🔊']);
     key('KeyM');
     expect(shown()).toEqual([true, '🔇']);
+    mute.click();
+    expect(shown()).toEqual([false, '🔊']);
+    $('hud-sound').click();
+    expect(shown()).toEqual([true, '🔇']);
     slide('set-music', 30);
-    expect(mute.checked).toBe(false);
+    expect(shown()).toEqual([false, '🔊']);
     expect(JSON.parse(localStorage.getItem('ec-audio')!)).toMatchObject({ music: 0.3, muted: false });
-    // Butonul de sus se vede abia după ce închizi fereastra, în meci.
-    $('set-close').click();
-    play();
-    expect($('hud-sound').textContent).toBe('🔊');
   });
 
   it('M scris în numele jucătorului nu oprește sunetul', () => {
@@ -483,6 +490,8 @@ describe('camera de multiplayer', () => {
     lobby([slot('Ana'), slot('Dan'), null, null], 0);
     expect(hidden('mp-start')).toBe(false);
     expect($('mp-wait').textContent).toContain('2 of 4 players in the room, the computer will play the other 2');
+    $('mp-start').click();
+    expect(sent('start')).toHaveLength(1);
     lobby([slot('Ana'), slot('Dan'), null, null], 1);
     expect(hidden('mp-start')).toBe(true);
     expect($('mp-wait').textContent).toBe('Waiting for Ana to start the game…');

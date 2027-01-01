@@ -52,7 +52,7 @@ export function initSettings(opts: {
   openDebug: (() => void) | null;
   onOpen: () => void;
   onClose: () => void;
-  /** Sunetul a fost oprit / pornit (tasta M, butonul 🔊 sau căsuța din fereastră). */
+  /** Sunetul a fost oprit / pornit (tasta M, butonul 🔊, căsuța sau un volum din fereastră). */
   onMute: (muted: boolean) => void;
 }): { open: () => void; close: () => void; isOpen: () => boolean; toggleMute: () => void } {
   const { audio, graphics } = opts;
