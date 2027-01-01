@@ -2,12 +2,18 @@ import * as THREE from 'three';
 import type { FortressBuilding } from '../fortress';
 import type { Building, PlayerState } from '../game/sim';
 import { wx, wz } from './coords';
+import { setInnerRadius } from './materials';
 
 /** Cât de departe (în pixeli) de marginea clădirii poți apăsa ca s-o alegi totuși: degetul e mai mare decât baraca. */
 const REACH_PX = 24;
-/** Cât de înaltă socotim clădirea când căutăm ce e sub cursor, și unde începe inelul din jurul ei (de la centru). */
-const SHAPE = { castle: { height: 120, ring: 70 }, barracks: { height: 40, ring: 35 } };
+/**
+ * Forma clădirii, când căutăm ce e sub cursor: înălțimea și cât din raza de la sol are sus (castelul se îngustează, altfel
+ * ar acoperi și baraca din spatele lui). `ring`: unde începe inelul din jurul ei (de la centru).
+ */
+const SHAPE = { castle: { height: 85, top: 0.6, ring: 70 }, barracks: { height: 40, top: 1, ring: 35 } };
+/** Cât de gros e inelul clădirii alese, cu tot cu marginea închisă la culoare de pe fiecare parte, când camera e sus. */
 const RING_WIDTH = 8;
+const RING_EDGE = 2;
 /** Cât ține zvâcnirea inelului la fiecare alegere (secunde). */
 const PULSE_SECONDS = 0.45;
 
@@ -16,9 +22,13 @@ interface Spot {
   base: THREE.Vector3;
   radius: number;
   height: number;
-  /** Inelul plin, al clădirii alese, și cel subțire, de la hover și de la indicația din primul meci. */
+  /** Raza de sus. */
+  top: number;
+  /** Inelul plin, al clădirii alese (linia albă și marginea ei), și cel subțire, de la hover și din primul meci. */
   selected: THREE.Group;
-  thin: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  line: FlatRing;
+  edge: FlatRing;
+  thin: FlatRing;
 }
 
 /**
@@ -31,15 +41,18 @@ export class BuildingPicker {
   private hovered: FortressBuilding | null = null;
   private hinting = false;
   private pulse = 0;
+  private signs = 1;
   private time = 0;
 
   constructor(player: PlayerState) {
     const spot = (building: FortressBuilding, b: Building): Spot => {
-      const { height, ring } = SHAPE[b.type === 'castle' ? 'castle' : 'barracks'];
+      const { height, top, ring } = SHAPE[b.type === 'castle' ? 'castle' : 'barracks'];
       const base = new THREE.Vector3(wx(b.x), 0, wz(b.y));
       const selected = new THREE.Group();
       // Marginea închisă la culoare ține inelul vizibil și pe piatră, și pe iarbă.
-      selected.add(flatRing(ring - 2, ring + RING_WIDTH + 2, 0x15120c, 0.7, 1.2), flatRing(ring, ring + RING_WIDTH, 0xffffff, 0.95, 1.4));
+      const edge = flatRing(ring - RING_EDGE, ring + RING_WIDTH + RING_EDGE, 0x15120c, 0.7, 1.2);
+      const line = flatRing(ring, ring + RING_WIDTH, 0xffffff, 0.95, 1.4);
+      selected.add(edge, line);
       selected.visible = false;
       const thin = flatRing(ring + 2, ring + 5, 0xffffff, 0.8, 1.3);
       thin.visible = false;
@@ -47,7 +60,7 @@ export class BuildingPicker {
         o.position.add(base);
         this.group.add(o);
       }
-      return { building, base, radius: b.radius, height, selected, thin };
+      return { building, base, radius: b.radius, height, top: b.radius * top, selected, line, edge, thin };
     };
     this.spots = [spot('castle', player.castle), ...player.barracks.map((b) => spot(b.lane, b))];
   }
@@ -76,7 +89,7 @@ export class BuildingPicker {
       const b = toScreen(top);
       const len2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2 || 1;
       const t = Math.max(0, Math.min(1, ((x - a.x) * (b.x - a.x) + (y - a.y) * (b.y - a.y)) / len2));
-      const radius = s.radius * focal * ((1 - t) / -foot.z + t / -top.z);
+      const radius = focal * (((1 - t) * s.radius) / -foot.z + (t * s.top) / -top.z);
       const gap = Math.hypot(x - a.x - t * (b.x - a.x), y - a.y - t * (b.y - a.y)) - radius;
       if (gap <= bestGap) {
         bestGap = gap;
@@ -102,7 +115,16 @@ export class BuildingPicker {
     this.hinting = on;
   }
 
-  update(dt: number): void {
+  /** `signs`: cât din grosimea întreagă are inelul clădirii alese (Eye.signs); se mută doar marginea dinăuntru. */
+  update(dt: number, signs: number): void {
+    if (signs !== this.signs) {
+      this.signs = signs;
+      for (const { line, edge } of this.spots) {
+        const inner = line.geometry.parameters.outerRadius - RING_WIDTH * signs;
+        setInnerRadius(line.geometry, inner);
+        setInnerRadius(edge.geometry, inner - RING_EDGE * signs);
+      }
+    }
     this.time += dt;
     this.pulse = Math.max(0, this.pulse - dt / PULSE_SECONDS);
     for (const s of this.spots) {
@@ -113,8 +135,10 @@ export class BuildingPicker {
   }
 }
 
+type FlatRing = THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
+
 /** Un inel pe sol. `polygonOffset` îl ține deasupra drumurilor (și ele trase spre cameră, în terrain.ts) și de departe. */
-function flatRing(inner: number, outer: number, color: number, opacity: number, y: number): THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> {
+function flatRing(inner: number, outer: number, color: number, opacity: number, y: number): FlatRing {
   return new THREE.Mesh(
     new THREE.RingGeometry(inner, outer, 64).rotateX(-Math.PI / 2).translate(0, y, 0),
     new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }),

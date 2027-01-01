@@ -1,5 +1,5 @@
 // Mesajele schimbate între browser și serverul de multiplayer, plus „fotografia” stării meciului
-// pe care serverul o trimite de ~15 ori pe secundă. Fișierul e folosit și de server, și de client.
+// pe care serverul o trimite de 9 ori pe secundă. Fișierul e folosit și de server, și de client.
 
 import { CIV_BY_ID, UNIT_KINDS, type CivId } from '../game/civs';
 import { UPGRADE_BY_ID, type CastleLevels, type UpgradeId } from '../game/economy';
@@ -11,12 +11,12 @@ export const ROOM_SIZE = 4;
 /** Calea pe care ascultă serverul conexiunile WebSocket. */
 export const MP_PATH = '/mp';
 /**
- * Versiunea mesajelor, pusă de pagină la sfârșitul adresei. Crește numărul când schimbi mesajele sau UNIT_KINDS (tipul
- * unei unități se trimite ca număr din listă): un tab deschis dinainte de publicare ar desena alte unități decât cele
- * trimise, așa că serverul îl roagă să reîncarce pagina.
+ * Versiunea mesajelor, pusă de pagină la sfârșitul adresei. Crește numărul când schimbi mesajele, UNIT_KINDS (tipul
+ * unei unități se trimite ca număr din listă) sau PACE (config.ts): un tab deschis dinainte de publicare ar desena alte
+ * unități decât cele trimise ori ar merge în alt ritm, așa că serverul îl roagă să reîncarce pagina.
  */
-export const MP_VERSION = '?v=4';
-/** La câți pași de simulare (1/30 s) trimite serverul o stare nouă: 2 = de 15 ori pe secundă. */
+export const MP_VERSION = '?v=5';
+/** La câți pași de simulare (1/30 s de joc) trimite serverul o stare nouă: 2 = de 9 ori pe secundă, cu PACE din config.ts. */
 export const SNAPSHOT_EVERY = 2;
 /** La câte secunde (din timpul jocului) se trimit și statisticile jucătorilor (pentru grafice, ecranul final și „i”-ul specialității). */
 export const STATS_EVERY = 1;
@@ -275,7 +275,7 @@ export function applyPlayers(sim: Simulation, snap: Snapshot): void {
 // ------------------------------------------------------------------ starea meciului, în binar
 
 /*
- * Stările meciului (de 15 ori pe secundă, la fiecare jucător) sunt aproape tot traficul serverului, iar Render
+ * Stările meciului (de 9 ori pe secundă, la fiecare jucător) sunt aproape tot traficul serverului, iar Render
  * are o limită de trafic pe planul gratuit. Așa că le trimitem în binar, nu ca text JSON:
  *   u32 lungimea antetului, antetul (JSON: tot în afară de unități și proiectile),
  *   u16 câte unități, apoi câte 17 octeți: u32 id, u8 (owner<<4 | tip<<1 | atacă), i16 x, i16 y, f32 viață, i16 ținta x, i16 ținta y

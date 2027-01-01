@@ -41,14 +41,8 @@ forma `45c290f8-a055-4191-8a0b-c0f22148bca4`). Ceilalți îl lipesc la **Join ro
 (mai mulți jucători pot alege aceeași civilizație: primesc culori diferite și un număr, de ex. „Romans II”), iar cine a creat camera (★) pornește meciul. Locurile rămase goale le joacă
 calculatorul, cu civilizațiile pe care nu le-a ales nimeni.
 
-La începutul meciului, camera arată o clipă toată harta, cu castelul tău jos, ca să vezi unde sunt ceilalți (pe o
-tabletă ținută în picioare încap doar castelul tău și cel din față), apoi coboară singură, într-o secundă, la castelul
-tău. Așa fiecare își vede castelul în prim plan, oriunde ar fi pe hartă: camera stă în spatele lui, cu fața spre centru.
-Dacă miști camera în timpul coborârii, sare direct la castel și te ascultă pe tine. Pornește direct pe castel cine
-reintră într-un meci început, are jocul în alt tab când pornește meciul sau și-a setat sistemul pe mișcare redusă.
-
-Restul hărții se vede cu zoom out, iar **H** (pe telefon și tabletă, butonul cu un castel din stânga jos a hărții)
-readuce camera la castel. Harta fiind rotită altfel pentru fiecare, barăcile (și culoarele lor) se numesc
+Fiecare își vede cetatea în prim plan, oriunde ar fi pe hartă (vezi [Camera](#camera)): camera stă în spatele
+castelului lui, cu fața spre centru. Harta fiind rotită altfel pentru fiecare, barăcile (și culoarele lor) se numesc
 **Left / Middle / Right**, cum se văd din castelul tău, nu după direcțiile de pe busolă.
 
 În timpul meciului nu există pauză și viteză (meciul e comun). Dacă cineva închide pagina sau pierde conexiunea,
@@ -58,10 +52,10 @@ imperiul înapoi. O cameră dispare după 2 minute fără niciun om conectat.
 ### Cum funcționează
 
 - **Serverul rulează meciul** (`server/rooms.ts`, cu aceeași simulare din `src/game/`). Browserele trimit doar comenzi
-  („cumpără Trade Routes”), iar serverul le trimite starea meciului de 15 ori pe secundă, prin WebSocket (în binar, ca să consume puțin trafic).
+  („cumpără Trade Routes”), iar serverul le trimite starea meciului de 9 ori pe secundă, prin WebSocket (în binar, ca să consume puțin trafic).
   Așa toți văd același meci, nimeni nu poate trișa din browser, iar meciul merge mai departe dacă cineva iese.
 - **Browserul** (`src/net/netMatch.ts`) păstrează o copie a simulării pe care o umple cu stările primite și
-  desenează unitățile între ultimele două stări (cu ~0,1 s întârziere), ca mișcarea să fie lină.
+  desenează unitățile între ultimele două stări (cu 0,16 s întârziere), ca mișcarea să fie lină.
 - Am ales un server WebSocket mic în loc de WebRTC (conexiuni directe între browsere) pentru că WebRTC tot are nevoie
   de un server care să pună jucătorii în legătură, nu merge în unele rețele fără încă un server (TURN), iar un
   jucător ar trebui să fie „gazda” care rulează meciul (dacă iese el, se termină meciul pentru toți).
@@ -82,7 +76,8 @@ Prima dată (o singură dată):
 
 Pe planul gratuit serverul „adoarme” după 15 minute fără jucători; primul care apasă Create / Join îl trezește
 (durează cam un minut, jocul arată „Waking up the multiplayer server…”). Serverul servește și jocul, deci merge și
-direct la adresa lui de pe Render.
+direct la adresa lui de pe Render. Doar modelele 3D (3 MB) le trimite spre GitHub Pages, ca să nu consume traficul
+planului gratuit (5 GB pe lună).
 
 Dacă o publicare schimbă mesajele dintre pagină și server, cine avea jocul deschis dinainte vede la multiplayer „The
 game was just updated. Reload the page or close and reopen the app.” (aplicația de pe telefon n-are buton de
@@ -167,6 +162,8 @@ propriul joc. Dacă vom avea vreodată clasament, se numără doar meciurile rul
 - **Se poate câștiga în mai multe feluri:** atacând devreme (Forged Weapons, Conscription), apărându-te și contraatacând
   când ceilalți sunt slăbiți (Fortify Castle, Tempered Armor) sau strângând întâi aur, ca apoi să cumperi mai mult decât
   toți (Trade Routes). Fiecare imperiu e cel mai bun la alt fel de a juca, iar dacii la un amestec din toate (vezi „Specialitățile”).
+- La viteza 1x, jocul merge la 60% din ceas, ca mersul și loviturile să se vadă calm: 3 secunde de joc țin 5 secunde
+  adevărate. Toate secundele de aici, din panou și de pe butoane sunt secunde de joc.
 - Un singur nivel de dificultate: toți jucătorii, inclusiv calculatorul, au exact statisticile civilizației lor (x1),
   fără bonusuri ascunse. Singura excepție e civilizația de test (Atlanteans).
 
@@ -174,6 +171,8 @@ propriul joc. Dacă vom avea vreodată clasament, se numără doar meciurile rul
 
 Apeși castelul sau o baracă **pe hartă**, fila ei din panou ori tasta ei (**X** = castelul, **C / V / B** = barăcile din
 stânga, din mijloc și din dreapta), iar panoul arată ce se cumpără acolo. Pe hartă, clădirea aleasă are un inel alb.
+La primul meci, un text de pe hartă îți spune asta, iar după ce alegi o clădire, altul îți spune cum te depărtezi ca să
+vezi luptele și, de acolo de sus, cum te întorci la castel; dispar după ce ai făcut-o o dată.
 
 | Clădirea | Ce cumperi la ea | Pentru cine |
 |---|---|---|
@@ -188,6 +187,7 @@ Barăcile pot fi atacate, dar abia după ce au căzut ambele turnuri de lângă 
 - **Eroul nu poate fi trimis pe culoarul ei.** La o baracă distrusă poți face un singur lucru: s-o **reclădești**, cu
   **800 de aur**, în **45 de secunde**. Se poate și cu inamici lângă ruine, iar ei n-o pot opri, dar până e gata castelul
   rămâne descoperit. Revine cu toată viața, păstrează tier-ul și soldații cumpărați la ea și apără din nou castelul.
+  Cât se lucrează, prin șantier nu se trece: cine lupta pe ruine iese la pas, iar ceilalți îl ocolesc.
 - **Unitățile tale de pe alt culoar care ajung pe cel cu baraca distrusă** (urmărind inamici, din gura lui încolo) rămân pe
   el și merg până la capătul lui, nu se întoarc pe drumul lor; soldații ies pentru asta și din formație.
 - Cât timp sunt inamici chiar lângă castelul tău (la mai puțin de 230 de unități), valurile nu mai ies prin fața barăcilor,
@@ -199,7 +199,8 @@ Barăcile pot fi atacate, dar abia după ce au căzut ambele turnuri de lângă 
 În ordinea priorităților:
 
 1. **Cel mai apropiat inamic** pe care îl vede și la care poate ajunge pe culoare (o unitate sau o clădire care poate fi
-   atacată acum): merge la el și îl atacă. Dacă mai mulți inamici sunt în rază, îl alege tot pe cel mai apropiat.
+   atacată acum): merge la el și îl atacă. Dacă mai mulți inamici sunt în rază, îl alege tot pe cel mai apropiat;
+   luptătorii corp la corp caută unul lângă care au loc (vezi „Cum se așază în luptă”).
 2. Dacă urmărea deja pe cineva care nu a fugit prea departe, **continuă urmărirea**.
 3. Altfel **merge pe culoarul pe care a ieșit** și atacă primul inamic care îi iese în cale.
 
@@ -212,6 +213,24 @@ Barăcile pot fi atacate, dar abia după ce au căzut ambele turnuri de lângă 
 - **Preoții care vindecă** (dacii și egiptenii) stau în spate, ca arcașii, dar nu atacă; vezi „Preoții”.
 - **În cetatea inamică**, o unitate vede toate clădirile care pot fi atacate, oricât de departe ar fi: nu stă degeaba
   lângă un castel încă apărat.
+
+### Cum se așază în luptă
+
+Nimeni nu împinge pe nimeni: cine a ajuns la inamic stă pe loc și luptă, iar cine vine după el îl ocolește.
+
+- **Unu la unu:** un luptător corp la corp preferă un inamic cu care nu se bate încă nimeni, sau pe cel care îl atacă pe el,
+  și rămâne la el până cade unul dintre ei.
+- **Când sunt mai mulți**, îl înconjoară: cei care vin caută un loc liber pe lângă ceilalți, până în spatele inamicului.
+  Fiecare ocolește până la capăt pe partea pe care a pornit, ca să nu se plimbe înainte și înapoi.
+- **Când nu mai e loc**, așteaptă la rând în spatele celor care luptă, fără să se îngrămădească. Când cade unul din
+  față, următorul îi ia locul. Cine are un inamic chiar lângă el nu așteaptă: se bate cu acela, oricâți ar fi deja pe el.
+- **Arcașii, preoții și mașinile de asediu** se opresc fiecare pe locul lui, de unde au inamicul în rază. În înghesuială,
+  dacă nu găsesc loc liber în vreo secundă, se mulțumesc cu unul mai strâns și trag de acolo. Printre ei trece oricine din
+  armata lor, inclusiv călăreții și eroul, fără să-i mute.
+- **Eroii** au întâietate: soldații care așteaptă le fac loc.
+- Doi soldați aliați care vin unul spre altul se feresc fiecare spre dreapta lui.
+- Regulile sunt în `src/game/sim.ts` (`closeIn`, `findDuel`) și `src/game/steering.ts`. Nu e folosit un motor de fizică: acela
+  tocmai asta ar face, ar împinge corpurile unul din altul.
 
 ### Counter-e (cine bate pe cine)
 
@@ -357,14 +376,14 @@ o singură dată, evenimentul formațiilor: devreme (înaintea unuia din valuril
 Jocul se oprește și fiecare jucător alege, într-un pop-up, una din variantele de mai jos. Jocul rămâne oprit până aleg toți
 (și în multiplayer); calculatoarele aleg pe loc, după personalitate: agresivul Wedge, echilibratul Battle Line, defensivul
 Shield Wall, iar cel economic War Chest. La un eveniment târziu ia și el Battle Line: aurul ar însemna atunci doar cât câștigă
-oricum în vreo două minute, iar în lupta finală i-ar lipsi formația.
+oricum într-un minut și ceva, iar în lupta finală i-ar lipsi formația.
 
 | Alegere | Stil | Ce face |
 |---|---|---|
-| Wedge | Agresivă | Formă de V, cu grele și pedestrași în vârf; pasul mediu al grupului; +20% daune în primele 4 secunde ale fiecărei lupte; −1 armură |
+| Wedge | Agresivă | Formă de V, cu grele și pedestrași în vârf; pasul mediu al grupului; +20% daune timp de 8 secunde, de la capăt de fiecare dată când formația dă de un inamic nou (adică în cea mai mare parte a luptei); −1 armură |
 | Battle Line | Balansată | Rânduri de câte 3, pedestrașii în față, arcașii și preoții în spate; pasul celui mai lent soldat; +5% daune, +1 armură |
 | Shield Wall | Defensivă | Pedestrașii în formă de U (un rând în față, restul pe laturi), arcașii și preoții înăuntru, niciun pedestraș în spate; +3 armură; soldații nu urmăresc departe inamicii; merge cu 10% sub pasul celui mai lent, iar cât are mașini de asediu merge cu pasul lor (fără să le aștepte) |
-| War Chest | Fără formație | Aur în loc de formație: 1400 + 150 × numărul valului (nu contează ca aur câștigat, deci nu ridică un Victory Monument) |
+| War Chest | Fără formație | Aur în loc de formație: 1100 + 110 × numărul valului (nu contează ca aur câștigat, deci nu ridică un Victory Monument) |
 
 Când formația dă de inamici la care se poate ajunge pe jos, se sparge: toți soldații ei atacă inamicii cu care se luptă tovarășii lor.
 Dacă lupta e după colț, cei care n-au drum drept până la ea (de exemplu arcașii din spate) merg acolo pe culoar, prin colț,
@@ -378,7 +397,7 @@ cu alte grupuri, se întoarce la locul lui din ea, prin colțul prin care a trec
 Doar pe un culoar al cetății lui cu baraca distrusă rămâne și merge mai departe singur (vezi „Cetatea ta”).
 Dacă nu are drum înapoi (nici până la acel colț) sau stă blocat câteva secunde departe de locul lui, iese din formație și
 merge mai departe singur, pe culoare, pe drumul formației. Cifrele formațiilor sunt provizorii (fără balansare); doar aurul din
-War Chest e ales din meciuri între calculatoare.
+War Chest și durata șarjei de la Wedge sunt alese din meciuri între calculatoare.
 
 ### Calculatorul
 
@@ -388,7 +407,7 @@ controlat de el are o personalitate (agresiv, defensiv, economic sau echilibrat)
 ca meciurile să nu semene între ele:
 
 - **Deschiderea:** o ordine fixă a cumpărăturilor la începutul meciului, cu mici variații de la un meci la altul.
-  De exemplu, cel economic începe cu Trade Routes, cel agresiv cu Forged Weapons și Conscription, cel defensiv cu
+  De exemplu, cel economic începe cu Trade Routes, cel agresiv cu Forged Weapons și tier-ul barăcilor, cel defensiv cu
   Fortify Castle, iar cel echilibrat ia pe rând câte un nivel din fiecare upgrade de la castel.
 - **Jocul târziu:** după deschidere, cumpără pe rând dintr-o listă, la nesfârșit, iar când a terminat-o, și upgrade-urile
   de la castel care nu erau în ea. Când toate ajung la maxim, îi rămâne de cumpărat doar eroul.
@@ -434,6 +453,24 @@ Focul din Castle Wrath, abilitățile eroilor și fulgerul preoților romani str
 vii, colțurile ecranului puțin mai întunecate, iar camera se cutremură când cade un castel sau când îți folosești
 Castle Wrath. Se pot opri din **Settings → Visual effects**, dacă jocul merge greu pe un telefon slab.
 
+### Modelele 3D
+
+Soldații, eroii, mașinile de asediu, cetățile, copacii și terenul sunt modele 3D făcute după epoca fiecărui imperiu:
+legionari din vremea lui Cezar, daci de pe Columna lui Traian, egipteni din Regatul Nou, vikingi ai lui Ragnar. Cele mai
+multe vin din jocul liber [0 A.D.](https://play0ad.com/) și din două moduri ale lui; autorii și licența
+(CC BY-SA 3.0) sunt în `art/LICENSE.md` și în joc, la **Credits**, în josul meniului.
+
+Din **Settings → Graphics** alegi între **Realistic** (modelele astea) și **Classic** (forme simple, desenate din cod, mai
+ușoare pentru un telefon slab), oricând, și în timpul meciului. Modelele au 3 MB în total și se descarcă o singură dată, din
+meniu; după aceea merg și offline. Până sosesc, sau dacă nu se pot descărca, jocul arată formele simple, iar în Settings
+scrie de ce; apăsat din nou, **Realistic** mai încearcă o dată.
+
+De aproape, clădirile și soldații au culorile lor istorice, iar cea a jucătorului se vede pe steaguri, scuturi și haine. Cu
+cât camera e mai sus, cu atât prind mai mult din ea și acoperișurile, și soldații, ca să știi dintr-o privire ale cui sunt.
+
+În simulare unitățile stau foarte aproape una de alta. Pe ecran, cele care s-ar acoperi se depărtează cu câteva
+unități, fără ca lupta să se schimbe. Mersul ține pasul cu drumul făcut, iar lovitura cade când scade viața adversarului.
+
 ### Offline și aplicație pe telefon
 
 După prima vizită, jocul e păstrat în browser (service worker): singleplayer-ul pornește și fără internet, iar
@@ -478,7 +515,7 @@ deci o unitate ≈ 12 cm.
 | Mutarea camerei | Tragi cu mouse-ul (click stânga) sau cu un deget, **WASD** / săgeți |
 | Zoom | Rotița mouse-ului (pe telefon: ciupit cu două degete) |
 | Rotirea camerei | **Q / E** sau tragi cu click dreapta; pe telefon rotești două degete sau ții apăsat butoanele ⟲ / ⟳ de pe hartă |
-| Înapoi la castelul tău (în multiplayer) sau la toată harta (în singleplayer) | **H**; pe telefon, în multiplayer, butonul cu un castel din stânga jos a hărții |
+| Înapoi la castelul tău | **H**; pe telefon și tabletă, butonul cu un castel din stânga jos a hărții |
 | Pauză / viteză | **Space** = pauză, **1 / 2 / 3** = viteză 1x / 2x / 4x |
 | Clădirile tale | Le apeși pe hartă sau în panou; **X** = castelul, **C / V / B** = baraca din stânga, din mijloc, din dreapta |
 | Abilități | **F** = Castle Wrath, **R** = Reinforcements |
@@ -489,6 +526,19 @@ Pe ecranele tactile (telefon, tabletă), explicațiile „i” arată doar gestu
 abilități sunt mai înalte; pe telefonul ținut vertical stau una lângă alta, în panoul de sub hartă. Tot acolo, întâi vin
 abilitățile, aurul, eroul și cetatea ta, iar titlul, timpul și valul coboară sub ele, ca să vezi ce vinde clădirea pe care
 o atingi. Pe telefonul ținut pe lat, panoul stă în dreapta hărții, ca pe calculator.
+
+### Camera
+
+La începutul meciului, camera arată o clipă toată harta, cu castelul tău jos, ca să vezi unde sunt ceilalți (pe o
+tabletă ținută în picioare încap doar castelul tău și cel din față), apoi coboară singură, în puțin peste o secundă, la
+cetatea ta: cât mai aproape, ca să se vadă detaliile, dar cu toate barăcile, turnurile și zidul pe ecran. Dacă miști camera
+în timpul coborârii, sare direct la castel și te ascultă pe tine. Pornește direct pe castel cine reintră într-un meci
+început, are jocul în alt tab când pornește meciul sau și-a setat sistemul pe mișcare redusă. Cine doar privește un meci
+între calculatoare vede toată harta.
+
+Restul hărții se vede cu zoom out. Când te apropii, numele și barele clădirilor și inelele de pe sol rămân la fel de mari
+pe ecran, ca să nu acopere clădirile și eroii. Numele castelelor, cu un pătrat în culoarea jucătorului, se citesc și de sus,
+pe telefon; ale barăcilor tale dispar când nu mai au loc.
 
 ## Civilizații
 
@@ -508,7 +558,7 @@ a juca. În meniu nu scrie explicit la ce e bun fiecare: se înțelege din descr
 | Imperiu | Se descurcă cel mai bine la | Specialitatea | Ce face | De unde vine |
 |---|---|---|---|---|
 | Romans | apărare | Great Shields | Fiecare nivel de Fortify Castle micșorează cu 12% daunele pe care săgețile (ale arcașilor și ale turnurilor) le fac armatei | [Scutumul](https://en.wikipedia.org/wiki/Scutum), scutul mare al legionarilor, și *testudo*, formația în care îl lipeau de ale vecinilor |
-| Dacians | echilibru | United Tribes | Toată armata face cu 8% mai multe daune pentru fiecare nivel la care au ajuns toate cele patru upgrade-uri de la castel (contează cel mai mic dintre ele) | [Burebista](https://en.wikipedia.org/wiki/Burebista), primul rege care a unit triburile geto-dace |
+| Dacians | echilibru | United Tribes | Toată armata face cu 10% mai multe daune pentru fiecare nivel la care au ajuns toate cele patru upgrade-uri de la castel (contează cel mai mic dintre ele) | [Burebista](https://en.wikipedia.org/wiki/Burebista), primul rege care a unit triburile geto-dace |
 | Egyptians | economie | Gold of Valor | Fiecare nivel de Trade Routes aduce cu 20% mai mult aur pentru fiecare unitate inamică ucisă | „Aurul vitejiei”, cu care faraonul își răsplătea ostașii pentru dușmanii uciși; l-a primit și [Ahmose, fiul lui Ebana](https://en.wikipedia.org/wiki/Ahmose,_son_of_Ebana) |
 | Vikings | atac | Plunder | Loviturile în clădirile inamice aduc aur: 20 la fiecare 1.000 de daune pentru fiecare nivel de Forged Weapons de peste Trade Routes (ori pradă, ori comerț) | Raidurile după pradă: în 845, la Paris, regele francilor a scăpat de ei cu [7.000 de livre](https://www.fordham.edu/halsall/source/843bertin.asp) |
 
@@ -539,8 +589,8 @@ Preoții merg cu viteza pedestrașilor din imperiul lor. Unitățile merg fiecar
 | Egyptians | Templu fortificat din Regatul Nou (ca Medinet Habu): piloni cu catarge, obeliscuri, sală hipostilă | Joasă, cu acoperiș-terasă, umbrar de pânză și intrare între doi piloni mici | Ziduri înclinate de cărămidă nearsă tencuită, creneluri rotunjite |
 | Vikings | Sala mare a unui rege (ca la Lejre), pe o movilă cu palisadă | Casa lungă de la Trelleborg: pereți arcuiți ca o corabie, proptele înclinate, dragoni la frontoane | Val de pământ rotund cu fața din stejar și palisadă; turnuri de lemn cu scuturi |
 
-**Atlanteans** e o civilizație de test: câștigă singură un meci în vreo două minute și jumătate (≈36 de secunde la viteza 4x),
-ca să poți verifica rapid finalul meciului. Nu apare în meniu: se vede doar dacă adaugi `?test` la adresa jocului
+**Atlanteans** e o civilizație de test: câștigă singură un meci în vreo două minute și jumătate de joc (cam un minut
+adevărat la viteza 4x), ca să poți verifica rapid finalul meciului. Nu apare în meniu: se vede doar dacă adaugi `?test` la adresa jocului
 (de ex. `http://localhost:5173/?test`). O poți alege doar tu; calculatorul nu o primește niciodată. Clădirile și le
 împrumută de la romani.
 
@@ -559,6 +609,7 @@ src/
     ai.ts      calculatorul: planul de joc al fiecărei personalități, apărarea, alegerea după counter-e
     map.ts     pozițiile castelelor, turnurilor și barăcilor, graful de culoare, zidul din spate și unde se poate merge
     spatial.ts grila care găsește rapid unitățile din apropiere
+    steering.ts cum ocolește o unitate pe cine stă pe loc
     rng.ts     numere aleatoare cu seed, ca meciurile să se poată repeta în teste
     sim.ts     simularea: valuri, alegerea țintei și a culoarului, ordinea în care cad clădirile, luptă, aur, upgrade-uri,
                eliminare, statisticile meciului
@@ -567,10 +618,19 @@ src/
     effects.ts     efectele de după randare: strălucire (bloom), culori, vignetă
     camera.ts      camera de tip RTS (mutare, zoom, rotire, cutremur), începutul meciului și butoanele de pe hartă
     terrain.ts     terenul, dealurile, culoarele, terenul cetăților, copacii și pietrele
-    castles.ts     cetățile: castelul, turnurile și barăcile (cu ruine când cad și schele cât se reclădesc), zidul din spate, barele de viață și numele
-    architecture.ts cum arată clădirile fiecărui imperiu: castel, turn, baracă, zid
+    castles.ts     cetățile: castelul, turnurile și barăcile (cu ruine când cad și schele cât se reclădesc), zidul din
+                   spate, barele de viață și numele
+    architecture.ts clădirile fiecărui imperiu în forma simplă: castel, turn, baracă, zid
     buildingPicker.ts alegerea clădirilor tale de pe hartă (click, atingere) și inelul din jurul celei alese
-    units.ts       unitățile, animațiile lor, barele de viață și proiectilele
+    units.ts       unitățile: unde se desenează, formele simple, barele de viață și proiectilele
+    glide.ts       momentul dintre doi pași ai simulării, ca mișcarea să fie lină și la 120 de cadre pe secundă
+    spacing.ts     depărtează pe ecran unitățile care s-ar acoperi și le ține în afara clădirilor
+    models/        modelele 3D din art/
+      library.ts   descarcă pachetele o singură dată și le ține în browser
+      pack.ts      citește un pachet: forme, oase, mișcări, texturi
+      soldiers.ts  desenează sute de unități animate dintr-un singur apel, cu culoarea fiecărui jucător
+      army.ts      ce mișcare face fiecare unitate: mers, trap, atac, cădere
+      buildings.ts clădirile; nature.ts copacii și terenul; eye.ts cât de departe e camera (detalii mai puține de departe)
     heroFx.ts      efectele abilităților eroilor
     spellFx.ts     vrăjile preoților: fulgerul, grindina și vindecarea
     wrath.ts       efectul pentru Castle Wrath
@@ -596,11 +656,12 @@ src/
   dom.ts       ajutoare pentru HTML-ul panoului
   stats.ts     ecranul de statistici: tabelul și graficul în timp (SVG)
   infoTip.ts   iconițele „i” cu explicații
-  settings.ts  fereastra Settings: volume, efecte vizuale, offline / instalare
+  settings.ts  fereastra Settings: volume, grafica (Classic / Realistic), efecte vizuale, offline / instalare
   pwa.ts       jocul offline și instalabil (service worker-ul e generat de vite-plugin-pwa în vite.config.ts)
   style.css    stilurile paginii
   assets/menu-bg.webp  imaginea de fundal a meniului și a lobby-ului (cele patru imperii)
 public/icons/  iconițele aplicației (icon.svg e sursa; PNG-urile sunt pentru telefon)
+art/           modelele 3D (.pack), cu autorii și licența lor: README.md, LICENSE.md
 server/        serverul de multiplayer (Node.js)
   rooms.ts     camerele: creare cu UUID, intrare, alegerea civilizației, rularea meciului, AI în locul celor plecați,
                plus limitele și verificarea site-ului de pe care vine conexiunea
@@ -612,13 +673,17 @@ scripts/
   compress-dist.ts  comprimă dist/ la finalul build-ului
 tests/
   sim.test.ts          simularea: luptă, economie, eroi, formații, AI
+  steering.test.ts     lupta corp la corp: unu la unu, înconjurare, așteptarea la rând, nimeni nu împinge
   priests.test.ts      preoții: valuri, vindecare, fulger, grindină, vrăjile trimise în multiplayer
   specialties.test.ts  specialitățile imperiilor: scuturi, aur pentru ucideri, pradă, unire, textele lor
+  match.test.ts        ritmul meciului față de ceas, la 1x și 2x
   camera.test.ts       camera la începutul meciului, pentru fiecare poziție de pe hartă, butonul cu castelul și clădirile
                        tale apăsate pe hartă
   multiplayer.test.ts  camerele, cu clienți WebSocket adevărați
   security.test.ts     mesaje falsificate, limite, antete
   audio.test.ts        partitura, ce sunet pornește fiecare eveniment, comenzile panoului de debug
+  models.test.ts       modelele 3D: fiecare unitate și clădire are unul, pachetele rămân mici și se descarcă o dată,
+                       mișcarea e lină, unitățile nu se acoperă
   balance.ts           scriptul de echilibrare (nu rulează la npm test)
 .github/
   workflows/deploy.yml publică jocul pe GitHub Pages la fiecare push pe main
@@ -634,8 +699,8 @@ tests/
 ## Plan
 
 1. **Nucleul jocului:** hartă, culoare, valuri automate, luptă, eliminare *(gata)*
-   - **3D:** grafică 3D cu Three.js și cameră tip RTS *(gata, cu modele simple din forme geometrice)*
-   - **Modele 3D adevărate** pentru unități și castele
+   - **3D:** grafică 3D cu Three.js și cameră tip RTS *(gata)*
+   - **Modele 3D** istorice pentru unități, cetăți și hartă *(gata)*
 2. **Economia:** aur, magazin, tier-uri de unități, upgrade-uri de atac și armură *(gata)*
 3. **AI mai deștept:** cum aleg unitățile ținta și culoarul, counter-e de bază, calculator cu plan de joc, modul spectator *(gata)*
    - mai târziu: formații și marș în grup (ca upgrade), tactici de luptă, tipuri de armură (light / heavy),

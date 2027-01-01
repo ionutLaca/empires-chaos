@@ -48,8 +48,13 @@ export const LANE_EDGES: [number, number][] = [
   ...[0, 1, 2, 3].map((k): [number, number] => [k, CENTER_NODE]),
 ];
 
+/** Lungimea unui vector. (Math.hypot e de câteva ori mai lent, iar simularea măsoară mii de distanțe la fiecare pas.) */
+export function length(x: number, y: number): number {
+  return Math.sqrt(x * x + y * y);
+}
+
 export function dist(a: Vec, b: Vec): number {
-  return Math.hypot(a.x - b.x, a.y - b.y);
+  return length(a.x - b.x, a.y - b.y);
 }
 
 /** Baza vizată de fiecare culoar al unei baze: vecinul următor (în sensul acelor de ceasornic), cel dinainte, opusul (prin centru). */
@@ -143,7 +148,7 @@ export function distToSegment(p: Vec, a: Vec, b: Vec): number {
   const aby = b.y - a.y;
   const len2 = abx * abx + aby * aby;
   const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * abx + (p.y - a.y) * aby) / len2));
-  return Math.hypot(p.x - (a.x + abx * t), p.y - (a.y + aby * t));
+  return length(p.x - (a.x + abx * t), p.y - (a.y + aby * t));
 }
 
 export function nearestNode(p: Vec): number {
@@ -192,7 +197,7 @@ export function baseGates(slot: number): GateLayout[] {
     const end = a === slot ? b : a;
     const lane = laneTargets(slot).find((target) => laneRoute(slot, target)[1] === end)!;
     const o = NODES[end];
-    const len = Math.hypot(o.x - c.x, o.y - c.y);
+    const len = length(o.x - c.x, o.y - c.y);
     const dir = { x: (o.x - c.x) / len, y: (o.y - c.y) / len };
     const ahead = BASE.gateDistance;
     const at = (side: number): Vec => ({ x: c.x + dir.x * ahead - dir.y * side, y: c.y + dir.y * ahead + dir.x * side });

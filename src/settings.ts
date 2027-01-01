@@ -1,11 +1,14 @@
 import type { AudioEngine } from './audio/audio';
 import { showWindow } from './dom';
 import { installApp, onPwaChange, pwa } from './pwa';
+import { modelsStatus, onModelsChange, type ModelsStatus } from './render3d/models/library';
 
 /** Setările de grafică, păstrate în browser. */
 export interface GraphicsSettings {
   /** Strălucire, culori mai vii și vignetă (efectele de după randare). */
   effects: boolean;
+  /** Grafica realistă: modelele 3D istorice. Fără ele e cea clasică: forme simple, mai ușoare pentru un telefon slab. */
+  models: boolean;
 }
 
 const GRAPHICS_KEY = 'ec-graphics';
@@ -13,9 +16,9 @@ const GRAPHICS_KEY = 'ec-graphics';
 export function loadGraphics(): GraphicsSettings {
   try {
     const s = JSON.parse(localStorage.getItem(GRAPHICS_KEY) ?? '{}') as Partial<GraphicsSettings>;
-    return { effects: s.effects !== false };
+    return { effects: s.effects !== false, models: s.models !== false };
   } catch {
-    return { effects: true };
+    return { effects: true, models: true };
   }
 }
 
@@ -27,16 +30,24 @@ function saveGraphics(g: GraphicsSettings): void {
   }
 }
 
+/** Ce scrie sub alegerea graficii, când e aleasă cea realistă și modelele nu sunt încă aici. */
+const MODELS_NOTE: Record<ModelsStatus, string> = {
+  ready: '',
+  loading: 'Downloading the realistic graphics…',
+  missing: 'Could not download the realistic graphics, so you see the classic ones for now. Press Realistic to try again.',
+};
+
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
 /**
- * Fereastra „Settings”: volumul muzicii și al efectelor, efectele vizuale, jocul offline / instalarea
- * și (cu `?debug`) butonul panoului de debug. Se deschide din meniu și din panoul meciului.
+ * Fereastra „Settings”: volumul muzicii și al efectelor, grafica (clasică sau realistă) și efectele vizuale, jocul
+ * offline / instalarea și (cu `?debug`) butonul panoului de debug. Se deschide din meniu și din panoul meciului.
  */
 export function initSettings(opts: {
   audio: AudioEngine;
   graphics: GraphicsSettings;
-  onGraphics: (g: GraphicsSettings) => void;
+  /** S-a schimbat (sau, la grafica realistă, se cere din nou) alegerea `what` din `graphics`. */
+  onGraphics: (what: keyof GraphicsSettings) => void;
   /** null = panoul de debug nu e disponibil (fără `?debug` în adresă). */
   openDebug: (() => void) | null;
   onOpen: () => void;
@@ -49,6 +60,9 @@ export function initSettings(opts: {
   const music = $<HTMLInputElement>('set-music');
   const sfx = $<HTMLInputElement>('set-sfx');
   const mute = $<HTMLInputElement>('set-mute');
+  /** Cele două butoane ale graficii, „classic” și „realistic”. */
+  const looks = [...modal.querySelectorAll<HTMLButtonElement>('[data-graphics]')];
+  const isRealistic = (b: HTMLButtonElement) => b.dataset.graphics === 'realistic';
   const effects = $<HTMLInputElement>('set-effects');
   const offline = $('set-offline');
   const install = $<HTMLButtonElement>('set-install');
@@ -58,6 +72,12 @@ export function initSettings(opts: {
     music.value = String(Math.round(audio.settings.music * 100));
     sfx.value = String(Math.round(audio.settings.sfx * 100));
     mute.checked = audio.settings.muted;
+    for (const b of looks) {
+      const chosen = isRealistic(b) === graphics.models;
+      b.classList.toggle('active', chosen);
+      b.setAttribute('aria-pressed', String(chosen));
+    }
+    $('set-graphics-note').textContent = graphics.models ? MODELS_NOTE[modelsStatus()] : '';
     effects.checked = graphics.effects;
     const ready = pwa.installed
       ? 'Installed as an app.'
@@ -76,11 +96,20 @@ export function initSettings(opts: {
     audio.update({ muted: mute.checked });
     opts.onMute(mute.checked);
   });
-  effects.addEventListener('change', () => {
-    graphics.effects = effects.checked;
+  const change = (what: keyof GraphicsSettings, on: boolean) => {
+    graphics[what] = on;
     saveGraphics(graphics);
-    opts.onGraphics(graphics);
-  });
+    opts.onGraphics(what);
+    sync();
+  };
+  for (const b of looks) {
+    b.addEventListener('click', () => {
+      // Dacă modelele nu s-au putut descărca, „Realistic” apăsat din nou mai încearcă o dată.
+      const again = isRealistic(b) && modelsStatus() === 'missing';
+      if (isRealistic(b) !== graphics.models || again) change('models', isRealistic(b));
+    });
+  }
+  effects.addEventListener('change', () => change('effects', effects.checked));
   install.addEventListener('click', () => void installApp());
   debug.classList.toggle('hidden', !opts.openDebug);
   debug.addEventListener('click', () => {
@@ -99,6 +128,7 @@ export function initSettings(opts: {
     else if (e.code === 'KeyM' && !e.repeat) toggleMute();
   });
   onPwaChange(sync);
+  onModelsChange(sync);
 
   const isOpen = () => !modal.classList.contains('hidden');
   const open = () => {

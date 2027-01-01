@@ -26,6 +26,7 @@
           <div class="menu-actions-ghost">
             <button id="btn-how" class="ghost">How to play</button>
             <button id="btn-settings-menu" class="ghost">⚙ Settings</button>
+            <button id="btn-credits" class="ghost">Credits</button>
           </div>
         </div>
       </div>
@@ -78,11 +79,18 @@
 
     <section id="play" class="screen hidden">
       <div id="game-container">
-        <!-- Peste hartă: un anunț de câteva secunde (o baracă distrusă) și, la primul meci, indicația că clădirile se apasă. -->
+        <!-- Peste hartă: un anunț de câteva secunde (o baracă distrusă) și indicațiile de la primul meci, pe rând. -->
         <div class="map-messages">
           <p id="map-note" class="alert" role="status" hidden></p>
           <p id="map-hint" hidden>
-            <span class="keyboard-only">Click</span><span class="touch-only">Tap</span> your castle or a barracks to buy upgrades
+            <span class="keyboard-only">Click</span><span class="touch-only">Tap</span> your castle or barracks to buy upgrades
+          </p>
+          <p id="map-hint-zoom" hidden>
+            <span class="keyboard-only">Scroll</span><span class="touch-only">Pinch</span> to zoom out and see the battles
+          </p>
+          <p id="map-hint-back" hidden>
+            <span class="keyboard-only">Press H</span
+            ><span class="touch-only">Tap <span id="castle-icon" role="img" aria-label="the castle button"></span></span> to return to your castle
           </p>
         </div>
       </div>
@@ -166,12 +174,12 @@
           Controls and counters
           <span class="info" aria-label="Controls and counters"><span class="info-body">
             <span class="keyboard-only">
-              <b>Camera:</b> drag or WASD / arrows to move, mouse wheel to zoom, Q / E or right-drag to rotate, H to go back to <span class="solo-only">the starting view</span><span class="mp-only">your castle</span>. On touch: pinch to zoom, twist two fingers or hold ⟲ / ⟳ to rotate.<br />
+              <b>Camera:</b> drag or WASD / arrows to move, mouse wheel to zoom, Q / E or right-drag to rotate, H to go back to <span class="watch-only">the starting view</span><span class="play-only">your castle</span>. On touch: pinch to zoom, twist two fingers or hold ⟲ / ⟳ to rotate.<br />
               <b>Game:</b> Space = pause, 1 / 2 / 3 = speed, T = statistics, F = Castle Wrath, R = Reinforcements, M = sound on / off.<br />
               <b>Your fortress:</b> click a building, or X = castle, C / V / B = left / middle / right barracks.<br />
             </span>
             <span class="touch-only">
-              <b>Camera:</b> drag to move, pinch to zoom, twist two fingers or hold ⟲ / ⟳ to rotate<span class="mp-only">, tap the castle button to go back to your castle</span>.<br />
+              <b>Camera:</b> drag to move, pinch to zoom, twist two fingers or hold ⟲ / ⟳ to rotate<span class="play-only">, tap the castle button to go back to your castle</span>.<br />
               <b>Your fortress:</b> tap your castle or a barracks to buy upgrades there.<br />
             </span>
             <b>Counters:</b> <span class="counter-rules"></span>
@@ -241,6 +249,18 @@
         <label class="setting check"
           ><input id="set-mute" type="checkbox" /><span>Mute all sound<span class="keyboard-only"> (key M)</span></span></label
         >
+        <div class="setting" role="group" aria-labelledby="set-graphics">
+          <span id="set-graphics">Graphics</span>
+          <button data-graphics="classic">Classic</button>
+          <button data-graphics="realistic">Realistic</button>
+          <span class="info" aria-label="About the graphics"
+            ><span class="info-body"
+              ><b>Realistic</b>: soldiers, siege engines, castles and trees as they looked in history (a 3 MB download, only once).<br /><b>Classic</b>:
+              simple shapes, which run better on a slow phone.</span
+            ></span
+          >
+        </div>
+        <p id="set-graphics-note" class="hint" role="status"></p>
         <label class="setting check"
           ><input id="set-effects" type="checkbox" /><span>Visual effects</span
           ><span class="info" aria-label="More info"
@@ -255,6 +275,35 @@
         </div>
       </div>
     </div>
+
+    <!-- Autorii modelelor 3D: licența lor (CC BY-SA 3.0) cere numele, linkurile și faptul că le-am schimbat. -->
+    <dialog id="credits" class="overlay-box credits" closedby="any" aria-labelledby="credits-title">
+      <h2 id="credits-title">Credits</h2>
+      <p>The soldiers, siege engines, buildings, trees and ground come from the free strategy game 0 A.D. and two of its mods:</p>
+      <ul>
+        <li>
+          <b>Romans, Dacians, trees and ground:</b> <a href="https://play0ad.com/" target="_blank" rel="noopener">0 A.D.</a> by
+          <a href="http://www.wildfiregames.com/" target="_blank" rel="noopener">Wildfire Games</a>
+        </li>
+        <li>
+          <b>Vikings:</b> <a href="https://github.com/0ADMods/millenniumad" target="_blank" rel="noopener">Millennium A.D.</a> by The Council of
+          Modders, Fallen Empire Studio, Scion Development
+        </li>
+        <li>
+          <b>Egyptians:</b> <a href="https://github.com/0ADMods/aristeia" target="_blank" rel="noopener">Aristeia</a> by The Council of Modders,
+          Fallen Empire Studio, Scion Development
+        </li>
+      </ul>
+      <p>
+        We changed them for this game and built what was missing, such as the Dacian fortress, the falx and the blue crown of Ramesses II.
+      </p>
+      <p>
+        All these models, with our changes, are free for anyone to use and change under the
+        <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener">Creative Commons Attribution-ShareAlike 3.0</a>
+        licence. You can <a href="https://github.com/ionutLaca/empires-chaos/tree/main/art" target="_blank" rel="noopener">get them on GitHub</a>.
+      </p>
+      <form method="dialog" class="overlay-buttons"><button class="primary">Close</button></form>
+    </dialog>
 
     <script type="module" src="/src/main.ts"></script>
   </body>

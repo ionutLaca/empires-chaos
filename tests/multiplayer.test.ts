@@ -1,10 +1,10 @@
 // Testează serverul de camere cu clienți WebSocket adevărați (fără browser).
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { RoomServer } from '../server/rooms';
-import { BARRACKS, WAVE_INTERVAL } from '../src/game/config';
+import { BARRACKS, PACE, SIM_DT, WAVE_INTERVAL } from '../src/game/config';
 import { heroXpToNext } from '../src/game/heroes';
 import { Simulation } from '../src/game/sim';
 import { MP_PATH, MP_VERSION, applyPlayers, readServerMsg, type ClientMsg, type ServerMsg, type Snapshot } from '../src/net/protocol';
@@ -106,7 +106,7 @@ describe('multiplayer rooms', { timeout: 15_000 }, () => {
     // Timpul 0 îi spune browserului că meciul abia începe: doar atunci coboară camera de la toată harta.
     expect(startB.snap.time).toBe(0);
 
-    // Locurile 2 și 3 sunt ale calculatorului: cumpără singure upgrade-uri, starea vine de ~15 ori pe secundă.
+    // Locurile 2 și 3 sunt ale calculatorului: cumpără singure upgrade-uri, starea vine de 9 ori pe secundă.
     const snap = await a.next('snap', (m) => m.wave > 0);
     expect(snap.players.map((p) => p.human)).toEqual([true, true, false, false]);
     expect(snap.units.length).toBeGreaterThan(0);
@@ -115,6 +115,47 @@ describe('multiplayer rooms', { timeout: 15_000 }, () => {
     const c = await client(url);
     c.send({ t: 'join', room: lobbyA.room, name: 'Cezar', token: 'token-cezar-1' });
     expect((await c.next('error')).message).toMatch(/already started/);
+  });
+
+  it('runs the match at the same calm pace as a singleplayer one', async () => {
+    const url = await startServer();
+    const a = await client(url);
+    a.send({ t: 'create', name: 'Ana', token: 'token-ana-123' });
+    const { room } = await a.next('lobby');
+    a.send({ t: 'start' });
+    await a.next('start');
+    const game = rooms.rooms.get(room)!;
+    const before = game.sim!.time;
+    // Bucla serverului întârzie uneori: ritmul iese la fel și din bucăți neregulate. (100 de bucăți = 3,25 secunde.)
+    for (let i = 0; i < 100; i++) game.tick(i % 2 ? 20 : 45);
+    expect(Math.abs(game.sim!.time - before - 3.25 * PACE)).toBeLessThan(2 * SIM_DT);
+  });
+
+  it('answers a click with the very next step, without waiting for the regular state', async () => {
+    const url = await startServer();
+    const a = await client(url);
+    a.send({ t: 'create', name: 'Ana', token: 'token-ana-123' });
+    const { room } = await a.next('lobby');
+    a.send({ t: 'start' });
+    await a.next('start');
+    const game = rooms.rooms.get(room)!;
+    const socket = game.slots[0]!.socket!;
+    const sent = vi.spyOn(socket, 'send');
+    /** Câte stări pleacă la un pas al meciului. */
+    const step = () => {
+      const before = sent.mock.calls.length;
+      game.tick((SIM_DT / PACE) * 1000 + 0.01);
+      return sent.mock.calls.length - before;
+    };
+    while (step() === 0);
+    expect([step(), step(), step(), step()]).toEqual([0, 1, 0, 1]);
+    game.command(socket, { t: 'buy', id: 'trade' });
+    // Răspunsul pleacă imediat, apoi stările își reiau ritmul, fără trafic în plus.
+    expect([step(), step(), step()]).toEqual([1, 0, 1]);
+    // O comandă refuzată (nu mai e aur) nu schimbă nimic, deci nici nu trimite ceva: altfel, cine apasă întruna ar dubla
+    // traficul.
+    game.command(socket, { t: 'buy', id: 'trade' });
+    expect([step(), step()]).toEqual([0, 1]);
   });
 
   it('applies purchases on the server and hands a disconnected empire to the AI until the player returns', async () => {

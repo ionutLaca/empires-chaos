@@ -54,7 +54,7 @@ PR. Nu repari nimic: raportezi, iar sesiunea principală decide ce face.
 
 - Cazuri-limită: un castel căzut, un jucător ieșit (AI-ul îi ia locul), meciul terminat, valori goale.
 - Multiplayer: comenzi trimise de două ori, reconectarea, starea care diferă între server și browser.
-- Server: simularea rulează de 30 de ori pe secundă pentru fiecare meci, pe un procesor mic (Render, planul
+- Server: simularea rulează de 18 ori pe secundă pentru fiecare meci, pe un procesor mic (Render, planul
   gratuit). O buclă peste toate unitățile în interiorul altei bucle peste toate unitățile se simte.
 - Securitate: date din browser folosite fără verificare, nume de jucători puse în HTML ca HTML.
 

@@ -42,3 +42,13 @@ export function place(
   geo.translate(x, y, z);
   return geo;
 }
+
+/** Mută marginea dinăuntru a unui inel culcat pe sol la raza `inner`; cea dinafară rămâne pe loc. */
+export function setInnerRadius(ring: THREE.RingGeometry, inner: number): void {
+  // Primul rând de puncte e marginea dinăuntru, al doilea cea dinafară.
+  const at = ring.getAttribute('position');
+  const row = at.count / 2;
+  const k = inner / ring.parameters.outerRadius;
+  for (let i = 0; i < row; i++) at.setXYZ(i, at.getX(row + i) * k, at.getY(row + i), at.getZ(row + i) * k);
+  at.needsUpdate = true;
+}

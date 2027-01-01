@@ -1,6 +1,6 @@
 // Camerele de multiplayer: fiecare cameră are un UUID, până la 4 oameni, iar locurile goale le joacă AI-ul.
 // Serverul rulează simularea (e „autoritar”): browserele trimit doar comenzi (cumpără un upgrade),
-// iar serverul le trimite înapoi starea meciului de ~15 ori pe secundă. Așa nimeni nu poate trișa
+// iar serverul le trimite înapoi starea meciului de 9 ori pe secundă. Așa nimeni nu poate trișa
 // modificând jocul din browser, iar dacă cineva iese, meciul continuă (AI-ul îi preia imperiul).
 //
 // Securitate (vezi și README): orice mesaj de la un browser e tratat ca nesigur. Serverul îl verifică,
@@ -12,7 +12,7 @@ import type { IncomingMessage, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocket, WebSocketServer, type RawData } from 'ws';
 import { pickCivs, type CivId } from '../src/game/civs';
-import { SIM_DT } from '../src/game/config';
+import { PACE, SIM_DT } from '../src/game/config';
 import { Simulation, type SimEvent } from '../src/game/sim';
 import {
   CLOSE_BUSY,
@@ -40,8 +40,8 @@ import { LoadMeter, cpuLimit, gamesFor } from './load';
 
 /** După cât timp fără niciun om conectat se închide o cameră (meci început sau terminat). */
 const EMPTY_ROOM_TTL_MS = 2 * 60_000;
-/** Pași de simulare pe secundă. */
-const TICK_MS = SIM_DT * 1000;
+/** Cât ține un pas de simulare, în milisecunde adevărate. */
+const TICK_MS = (SIM_DT / PACE) * 1000;
 
 /**
  * Limitele serverului. Valorile implicite sunt gândite pentru planul gratuit de pe Render (foarte puțin procesor);
@@ -51,7 +51,7 @@ export interface RoomLimits {
   /** Câte camere pot exista deodată (cele din lobby consumă foarte puțin; limita pentru meciuri e maxGames). */
   maxRooms: number;
   /**
-   * Câte meciuri pot rula deodată (fiecare rulează o simulare întreagă, de 30 de ori pe secundă). Implicit, câte
+   * Câte meciuri pot rula deodată (fiecare rulează o simulare întreagă, de 18 ori pe secundă). Implicit, câte
    * încap pe procesorul serverului (vezi server/load.ts): 2 pe planul gratuit Render.
    */
   maxGames: number;
@@ -139,7 +139,10 @@ class Room {
   host = 0;
   sim: Simulation | null = null;
   private acc = 0;
+  /** Pașii făcuți de la ultima stare trimisă. */
   private ticks = 0;
+  /** Un jucător tocmai a cumpărat sau a pornit ceva: starea următoare pleacă la primul pas, ca răspunsul să se vadă repede. */
+  private answer = false;
   private sentHistory = 0;
   /** Timpul jocului la care s-au trimis ultima dată statisticile jucătorilor. */
   private statsSentAt = -Infinity;
@@ -252,12 +255,19 @@ class Room {
   command(socket: WebSocket, msg: ClientMsg): void {
     const slot = this.slotOf(socket);
     if (slot < 0 || !this.sim) return;
-    if (msg.t === 'buy' && isUpgradeId(msg.id)) this.sim.buy(slot, msg.id, Number.isInteger(msg.lane) ? msg.lane : undefined);
-    else if (msg.t === 'rebuild' && Number.isInteger(msg.lane)) this.sim.rebuild(slot, msg.lane);
-    else if (msg.t === 'reinforce') this.sim.callReinforcements(slot);
-    else if (msg.t === 'wrath') this.sim.castWrath(slot);
-    else if (msg.t === 'hero' && Number.isInteger(msg.lane)) this.sim.buyHero(slot, msg.lane);
-    else if (msg.t === 'formation' && isFormationPick(msg.pick)) this.sim.chooseFormation(slot, msg.pick);
+    // O comandă refuzată nu schimbă nimic: cine tot trimite din astea nu primește (și nu costă) stări în plus.
+    if (this.obey(this.sim, slot, msg)) this.answer = true;
+  }
+
+  /** Face ce cere jucătorul, dacă are voie; true dacă s-a schimbat ceva. */
+  private obey(sim: Simulation, slot: number, msg: ClientMsg): boolean {
+    if (msg.t === 'buy' && isUpgradeId(msg.id)) return sim.buy(slot, msg.id, Number.isInteger(msg.lane) ? msg.lane : undefined);
+    if (msg.t === 'rebuild' && Number.isInteger(msg.lane)) return sim.rebuild(slot, msg.lane);
+    if (msg.t === 'reinforce') return sim.callReinforcements(slot);
+    if (msg.t === 'wrath') return sim.castWrath(slot);
+    if (msg.t === 'hero' && Number.isInteger(msg.lane)) return sim.buyHero(slot, msg.lane);
+    if (msg.t === 'formation' && isFormationPick(msg.pick)) return sim.chooseFormation(slot, msg.pick);
+    return false;
   }
 
   /** Avansează meciul cu timpul real scurs și trimite starea tuturor. */
@@ -269,14 +279,15 @@ class Room {
       this.acc -= TICK_MS;
       sim.step(SIM_DT);
       this.pendingEvents.push(...sim.takeEvents());
-      this.ticks++;
-      if (this.ticks % SNAPSHOT_EVERY === 0 || sim.isOver) this.broadcastSnapshot();
+      if (++this.ticks >= SNAPSHOT_EVERY || this.answer || sim.isOver) this.broadcastSnapshot();
       if (sim.isOver) break;
     }
   }
 
   private broadcastSnapshot(): void {
     const sim = this.sim!;
+    this.ticks = 0;
+    this.answer = false;
     // Statisticile (pentru grafice și ecranul de final) doar o dată pe secundă și la final.
     const withStats = sim.time - this.statsSentAt >= STATS_EVERY || sim.isOver;
     if (withStats) this.statsSentAt = sim.time;

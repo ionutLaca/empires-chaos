@@ -2,6 +2,8 @@
 export class SpatialGrid<T extends { x: number; y: number }> {
   private readonly cols: number;
   private readonly cells: T[][];
+  /** Celulele în care e cineva: doar ele se golesc, că sunt puține față de toată harta. */
+  private readonly used: T[][] = [];
 
   constructor(
     worldSize: number,
@@ -12,11 +14,14 @@ export class SpatialGrid<T extends { x: number; y: number }> {
   }
 
   clear(): void {
-    for (const cell of this.cells) cell.length = 0;
+    for (const cell of this.used) cell.length = 0;
+    this.used.length = 0;
   }
 
   insert(item: T): void {
-    this.cells[this.index(item.x, item.y)].push(item);
+    const cell = this.cells[this.index(item.x, item.y)];
+    if (cell.length === 0) this.used.push(cell);
+    cell.push(item);
   }
 
   /** Apelează fn pentru fiecare entitate din celulele care ating cercul (x, y, r). */
