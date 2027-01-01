@@ -15,7 +15,7 @@ Am trecut numărători în loc de procente, pentru că la nivelul `minimal` nu e
 | Design | 0 din 1 documente cerute: lipsește `design/game-brief.md`. Regulile complete sunt în `README.md`. |
 | Cod | 55 de fișiere TypeScript în `src/` (13.840 de linii) și 5 în `server/`. |
 | Arhitectură | 0 ADR-uri, care nu sunt cerute la `minimal`. Regulile și harta fișierelor sunt în `CLAUDE.md`. |
-| Producție | 65 de commit-uri pe `main` și niciun PR deschis. În „Plan” din `README.md`, pașii 1, 2 și 5 sunt gata. |
+| Producție | 65 de commit-uri pe `main` și niciun PR deschis. În „Plan” din `README.md`, pașii 1–5 sunt gata (la pasul 3 au rămas idei pentru mai târziu) și mai e pasul 6, finisarea. |
 | Teste | 339 de teste în 10 fișiere, toate trecute în CI pe commitul de mai sus. |
 
 ## De ce Production
