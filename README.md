@@ -334,6 +334,11 @@ Castle Wrath unui erou e `MAX_UNIT_HP`, în `src/game/civs.ts`.
   de la o baracă în picioare și trimis pe culoarul ei. Luptă singur, are o aură (ajută aliații din jur) și două abilități pe care le folosește singur.
 - **Un singur erou odată:** cât e în viață, nu poți cumpăra altul. **Așteptarea pornește când moare:**
   45 s + 5 s × nivelul eroului.
+- **Adus înapoi mai devreme, pe aur:** cât aștepți, îl poți cumpăra oricând, cu **10 aur în plus pentru fiecare
+  secundă rămasă** (un erou de nivel 10 abia căzut: 95 s, deci 450 + 950 = 1.400 de aur; prețul scade apoi cu 10 pe
+  secundă, până la 450). Plata încheie așteptarea, iar la următoarea moarte începe una nouă. E locul unde merge aurul
+  când nu mai ai ce upgrade-uri cumpăra. Pe cardul „Send hero”, plata peste 450 cere a doua apăsare în 3 secunde,
+  ca să nu plătești din greșeală.
 - Lovește clădirile la fel de tare ca un cavalerist (×3); mașinile de asediu rămân mai bune (×5).
 - **Nivele, fără limită:** eroul primește experiență când dă el lovitura de grație (atac sau abilitate), cât aurul
   pe care îl aduce victima: 5–15 pentru unități, 150 pentru un erou, 80 pentru un turn, 100 pentru o baracă, 250 pentru un castel.
@@ -349,7 +354,7 @@ Castle Wrath unui erou e `MAX_UNIT_HP`, în `src/game/civs.ts`.
   în viață și trimis unde are ce ucide devine tot mai greu de oprit (dar se și așteaptă mai mult după el).
 - În meciurile între calculatoare, eroii ajung de obicei la nivelul 4–8 până la final, iar cel mai bun la 7–11;
   câștigătorul are de regulă unul dintre cei doi eroi cu cel mai mare nivel.
-- Constantele sunt în `src/game/heroes.ts` (`HERO`, `HERO_LEVELS`).
+- Constantele sunt în `src/game/heroes.ts` (`HERO`, cu `revivePerSecond` pentru aducerea mai devreme, și `HERO_LEVELS`).
 
 ### Victory Monument (cel prea bun valorează mai mult)
 
@@ -417,10 +422,12 @@ ca meciurile să nu semene între ele:
   De exemplu, cel economic începe cu Trade Routes, cel agresiv cu Forged Weapons și tier-ul barăcilor, cel defensiv cu
   Fortify Castle, iar cel echilibrat ia pe rând câte un nivel din fiecare upgrade de la castel.
 - **Jocul târziu:** după deschidere, cumpără pe rând dintr-o listă, la nesfârșit, iar când a terminat-o, și upgrade-urile
-  de la castel care nu erau în ea. Când toate ajung la maxim, îi rămâne de cumpărat doar eroul.
+  de la castel care nu erau în ea. Când toate ajung la maxim, îi rămâne de cumpărat doar eroul: dacă e mort, plătește
+  ca să-l aducă înapoi mai devreme.
 - **Apărare:** când baza e atacată (cel puțin 8 inamici lângă castel sau cetatea, adică castelul plus turnurile și barăcile,
   pierde peste 5% din viață în 10 secunde), cumpără întâi Fortify Castle sau Tempered Armor. La un atac mare (12+ inamici), trimite un val
-  în plus, care se adună lângă castel. După o cumpărătură pentru apărare, revine la plan cel puțin 15 secunde.
+  în plus, care se adună lângă castel, și scoate eroul, dacă nu e deja pe hartă: dacă e mort și are aurul, plătește ca
+  să-l aducă înapoi mai devreme. După o cumpărătură pentru apărare, revine la plan cel puțin 15 secunde.
 - **Barăcile:** un pas din plan cu tier-ul sau cu Conscription înseamnă câte un nivel la fiecare baracă în picioare, pe
   rând: întâi la cea rămasă în urmă, iar la egalitate pe culoarul de unde e atacat sau, dacă nu e, pe cel spre inamicul cu
   cetatea cea mai slăbită. O baracă distrusă o reclădește înaintea planului, dar cât e atacat se apără întâi.

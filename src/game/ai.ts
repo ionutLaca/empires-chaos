@@ -5,7 +5,6 @@
 import { CASTLE_WRATH, WAVE_INTERVAL } from './config';
 import { FORMATION_EVENT, type FormationPick } from './formations';
 import { UPGRADES, UPGRADE_BY_ID, isBarracksUpgrade, type BarracksUpgradeId, type UpgradeId } from './economy';
-import { HERO } from './heroes';
 import { CASTLE_POS, NODES, laneRoute, laneTargets } from './map';
 import type { Rng } from './rng';
 import type { Simulation } from './sim';
@@ -329,7 +328,9 @@ export class AiPlayer {
   private defenseAction(sim: Simulation, enemiesNear: number, hpLost: number): PlanAction | null {
     const c = sim.players[this.slot].castle;
     // Un atac mare: eroul iese din castel și se bate întâi cu cei care asediază cetatea.
-    if (enemiesNear >= DANGER_REINFORCE && this.available(sim, 'hero') && sim.players[this.slot].gold >= HERO.cost) return 'hero';
+    // Dacă eroul e mort și are aurul, plătește să-l aducă înapoi mai devreme (heroCost e atunci mai mare).
+    const hero = this.canRevive(sim) ? sim.heroCost(this.slot)! : Infinity;
+    if (enemiesNear >= DANGER_REINFORCE && sim.players[this.slot].gold >= hero) return 'hero';
     if ((c.hp / c.maxHp < 0.85 || hpLost >= HP_LOSS_ALARM) && this.available(sim, 'fortify')) return 'fortify';
     if (this.available(sim, 'armor')) return 'armor';
     if (this.available(sim, 'levy')) return 'levy';
@@ -354,12 +355,20 @@ export class AiPlayer {
       }
     }
     // Lista s-a terminat: ia și ce i-a mai rămas la castel (agresivul nu are „Fortify Castle” și „Trade Routes” în ea).
-    return UPGRADES.map((u) => u.id).find((id) => this.available(sim, id)) ?? null;
+    // Când nu mai are nimic de cumpărat, aurul merge pe erou: dacă e mort, plătește să-l aducă înapoi mai devreme.
+    const rest = UPGRADES.map((u) => u.id).find((id) => this.available(sim, id));
+    return rest ?? (this.canRevive(sim) ? 'hero' : null);
   }
 
+  /** Pasul din plan se poate cumpăra acum; eroul, doar cu prețul obișnuit (planul nu plătește pentru așteptare). */
   private available(sim: Simulation, a: PlanAction): boolean {
-    if (a === 'hero') return sim.heroCost(this.slot) !== null && sim.barracksAlive(this.slot) > 0;
+    if (a === 'hero') return sim.heroCooldown(this.slot) === 0 && this.canRevive(sim);
     return isBarracksUpgrade(a) ? this.upgradeLane(sim, a) !== null : sim.upgradeCost(this.slot, a) !== null;
+  }
+
+  /** Eroul se poate cumpăra acum, la orice preț: nu e pe hartă și are o baracă în picioare de unde să plece. */
+  private canRevive(sim: Simulation): boolean {
+    return sim.heroCost(this.slot) !== null && sim.barracksAlive(this.slot) > 0;
   }
 
   private tryBuy(sim: Simulation, a: PlanAction): boolean {

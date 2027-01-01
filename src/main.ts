@@ -3,7 +3,7 @@ import { ACTION_NAMES } from './game/ai';
 import { CIVS, MAX_UNIT_HP, PLAYABLE_CIVS, describeSpell, pickCivs, type CivDef, type CivId } from './game/civs';
 import { BARRACKS, HUMAN_SLOT, MONUMENT } from './game/config';
 import { CLASS_NAMES, COUNTER_RULES } from './game/counters';
-import { HERO, HERO_LEVELS, heroDamageFactor, heroHpFactor, heroPower, heroRespawnTime, heroXpToNext } from './game/heroes';
+import { HERO, HERO_LEVELS, heroDamageFactor, heroHpFactor, heroPower, heroPrice, heroRespawnTime, heroXpToNext } from './game/heroes';
 import { infoBody, infoIcon, initInfoTips, refreshInfoTip } from './infoTip';
 import { FORMATIONS, FORMATION_IDS, type FormationPick } from './game/formations';
 import { ECONOMY } from './game/economy';
@@ -617,6 +617,7 @@ infoBody($('hud-wrath')).innerHTML =
 const HERO_RULES =
   `He fights on this lane and uses his abilities on his own. A hero costs ${HERO.cost} gold and only one can be on the battlefield at a time. When he falls, you wait ` +
   `${HERO_LEVELS.respawnBase} s + ${HERO_LEVELS.respawnPerLevel} s per level before you can summon him again. ` +
+  `Or skip the wait at once: ${HERO.cost} gold + ${HERO.revivePerSecond} gold per second left, so it gets cheaper as you wait. ` +
   `His own kills, buildings included, give him full experience (XP). Enemies killed near him (about archer range) ` +
   `by your soldiers, towers, castle or Castle Wrath give him ${Math.round(HERO_LEVELS.allyXpShare * 100)}%. No level cap: each level gives ` +
   `+${HERO_LEVELS.hpPerLevel * 100}% health and damage and +${HERO_LEVELS.powerPerLevel * 100}% ability and aura strength. ` +
@@ -650,7 +651,7 @@ function updateHero(): void {
   const status = [`Lv ${level}`];
   if (alive) status.push(xp, `${Math.ceil(alive.hp)} HP`);
   else if (!mine.castle.alive) status.push('gone with your castle');
-  else if (cd) status.push(`back in ${Math.ceil(cd)}s`);
+  else if (cd) status.push(sim.barracksAlive(mine.slot) > 0 ? `${Math.ceil(cd)}s or ${sim.heroCost(mine.slot)} g now` : `back in ${Math.ceil(cd)}s`);
   else if (cd === 0 && sim.barracksAlive(mine.slot) === 0) status.push('needs a standing barracks');
   else if (cd === 0) status.push(mine.gold >= HERO.cost ? 'ready at a barracks' : `${HERO.cost} g at a barracks`);
   setText($('hud-hero-status'), status.join(' · '));
@@ -663,8 +664,8 @@ function updateHero(): void {
       powerEl,
       level > 1
         ? `Level ${level} (${xp}): +${Math.round((heroHpFactor(level) - 1) * 100)}% health, +${Math.round((heroDamageFactor(level) - 1) * 100)}% damage, ` +
-            `+${Math.round((power - 1) * 100)}% ability and aura strength. If he falls: ${heroRespawnTime(level)} s wait.`
-        : `Level 1 (${xp}). He gains experience from his kills, and a little from your army's kills near him. If he falls: ${heroRespawnTime(level)} s wait.`,
+            `+${Math.round((power - 1) * 100)}% ability and aura strength. If he falls: ${heroRespawnTime(level)} s wait, or skip it for up to ${heroPrice(heroRespawnTime(level))} g.`
+        : `Level 1 (${xp}). He gains experience from his kills, and a little from your army's kills near him. If he falls: ${heroRespawnTime(level)} s wait, or skip it for up to ${heroPrice(heroRespawnTime(level))} g.`,
     );
 }
 

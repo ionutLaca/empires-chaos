@@ -54,6 +54,11 @@ export interface HeroDef {
 
 export const HERO = {
   cost: 450,
+  /**
+   * Cât se așteaptă după moartea eroului se poate plăti ca să iasă imediat: prețul obișnuit plus atâta aur pentru fiecare
+   * secundă rămasă (vezi heroPrice). Un erou de nivel 10 abia căzut (95 s) costă 1.400 în loc de 450.
+   */
+  revivePerSecond: 10,
   bounty: 150,
   /** Prima folosire a fiecărei abilități, la atâtea secunde după ce eroul iese din castel. */
   firstCast: 3,
@@ -115,6 +120,11 @@ export function heroDamageFactor(level: number): number {
 /** Puterea abilităților și a aurei la nivelul dat (1 = cum sunt descrise). */
 export function heroPower(level: number): number {
   return 1 + HERO_LEVELS.powerPerLevel * (level - 1);
+}
+
+/** Prețul eroului când mai sunt `wait` secunde de așteptare (0 = prețul obișnuit); fiecare secundă începută se plătește. */
+export function heroPrice(wait: number): number {
+  return HERO.cost + HERO.revivePerSecond * Math.ceil(wait);
 }
 
 /** Secundele de așteptare după ce eroul de nivelul dat moare. */

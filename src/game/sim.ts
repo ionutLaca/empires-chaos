@@ -8,6 +8,7 @@ import {
   heroDamageFactor,
   heroHpFactor,
   heroPower,
+  heroPrice,
   heroRespawnTime,
   heroXpToNext,
   scaleEffect,
@@ -874,8 +875,8 @@ export class Simulation {
   }
 
   /**
-   * Secundele rămase până când eroul poate fi cumpărat din nou (0 = acum), sau null dacă nu se mai poate.
-   * Așteptarea pornește când moare eroul; cât e în viață, nu se poate cumpăra altul (vezi heroCost).
+   * Secundele rămase până când eroul poate fi cumpărat din nou cu prețul obișnuit (0 = acum), sau null dacă nu se mai
+   * poate. Așteptarea pornește când moare eroul; cât e în viață, nu se poate cumpăra altul (vezi heroCost).
    */
   heroCooldown(slot: number): number | null {
     const p = this.players[slot];
@@ -883,10 +884,14 @@ export class Simulation {
     return Math.max(0, p.heroReadyAt - this.time);
   }
 
-  /** Costul eroului, sau null dacă acum nu poate fi cumpărat (se reîncarcă sau e deja pe hartă). */
+  /**
+   * Costul eroului, sau null dacă acum nu poate fi cumpărat (e deja pe hartă sau castelul a căzut). Cât se așteaptă după
+   * moartea lui, costă mai mult, cu atât mai mult cu cât mai e de așteptat (heroPrice).
+   */
   heroCost(slot: number): number | null {
-    if (this.heroCooldown(slot) !== 0 || this.heroOf(slot)) return null;
-    return HERO.cost;
+    const wait = this.heroCooldown(slot);
+    if (wait === null || this.heroOf(slot)) return null;
+    return heroPrice(wait);
   }
 
   /** Cumpără eroul și îl trimite pe culoarul spre baza `lane` (una din laneTargets), dacă baraca de pe el e în picioare. */
@@ -899,6 +904,9 @@ export class Simulation {
     p.gold -= cost;
     p.stats.goldOnHeroes += cost;
     p.heroesBought++;
+    // Plătit mai devreme: așteptarea s-a încheiat, ca următoarea moarte să pornească una nouă (heroDown n-o pornește
+    // cât mai curge alta).
+    p.heroReadyAt = Math.min(p.heroReadyAt, this.time);
     this.spawnGroup(p, route.route, route.targetBase, ['hero'], lane);
     this.events.push({ type: 'hero', slot, lane });
     return true;

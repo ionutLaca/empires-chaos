@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { CIVS, MAX_UNIT_HP, PLAYABLE_CIVS, UNIT_KINDS, WAVE_KINDS, pickCivs, type CivId, type UnitKind } from '../src/game/civs';
 import { COUNTERS, STRONG, WEAK, counterMultiplier, strongAgainst, weakAgainst } from '../src/game/counters';
 import { BARRACKS, BASE, BUILDING_DAMAGE_BY_CLASS, CASTLE, CASTLE_WRATH, LANE_WIDTH, MAP_MARGIN, MONUMENT, REINFORCEMENTS, SIM_DT, TOWER, WAVE_INTERVAL, WORLD_SIZE, waveComposition } from '../src/game/config';
-import { ECONOMY, EFFECTS, LEVY_ORDER, UPGRADE_BY_ID, type BarracksUpgradeId, type CastleLevels } from '../src/game/economy';
-import { HERO, HEROES, HERO_LEVELS, heroDamageFactor, heroHpFactor, heroRespawnTime, heroXpToNext, scaleEffect } from '../src/game/heroes';
+import { ECONOMY, EFFECTS, LEVY_ORDER, UPGRADES, UPGRADE_BY_ID, type BarracksUpgradeId, type CastleLevels } from '../src/game/economy';
+import { HERO, HEROES, HERO_LEVELS, heroDamageFactor, heroHpFactor, heroPrice, heroRespawnTime, heroXpToNext, scaleEffect } from '../src/game/heroes';
 import { PERSONALITIES, type Personality } from '../src/game/ai';
 import { BACK_WALL, CASTLE_POS, CENTER, CENTER_NODE, LANE_EDGES, NODES, backOf, baseGates, clampToWalkable, distToSegment, laneRoute, laneTargets, onWalkableGround, shortestPath, type Vec } from '../src/game/map';
 import { FORMATIONS, FORMATION_EVENT, FORMATION_IDS, formationGold, formationRanks, type FormationId, type FormationPick } from '../src/game/formations';
@@ -1687,12 +1687,69 @@ describe('eroii', () => {
     const wait = heroRespawnTime(p.heroLevel);
     expect(sim.heroCooldown(0)).toBeGreaterThan(wait - 1);
     expect(sim.heroCooldown(0)).toBeLessThanOrEqual(wait);
+    // Cât se așteaptă, eroul costă mai mult (vezi testul următor): cu doar prețul obișnuit, nu se poate cumpăra.
+    p.gold = HERO.cost;
     expect(sim.buyHero(0, 1)).toBe(false);
     run(sim, wait);
     expect(sim.buyHero(0, 1)).toBe(true);
     // Merge spre culoarul din dreapta (prin colț), nu prin centru.
     run(sim, 3);
     expect(sim.heroOf(0)!.x).toBeGreaterThan(sim.players[0].castle.x + 30);
+  });
+
+  it('eroul mort poate fi adus înapoi mai devreme, pe aur: 10 g pentru fiecare secundă rămasă; plata încheie așteptarea', () => {
+    const sim = human0();
+    sim.nextWaveAt = Infinity;
+    const p = sim.players[0];
+    for (const b of p.barracks) b.hp = b.maxHp = 1e9;
+    p.heroLevel = 10;
+    p.gold = 10_000;
+    expect(sim.heroCost(0)).toBe(HERO.cost); // fără așteptare, prețul obișnuit
+    expect(sim.buyHero(0, 1)).toBe(true);
+    const kill = () => {
+      const h = sim.heroOf(0)!;
+      h.hp = 0;
+      h.alive = false;
+      run(sim, 0.1);
+    };
+    kill();
+    const wait = sim.heroCooldown(0)!;
+    expect(wait).toBeGreaterThan(heroRespawnTime(10) - 1);
+    const first = sim.heroCost(0)!;
+    expect(first).toBe(HERO.cost + HERO.revivePerSecond * Math.ceil(wait));
+    expect(heroPrice(heroRespawnTime(10))).toBe(1400);
+    // Scade pe măsură ce trece timpul.
+    run(sim, 20);
+    const price = sim.heroCost(0)!;
+    expect(price).toBe(heroPrice(sim.heroCooldown(0)!));
+    expect(price).toBeLessThan(first - 18 * HERO.revivePerSecond);
+    // Fără destul aur nu merge; cu el, eroul iese imediat și costă exact cât scrie.
+    p.gold = price - 1;
+    expect(sim.buyHero(0, 1)).toBe(false);
+    p.gold = price;
+    expect(sim.buyHero(0, 1)).toBe(true);
+    expect(p.gold).toBe(0);
+    expect(p.stats.goldOnHeroes).toBe(HERO.cost + price);
+    expect(sim.heroCooldown(0)).toBe(0);
+    // Așteptarea plătită s-a încheiat: dacă moare din nou, începe una nouă, întreagă.
+    kill();
+    expect(sim.heroCooldown(0)).toBeGreaterThan(heroRespawnTime(10) - 1);
+  });
+
+  it('calculatorul care nu mai are nimic de cumpărat plătește ca să-și aducă eroul înapoi mai devreme', () => {
+    const sim = human0();
+    sim.nextWaveAt = Infinity;
+    const p = sim.players[1];
+    for (const u of UPGRADES) {
+      if (u.at === 'castle') p.levels[u.id as keyof CastleLevels] = u.maxLevel;
+      else for (const b of p.barracks) b.levels[u.id as BarracksUpgradeId] = u.maxLevel;
+    }
+    p.heroReadyAt = sim.time + 80; // eroul lui a căzut de curând
+    p.gold = 5000;
+    run(sim, 2);
+    expect(sim.heroOf(1)).toBeDefined();
+    expect(p.stats.goldOnHeroes).toBeGreaterThan(HERO.cost);
+    expect(sim.heroCooldown(1)).toBe(0);
   });
 
   it('aura ajută soldații aliați din jurul eroului', () => {

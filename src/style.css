@@ -799,6 +799,12 @@ button.active {
   border-radius: 6px;
 }
 
+/* „Send hero” așteaptă a doua apăsare ca să plătească aducerea mai devreme a eroului (textul o spune și el). */
+.upgrade.send-hero.armed {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
 .upgrade.hero .hpbar {
   height: 5px;
   margin-top: 3px;
