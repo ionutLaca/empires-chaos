@@ -3,11 +3,12 @@
 // Clădirea se alege de aici, cu o tastă sau apăsând-o pe hartă. Comenzile le trimite mai departe main.ts.
 
 import { $, isOff, setOff, setText } from './dom';
-import { UNIT_KINDS } from './game/civs';
+import { HERO_INDEXES, UNIT_KINDS, type HeroIndex } from './game/civs';
+import { CLASS_NAMES } from './game/counters';
 import { BARRACKS } from './game/config';
 import { LEVY_ORDER, UPGRADES, type UpgradeDef, type UpgradeId } from './game/economy';
 import { HERO } from './game/heroes';
-import { laneName, lanesLeftToRight } from './game/map';
+import { laneName, laneTargets, lanesLeftToRight } from './game/map';
 import type { Building, Simulation } from './game/sim';
 import { describeSpecialty, specialtyNow, specialtyRow, specialtySetRow, type SpecialtyRow } from './game/specialties';
 import { infoBody, infoIcon } from './infoTip';
@@ -32,7 +33,7 @@ const CONFIRM_DELAY_MS = 350;
 export interface FortressActions {
   buy(id: UpgradeId, lane?: number): void;
   rebuild(lane: number): void;
-  sendHero(lane: number): void;
+  sendHero(lane: number, hero: HeroIndex): void;
   /** S-a ales o clădire (ca s-o arate și harta). */
   selected(building: FortressBuilding): void;
 }
@@ -53,19 +54,25 @@ export class FortressPanel {
   private readonly castleCards: { card: Card; def: UpgradeDef }[];
   private readonly barracksCards: { card: Card; def: UpgradeDef }[];
   private readonly rebuildCard: Card;
-  private readonly heroCard: Card;
+  /** Câte un card pentru fiecare dintre cei doi eroi („Send Caesar”, „Send Vitruvius”). */
+  private readonly heroCards: [Card, Card];
   /** Baraca arătată acum și dacă era în picioare la ultima actualizare; `guardUntil`: până când cardurile nu răspund. */
   private shown: { building: FortressBuilding; standing: boolean } | null = null;
   private guardUntil = 0;
-  /** Când (performance.now) s-a cerut confirmarea pe „Send hero”; a doua apăsare plătește până la +CONFIRM_MS. */
-  private heroArmedAt = -Infinity;
+  /**
+   * Când (performance.now) s-a cerut confirmarea pe cardul fiecărui erou; a doua apăsare plătește până la +CONFIRM_MS.
+   * Separat pe fiecare card: o apăsare pe celălalt erou nu trebuie să plătească.
+   */
+  private heroArmedAt: [number, number] = [-Infinity, -Infinity];
+  /** Culoarul (baza spre care duce) pe care a fost trimis ultima oară fiecare erou. */
+  private readonly heroLanes: [number | null, number | null] = [null, null];
 
-  /** `heroRules`: regulile eroului (preț, cât aștepți după ce moare, experiență), pentru „i”-ul de la „Send hero”. */
+  /** `heroRules`: regulile fiecărui erou (cine e, preț, cât aștepți după ce moare, experiență), pentru „i”-ul cardului lui. */
   constructor(
     private readonly sim: Simulation,
     private readonly slot: number,
     private readonly actions: FortressActions,
-    private readonly heroRules: string,
+    private readonly heroRules: (hero: HeroIndex) => string,
   ) {
     this.buildings = ['castle', ...lanesLeftToRight(slot)];
     const tabs = $('fort-tabs');
@@ -92,13 +99,22 @@ export class FortressPanel {
       }));
     this.barracksCards = upgrades('barracks');
     this.castleCards = upgrades('castle');
-    this.heroCard = this.makeCard('Send hero', () => this.sendHero(lane()), 'send-hero');
+    const heroes = sim.players[slot].civ.heroes;
+    this.heroCards = [
+      this.makeCard(`Send ${heroes[0].short}`, () => this.sendHero(lane(), 0), 'send-hero'),
+      this.makeCard(`Send ${heroes[1].short}`, () => this.sendHero(lane(), 1), 'send-hero'),
+    ];
     this.update();
+  }
+
+  /** Un erou al jucătorului a pornit pe culoarul spre baza `lane` (din evenimentul `hero`), ca să scrie pe card unde e. */
+  heroSent(hero: HeroIndex, lane: number): void {
+    this.heroLanes[hero] = lane;
   }
 
   select(b: FortressBuilding): void {
     this.building = b;
-    this.heroArmedAt = -Infinity;
+    this.heroArmedAt = [-Infinity, -Infinity];
     this.update();
     this.actions.selected(b);
   }
@@ -183,7 +199,7 @@ export class FortressPanel {
     const show = (cards: { card: Card }[], visible: boolean) => cards.forEach(({ card }) => card.el.classList.toggle('hidden', !visible));
     show(this.castleCards, alive && lane === undefined);
     show(this.barracksCards, alive && standing);
-    show([{ card: this.heroCard }], alive && standing);
+    show(this.heroCards.map((card) => ({ card })), alive && standing);
     show([{ card: this.rebuildCard }], alive && lane !== undefined && !standing);
     $('fort-fallen').classList.toggle('hidden', alive);
     if (!alive) return;
@@ -192,22 +208,7 @@ export class FortressPanel {
     if (lane === undefined) return;
 
     if (standing) {
-      const cost = sim.heroCost(slot);
-      const wait = sim.heroCooldown(slot) ?? 0;
-      const canBuy = cost !== null && gold >= cost;
-      const armed = canBuy && wait > 0 && this.heroArmed();
-      this.heroCard.el.classList.toggle('armed', armed);
-      // Cât se așteaptă după moartea lui, prețul scade live: 450 + 10 g pentru fiecare secundă de pe card. Cele două
-      // variante: plătești acum prețul mare, sau 450 când se termină așteptarea.
-      const waiting = armed
-        ? `Press again to pay ${cost} g`
-        : `${canBuy ? 'Skip the wait, or' : 'Not enough gold ·'} ${HERO.cost} g in ${Math.ceil(wait)}s`;
-      this.heroCard.show(
-        `${cost ?? HERO.cost} g`,
-        sim.heroOf(slot) ? 'Already on the battlefield' : wait > 0 ? waiting : `Down the ${laneName(slot, lane).toLowerCase()} lane`,
-        this.heroRules,
-        canBuy,
-      );
+      for (const i of HERO_INDEXES) this.updateHeroCard(i, lane);
       return;
     }
     const cost = sim.rebuildCost(slot, lane);
@@ -269,24 +270,46 @@ export class FortressPanel {
     setText(el.lastElementChild!, ` (${me.civ.name} only): ${describeSpecialty(me.civ)} ${specialtyNow(me)}`.trimEnd());
   }
 
-  /** „Send hero” așteaptă confirmarea (a doua apăsare). */
-  private heroArmed(): boolean {
-    return performance.now() < this.heroArmedAt + CONFIRM_MS;
+  /** Cardul unui erou la baraca de pe culoarul spre `lane`: prețul, unde e eroul sau cât mai e de așteptat. */
+  private updateHeroCard(hero: HeroIndex, lane: number): void {
+    const { sim, slot } = this;
+    const me = sim.players[slot];
+    const def = me.civ.heroes[hero];
+    const { level } = me.heroes[hero];
+    const cost = sim.heroCost(slot, hero);
+    const wait = sim.heroCooldown(slot, hero) ?? 0;
+    const canBuy = cost !== null && me.gold >= cost;
+    const armed = canBuy && wait > 0 && this.heroArmed(hero);
+    this.heroCards[hero].el.classList.toggle('armed', armed);
+    // Cât se așteaptă după moartea lui, prețul scade live: 450 + 10 g pentru fiecare secundă de pe card. Cele două
+    // variante: plătești acum prețul mare, sau 450 când se termină așteptarea.
+    const waiting = armed
+      ? `Press again to pay ${cost} g`
+      : `${canBuy ? 'Skip the wait, or' : 'Not enough gold ·'} ${HERO.cost} g in ${Math.ceil(wait)}s`;
+    const sentTo = this.heroLanes[hero];
+    const onMap = `Lv ${level} · ${sentTo !== null && laneTargets(slot).includes(sentTo) ? `on the ${laneName(slot, sentTo).toLowerCase()} lane` : 'on the battlefield'}`;
+    const ready = `Lv ${level} ${CLASS_NAMES[def.stats.unitClass].toLowerCase()} · down the ${laneName(slot, lane).toLowerCase()} lane`;
+    this.heroCards[hero].show(`${cost ?? HERO.cost} g`, sim.heroOf(slot, hero) ? onMap : wait > 0 ? waiting : ready, this.heroRules(hero), canBuy);
   }
 
-  /** „Send hero”: peste prețul obișnuit (eroul e adus înapoi mai devreme), prima apăsare doar cere confirmarea. */
-  private sendHero(lane: number): void {
-    const cost = this.sim.heroCost(this.slot);
+  /** Cardul eroului așteaptă confirmarea (a doua apăsare). */
+  private heroArmed(hero: HeroIndex): boolean {
+    return performance.now() < this.heroArmedAt[hero] + CONFIRM_MS;
+  }
+
+  /** Cardul unui erou: peste prețul obișnuit (eroul e adus înapoi mai devreme), prima apăsare doar cere confirmarea. */
+  private sendHero(lane: number, hero: HeroIndex): void {
+    const cost = this.sim.heroCost(this.slot, hero);
     if (cost !== null && cost > HERO.cost) {
-      if (!this.heroArmed()) {
-        this.heroArmedAt = performance.now();
+      if (!this.heroArmed(hero)) {
+        this.heroArmedAt[hero] = performance.now();
         this.update();
         return;
       }
-      if (performance.now() < this.heroArmedAt + CONFIRM_DELAY_MS) return;
+      if (performance.now() < this.heroArmedAt[hero] + CONFIRM_DELAY_MS) return;
     }
-    this.heroArmedAt = -Infinity;
-    this.actions.sendHero(lane);
+    this.heroArmedAt[hero] = -Infinity;
+    this.actions.sendHero(lane, hero);
   }
 
   private makeCard(name: string, onClick: () => void, className = ''): Card {

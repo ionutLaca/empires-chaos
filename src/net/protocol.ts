@@ -1,10 +1,10 @@
 // Mesajele schimbate între browser și serverul de multiplayer, plus „fotografia” stării meciului
 // pe care serverul o trimite de 9 ori pe secundă. Fișierul e folosit și de server, și de client.
 
-import { CIV_BY_ID, UNIT_KINDS, type CivId } from '../game/civs';
+import { CIV_BY_ID, UNIT_KINDS, type CivId, type HeroIndex } from '../game/civs';
 import { UPGRADE_BY_ID, type CastleLevels, type UpgradeId } from '../game/economy';
 import { FORMATION_PICKS, type FormationId, type FormationPick } from '../game/formations';
-import type { Building, FormationChoice, PlayerStats, SimEvent, Simulation, SpellCast, StatsSample } from '../game/sim';
+import type { Building, FormationChoice, HeroState, PlayerStats, SimEvent, Simulation, SpellCast, StatsSample } from '../game/sim';
 
 /** Câți jucători are un meci. */
 export const ROOM_SIZE = 4;
@@ -15,7 +15,7 @@ export const MP_PATH = '/mp';
  * unei unități se trimite ca număr din listă) sau PACE (config.ts): un tab deschis dinainte de publicare ar desena alte
  * unități decât cele trimise ori ar merge în alt ritm, așa că serverul îl roagă să reîncarce pagina.
  */
-export const MP_VERSION = '?v=7';
+export const MP_VERSION = '?v=8';
 /** La câți pași de simulare (1/30 s de joc) trimite serverul o stare nouă: 2 = de 9 ori pe secundă, cu PACE din config.ts. */
 export const SNAPSHOT_EVERY = 2;
 /** La câte secunde (din timpul jocului) se trimit și statisticile jucătorilor (pentru grafice, ecranul final și „i”-ul specialității). */
@@ -65,8 +65,8 @@ export type ClientMsg =
   | { t: 'reinforce' }
   /** Abilitatea castelului („Castle Wrath”). */
   | { t: 'wrath' }
-  /** Cumpără eroul și îl trimite pe culoarul spre baza `lane`. */
-  | { t: 'hero'; lane: number }
+  /** Cumpără eroul `hero` (0 sau 1, din civ.heroes) și îl trimite pe culoarul spre baza `lane`. */
+  | { t: 'hero'; lane: number; hero: HeroIndex }
   /** Alegerea de la evenimentul formațiilor: o formație sau aurul. */
   | { t: 'formation'; pick: FormationPick };
 
@@ -78,6 +78,19 @@ export type ServerMsg =
 
 // ------------------------------------------------------------------ starea meciului
 
+/** Unul dintre cei doi eroi ai unui jucător (vezi HeroState din sim.ts). */
+export interface HeroSnap {
+  /** Când poate fi cumpărat din nou cu prețul obișnuit (timpul jocului). */
+  ready: number;
+  /** De câte ori a fost cumpărat. */
+  bought: number;
+  /** Nivelul și experiența spre nivelul următor (în puncte întregi, cum se și afișează). */
+  level: number;
+  xp: number;
+}
+
+const heroSnap = (h: HeroState): HeroSnap => ({ ready: r2(h.readyAt), bought: h.bought, level: h.level, xp: Math.floor(h.xp) });
+
 export interface PlayerSnap {
   gold: number;
   /** Upgrade-urile castelului (cele ale barăcilor sunt în `barracks`). */
@@ -88,12 +101,8 @@ export interface PlayerSnap {
   /** Când poate fi folosită din nou abilitatea castelului (timpul jocului). */
   wrath: number;
   reinfReady: number;
-  /** Când poate fi cumpărat din nou eroul (timpul jocului) și de câte ori a fost cumpărat. */
-  hero: number;
-  heroes: number;
-  /** Nivelul eroului și experiența spre nivelul următor (în puncte întregi, cum se și afișează). */
-  heroLevel: number;
-  heroXp: number;
+  /** Cei doi eroi, în ordinea din civ.heroes. */
+  heroes: [HeroSnap, HeroSnap];
   /** Nivelul monumentului (0 = nu are). */
   monument: number;
   /** Formația aleasă la evenimentul formațiilor (null = fără). */
@@ -203,10 +212,7 @@ export function encodeSnapshot(
       reinf: p.reinforcements,
       reinfReady: r2(p.reinforceReadyAt),
       wrath: r2(p.wrathReadyAt),
-      hero: r2(p.heroReadyAt),
-      heroes: p.heroesBought,
-      heroLevel: p.heroLevel,
-      heroXp: Math.floor(p.heroXp),
+      heroes: [heroSnap(p.heroes[0]), heroSnap(p.heroes[1])],
       monument: p.monument,
       formation: p.formation,
       ...(withStats ? { stats: { ...p.stats, unitsTrained: { ...p.stats.unitsTrained } } } : {}),
@@ -247,10 +253,7 @@ export function applyPlayers(sim: Simulation, snap: Snapshot): void {
     p.reinforcements = ps.reinf;
     p.reinforceReadyAt = ps.reinfReady;
     p.wrathReadyAt = ps.wrath;
-    p.heroReadyAt = ps.hero;
-    p.heroesBought = ps.heroes;
-    p.heroLevel = ps.heroLevel;
-    p.heroXp = ps.heroXp;
+    ps.heroes.forEach((h, i) => Object.assign(p.heroes[i], { readyAt: h.ready, bought: h.bought, level: h.level, xp: h.xp }));
     p.monument = ps.monument;
     p.formation = ps.formation;
     if (ps.stats) p.stats = ps.stats;

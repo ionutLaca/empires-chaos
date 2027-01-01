@@ -219,7 +219,9 @@ describe('server security', { timeout: 20_000 }, () => {
     const started = (await a.next('start')) as Extract<ServerMsg, { t: 'start' }>;
     expect(started.civs.every((c) => ['romani', 'daci', 'egipteni', 'vikingi'].includes(c))).toBe(true);
     for (const id of ['toString', '__proto__', 'constructor', 'hasOwnProperty', null, 7]) a.send({ t: 'buy', id });
-    for (const lane of [99, -1, 1.5, '2', null]) a.send({ t: 'hero', lane });
+    for (const lane of [99, -1, 1.5, '2', null]) a.send({ t: 'hero', lane, hero: 0 });
+    // Un erou care nu există (al treilea, un text, un obiect) nu se cumpără și nu oprește meciul.
+    for (const hero of [2, -1, 0.5, '1', null, '__proto__', { length: 1 }]) a.send({ t: 'hero', lane: 1, hero });
     a.send({ t: 'formation', pick: '__proto__' });
     await sleep(500);
 

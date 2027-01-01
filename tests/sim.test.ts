@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CIVS, MAX_UNIT_HP, PLAYABLE_CIVS, UNIT_KINDS, WAVE_KINDS, pickCivs, type CivId, type UnitKind } from '../src/game/civs';
+import { CIVS, MAX_UNIT_HP, PLAYABLE_CIVS, UNIT_KINDS, WAVE_KINDS, isRangedUnit, pickCivs, type CivId, type UnitKind } from '../src/game/civs';
 import { COUNTERS, STRONG, WEAK, counterMultiplier, strongAgainst, weakAgainst } from '../src/game/counters';
 import { BARRACKS, BASE, BUILDING_DAMAGE_BY_CLASS, CASTLE, CASTLE_WRATH, LANE_WIDTH, MAP_MARGIN, MONUMENT, REINFORCEMENTS, SIM_DT, TOWER, WAVE_INTERVAL, WORLD_SIZE, waveComposition } from '../src/game/config';
 import { ECONOMY, EFFECTS, LEVY_ORDER, UPGRADES, UPGRADE_BY_ID, type BarracksUpgradeId, type CastleLevels } from '../src/game/economy';
@@ -993,14 +993,14 @@ describe('barăcile', () => {
     const me = sim.players[HUMAN];
     me.gold = 10_000;
     razeBarracks(sim, HUMAN, 3);
-    expect(sim.buyHero(HUMAN, 3)).toBe(false);
+    expect(sim.buyHero(HUMAN, 3, 0)).toBe(false);
     expect(sim.rebuild(HUMAN, 3)).toBe(true);
-    expect(sim.buyHero(HUMAN, 3)).toBe(false);
+    expect(sim.buyHero(HUMAN, 3, 0)).toBe(false);
     expect(me.gold).toBe(10_000 - BARRACKS.rebuildCost);
-    expect(sim.heroOf(HUMAN)).toBeUndefined();
+    expect(sim.heroOf(HUMAN, 0)).toBeUndefined();
     run(sim, BARRACKS.rebuildTime + 0.1);
-    expect(sim.buyHero(HUMAN, 3)).toBe(true);
-    expect(sim.heroOf(HUMAN)!.targetBase).toBe(3);
+    expect(sim.buyHero(HUMAN, 3, 0)).toBe(true);
+    expect(sim.heroOf(HUMAN, 0)!.targetBase).toBe(3);
   });
 
   it('cine ajunge de pe alt culoar pe unul cu baraca distrusă merge mai departe pe el, și eroul', () => {
@@ -1257,7 +1257,7 @@ describe('barăcile', () => {
         expect(sim.rebuild(0, lane)).toBe(true);
       }
       run(sim, 3);
-      const hero = sim.heroOf(0);
+      const hero = sim.heroOf(0, 0);
       if (ruined.length === 3) expect(hero).toBeUndefined();
       else expect([2, 3]).toContain(hero!.targetBase);
       expect(sim.players[0].levels.attack, `${ruined}`).toBeGreaterThan(0);
@@ -1623,8 +1623,8 @@ describe('eroii', () => {
   /** Toată experiența strânsă de eroul unui jucător: nivelele trecute plus cea spre nivelul următor. */
   const totalXp = (sim: Simulation, slot: number) => {
     const p = sim.players[slot];
-    let total = p.heroXp;
-    for (let l = 1; l < p.heroLevel; l++) total += heroXpToNext(l);
+    let total = p.heroes[0].xp;
+    for (let l = 1; l < p.heroes[0].level; l++) total += heroXpToNext(l);
     return total;
   };
   /** Clar în raza din care eroul primește experiență de la armata lui, respectiv clar în afara ei. */
@@ -1649,13 +1649,17 @@ describe('eroii', () => {
     return totalXp(sim, 0) - before;
   };
 
-  it('fiecare civilizație are un erou cu o aură și două abilități', () => {
+  it('fiecare civilizație are doi eroi, fiecare cu o aură și două abilități', () => {
     for (const civ of CIVS) {
-      expect(civ.hero).toBe(HEROES[civ.id]);
+      expect(civ.heroes).toBe(HEROES[civ.id]);
+      expect(civ.units.hero).toBe(civ.heroes[0].stats);
+      expect(civ.units.hero2).toBe(civ.heroes[1].stats);
       expect(civ.units.hero.kind).toBe('hero');
-      expect(civ.hero.abilities).toHaveLength(2);
+      expect(civ.units.hero2.kind).toBe('hero2');
+      for (const h of civ.heroes) expect(h.abilities).toHaveLength(2);
     }
-    expect(new Set(PLAYABLE_CIVS.map((c) => c.hero.name)).size).toBe(PLAYABLE_CIVS.length);
+    const names = PLAYABLE_CIVS.flatMap((c) => c.heroes.map((h) => h.short));
+    expect(new Set(names).size).toBe(names.length);
   });
 
   it('se cumpără cu aur, pleacă pe culoarul ales; cât trăiește nu se poate cumpăra altul, iar așteptarea pornește la moarte', () => {
@@ -1663,38 +1667,38 @@ describe('eroii', () => {
     const p = sim.players[0];
     // Calculatoarele atacă baza, iar la o baracă distrusă nu se poate trimite erou: barăcile trebuie să țină până la capăt.
     for (const b of p.barracks) b.hp = b.maxHp = 1e9;
-    expect(sim.buyHero(0, 1)).toBe(false); // aur insuficient
+    expect(sim.buyHero(0, 1, 0)).toBe(false); // aur insuficient
     p.gold = 2000;
-    expect(sim.buyHero(0, 0)).toBe(false); // nu e un culoar al bazei 0
-    expect(sim.buyHero(0, 2)).toBe(true);
+    expect(sim.buyHero(0, 0, 0)).toBe(false); // nu e un culoar al bazei 0
+    expect(sim.buyHero(0, 2, 0)).toBe(true);
     expect(p.gold).toBe(2000 - HERO.cost);
-    const hero = sim.heroOf(0)!;
+    const hero = sim.heroOf(0, 0)!;
     expect(hero.stats.name).toBe('Julius Caesar');
     expect(hero.targetBase).toBe(2);
-    expect(sim.takeEvents()).toContainEqual({ type: 'hero', slot: 0, lane: 2 });
+    expect(sim.takeEvents()).toContainEqual({ type: 'hero', slot: 0, hero: 0, lane: 2 });
     // Un singur erou odată: cât e în viață nu se poate cumpăra altul, dar nici nu curge vreo așteptare.
-    expect(sim.heroCost(0)).toBeNull();
+    expect(sim.heroCost(0, 0)).toBeNull();
     hero.buffs.push({ damageTaken: 0, until: 1e9 }); // să supraviețuiască sigur un minut
     run(sim, 60);
-    expect(sim.heroOf(0)).toBe(hero);
-    expect(sim.heroCooldown(0)).toBe(0);
-    expect(sim.heroCost(0)).toBeNull();
-    expect(sim.buyHero(0, 1)).toBe(false);
+    expect(sim.heroOf(0, 0)).toBe(hero);
+    expect(sim.heroCooldown(0, 0)).toBe(0);
+    expect(sim.heroCost(0, 0)).toBeNull();
+    expect(sim.buyHero(0, 1, 0)).toBe(false);
     // Așteptarea pornește abia când moare (și depinde de nivelul eroului).
     hero.hp = 0;
     hero.alive = false;
     run(sim, 0.1);
-    const wait = heroRespawnTime(p.heroLevel);
-    expect(sim.heroCooldown(0)).toBeGreaterThan(wait - 1);
-    expect(sim.heroCooldown(0)).toBeLessThanOrEqual(wait);
+    const wait = heroRespawnTime(p.heroes[0].level);
+    expect(sim.heroCooldown(0, 0)).toBeGreaterThan(wait - 1);
+    expect(sim.heroCooldown(0, 0)).toBeLessThanOrEqual(wait);
     // Cât se așteaptă, eroul costă mai mult (vezi testul următor): cu doar prețul obișnuit, nu se poate cumpăra.
     p.gold = HERO.cost;
-    expect(sim.buyHero(0, 1)).toBe(false);
+    expect(sim.buyHero(0, 1, 0)).toBe(false);
     run(sim, wait);
-    expect(sim.buyHero(0, 1)).toBe(true);
+    expect(sim.buyHero(0, 1, 0)).toBe(true);
     // Merge spre culoarul din dreapta (prin colț), nu prin centru.
     run(sim, 3);
-    expect(sim.heroOf(0)!.x).toBeGreaterThan(sim.players[0].castle.x + 30);
+    expect(sim.heroOf(0, 0)!.x).toBeGreaterThan(sim.players[0].castle.x + 30);
   });
 
   it('eroul mort poate fi adus înapoi mai devreme, pe aur: 10 g pentru fiecare secundă rămasă; plata încheie așteptarea', () => {
@@ -1702,38 +1706,38 @@ describe('eroii', () => {
     sim.nextWaveAt = Infinity;
     const p = sim.players[0];
     for (const b of p.barracks) b.hp = b.maxHp = 1e9;
-    p.heroLevel = 10;
+    p.heroes[0].level = 10;
     p.gold = 10_000;
-    expect(sim.heroCost(0)).toBe(HERO.cost); // fără așteptare, prețul obișnuit
-    expect(sim.buyHero(0, 1)).toBe(true);
+    expect(sim.heroCost(0, 0)).toBe(HERO.cost); // fără așteptare, prețul obișnuit
+    expect(sim.buyHero(0, 1, 0)).toBe(true);
     const kill = () => {
-      const h = sim.heroOf(0)!;
+      const h = sim.heroOf(0, 0)!;
       h.hp = 0;
       h.alive = false;
       run(sim, 0.1);
     };
     kill();
-    const wait = sim.heroCooldown(0)!;
+    const wait = sim.heroCooldown(0, 0)!;
     expect(wait).toBeGreaterThan(heroRespawnTime(10) - 1);
-    const first = sim.heroCost(0)!;
+    const first = sim.heroCost(0, 0)!;
     expect(first).toBe(HERO.cost + HERO.revivePerSecond * Math.ceil(wait));
     expect(heroPrice(heroRespawnTime(10))).toBe(1400);
     // Scade pe măsură ce trece timpul.
     run(sim, 20);
-    const price = sim.heroCost(0)!;
-    expect(price).toBe(heroPrice(sim.heroCooldown(0)!));
+    const price = sim.heroCost(0, 0)!;
+    expect(price).toBe(heroPrice(sim.heroCooldown(0, 0)!));
     expect(price).toBeLessThan(first - 18 * HERO.revivePerSecond);
     // Fără destul aur nu merge; cu el, eroul iese imediat și costă exact cât scrie.
     p.gold = price - 1;
-    expect(sim.buyHero(0, 1)).toBe(false);
+    expect(sim.buyHero(0, 1, 0)).toBe(false);
     p.gold = price;
-    expect(sim.buyHero(0, 1)).toBe(true);
+    expect(sim.buyHero(0, 1, 0)).toBe(true);
     expect(p.gold).toBe(0);
     expect(p.stats.goldOnHeroes).toBe(HERO.cost + price);
-    expect(sim.heroCooldown(0)).toBe(0);
+    expect(sim.heroCooldown(0, 0)).toBe(0);
     // Așteptarea plătită s-a încheiat: dacă moare din nou, începe una nouă, întreagă.
     kill();
-    expect(sim.heroCooldown(0)).toBeGreaterThan(heroRespawnTime(10) - 1);
+    expect(sim.heroCooldown(0, 0)).toBeGreaterThan(heroRespawnTime(10) - 1);
   });
 
   it('mort și adus înapoi în același pas (de exemplu după Castle Wrath), eroul plătește așteptarea o dată și nu pornește alta', () => {
@@ -1753,11 +1757,11 @@ describe('eroii', () => {
       expect(old.alive).toBe(false);
       // Cadavrul e încă în listă până la curățenia de la finalul pasului; eroul se cumpără înainte de ea.
       p.gold = 10_000;
-      expect(sim.buyHero(0, 1), how).toBe(true);
-      expect(p.gold, how).toBe(10_000 - heroPrice(heroRespawnTime(p.heroLevel)));
+      expect(sim.buyHero(0, 1, 0), how).toBe(true);
+      expect(p.gold, how).toBe(10_000 - heroPrice(heroRespawnTime(p.heroes[0].level)));
       run(sim, 0.1);
-      expect(sim.heroOf(0), how).toBeDefined();
-      expect(sim.heroCooldown(0), how).toBe(0);
+      expect(sim.heroOf(0, 0), how).toBeDefined();
+      expect(sim.heroCooldown(0, 0), how).toBe(0);
     }
   });
 
@@ -1769,33 +1773,34 @@ describe('eroii', () => {
       if (u.at === 'castle') p.levels[u.id as keyof CastleLevels] = u.maxLevel;
       else for (const b of p.barracks) b.levels[u.id as BarracksUpgradeId] = u.maxLevel;
     }
-    p.heroReadyAt = sim.time + 80; // eroul lui a căzut de curând
+    p.heroes[0].readyAt = sim.time + 80; // eroul lui a căzut de curând
     p.gold = 5000;
     run(sim, 2);
-    expect(sim.heroOf(1)).toBeDefined();
+    expect(sim.heroOf(1, 0)).toBeDefined();
     expect(p.stats.goldOnHeroes).toBeGreaterThan(HERO.cost);
-    expect(sim.heroCooldown(1)).toBe(0);
+    expect(sim.heroCooldown(1, 0)).toBe(0);
   });
 
   it('cât mai are upgrade-uri de cumpărat, calculatorul așteaptă eroul; la un atac mare plătește să-l aducă mai devreme', () => {
     // Fără atac: aurul merge pe upgrade-uri, eroul rămâne mort.
     const calm = human0();
     calm.nextWaveAt = Infinity;
-    calm.players[1].heroReadyAt = calm.time + 80;
+    calm.players[1].heroes[0].readyAt = calm.time + 80;
     calm.players[1].gold = 5000;
     run(calm, 2);
-    expect(calm.heroOf(1)).toBeUndefined();
+    expect(calm.heroOf(1, 0)).toBeUndefined();
     expect(calm.players[1].stats.goldOnHeroes).toBe(0);
     // Un atac mare la cetate (Castle Wrath încă nu e gata la începutul meciului): eroul iese pe loc, pe aur.
     const sim = new Simulation({ civs: CIVS4, humanSlot: -1, seed: 21 });
     sim.nextWaveAt = Infinity;
     const p = sim.players[0];
-    p.heroReadyAt = sim.time + 80;
+    // Amândoi eroii au căzut de curând (altfel l-ar trimite pe cel gata, cu prețul obișnuit).
+    for (const h of p.heroes) h.readyAt = sim.time + 80;
     p.gold = 5000;
     const c = p.castle;
     for (let i = 0; i < 14; i++) sim.spawnUnit(1, 'melee', c.x - 130 + i * 20, c.y + 160);
     run(sim, 1.5);
-    expect(sim.heroOf(0)).toBeDefined();
+    expect(sim.heroOf(0, 0) ?? sim.heroOf(0, 1)).toBeDefined();
     expect(p.stats.goldOnHeroes).toBeGreaterThan(HERO.cost);
   });
 
@@ -1851,25 +1856,25 @@ describe('eroii', () => {
     const hero = sim.spawnUnit(0, 'hero', MID, MID);
     hero.abilityReadyAt = [1e9, 1e9];
     const ally = sim.spawnUnit(0, 'melee', MID - 30, MID);
-    expect(p.heroLevel).toBe(1);
+    expect(p.heroes[0].level).toBe(1);
     // Experiență cât aurul victimei, doar pentru lovitura de grație dată de erou.
     const enemy = sim.spawnUnit(1, 'melee', MID + 14, MID);
     enemy.hp = 1;
     hero.retargetIn = 0;
     run(sim, 2);
     expect(enemy.alive).toBe(false);
-    expect(p.heroXp).toBe(enemy.stats.bounty);
+    expect(p.heroes[0].xp).toBe(enemy.stats.bounty);
     // Încă o victimă, chiar la limita nivelului: eroul trece la nivelul 2.
-    p.heroXp = heroXpToNext(1) - 1;
+    p.heroes[0].xp = heroXpToNext(1) - 1;
     const hp = hero.hp;
     const enemy2 = sim.spawnUnit(1, 'melee', MID + 14, MID);
     enemy2.hp = 1;
     hero.retargetIn = 0;
     run(sim, 2);
     expect(enemy2.alive).toBe(false);
-    expect(p.heroLevel).toBe(2);
-    expect(p.heroXp).toBe(enemy2.stats.bounty - 1);
-    expect(sim.takeEvents()).toContainEqual({ type: 'heroLevel', slot: 0, level: 2 });
+    expect(p.heroes[0].level).toBe(2);
+    expect(p.heroes[0].xp).toBe(enemy2.stats.bounty - 1);
+    expect(sim.takeEvents()).toContainEqual({ type: 'heroLevel', slot: 0, hero: 0, level: 2 });
     expect(hero.maxHp).toBeCloseTo(hero.stats.hp * (1 + HERO_LEVELS.hpPerLevel));
     expect(hero.hp).toBeGreaterThan(hp);
     // Daune: +8% pe nivel; aura (+15% daune) crește cu 10% pe nivel.
@@ -1877,16 +1882,16 @@ describe('eroii', () => {
     ally.y = hero.y;
     sim.step(SIM_DT);
     const aura = 1 + 0.15 * (1 + HERO_LEVELS.powerPerLevel);
-    expect(sim.heroAura(0).damageMult).toBeCloseTo(aura);
+    expect(sim.heroAura(0, 0).damageMult).toBeCloseTo(aura);
     expect(sim.unitDamage(ally)).toBeCloseTo(ally.stats.damage * aura);
     expect(sim.unitDamage(hero)).toBeCloseTo(hero.stats.damage * aura * heroDamageFactor(2));
     // Nu există nivel maxim.
-    p.heroXp = 1e6;
+    p.heroes[0].xp = 1e6;
     const enemy3 = sim.spawnUnit(1, 'melee', MID + 14, MID);
     enemy3.hp = 1;
     hero.retargetIn = 0;
     run(sim, 2);
-    expect(p.heroLevel).toBeGreaterThan(50);
+    expect(p.heroes[0].level).toBeGreaterThan(50);
   });
 
   it('turnurile și castelele dau și ele experiență eroului', () => {
@@ -1900,7 +1905,7 @@ describe('eroii', () => {
     run(sim, 2);
     expect(t.alive).toBe(false);
     // Toată experiența strânsă e exact recompensa turnului.
-    expect(p.heroLevel).toBeGreaterThan(1);
+    expect(p.heroes[0].level).toBeGreaterThan(1);
     expect(totalXp(sim, 0)).toBe(ECONOMY.towerBounty);
   });
 
@@ -1987,7 +1992,7 @@ describe('eroii', () => {
   it('ce ucide el însuși rămâne experiență întreagă, chiar dacă lovește mai departe de raza aceea', () => {
     // Ramesses al II-lea: „Rain of Arrows” lovește un grup de inamici aflat mai departe decât allyXpRange.
     const sim = new Simulation({ civs: ['egipteni', 'romani', 'daci', 'vikingi'], humanSlot: 0, seed: 3, formationEvent: 'off' });
-    const volley = HEROES.egipteni.abilities[0];
+    const volley = HEROES.egipteni[0].abilities[0];
     if (volley.type !== 'volley') throw new Error('prima abilitate a lui Ramesses nu mai e o ploaie de săgeți');
     const hero = sim.spawnUnit(0, 'hero', MID, MID);
     hero.abilityReadyAt = [0, 1e9];
@@ -2015,17 +2020,17 @@ describe('eroii', () => {
     const sim = human0();
     const p = sim.players[0];
     p.gold = 5000;
-    p.heroLevel = 6;
-    expect(sim.buyHero(0, 1)).toBe(true);
-    const hero = sim.heroOf(0)!;
+    p.heroes[0].level = 6;
+    expect(sim.buyHero(0, 1, 0)).toBe(true);
+    const hero = sim.heroOf(0, 0)!;
     expect(hero.maxHp).toBeCloseTo(hero.stats.hp * heroHpFactor(6));
     expect(hero.hp).toBeCloseTo(hero.maxHp);
     hero.hp = 0;
     hero.alive = false;
     run(sim, 0.1);
-    expect(p.heroLevel).toBe(6);
+    expect(p.heroes[0].level).toBe(6);
     expect(heroRespawnTime(6)).toBeGreaterThan(heroRespawnTime(1));
-    expect(sim.heroCooldown(0)).toBeGreaterThan(heroRespawnTime(6) - 1);
+    expect(sim.heroCooldown(0, 0)).toBeGreaterThan(heroRespawnTime(6) - 1);
   });
 
   it('abilitățile se întăresc cu nivelul, iar reducerea daunelor primite are o limită', () => {
@@ -2037,7 +2042,7 @@ describe('eroii', () => {
     // Nova lui Decebalus: la nivelul 11 (putere ×2) face de două ori mai multe daune.
     const novaDamage = (level: number) => {
       const sim = new Simulation({ civs: ['daci', 'romani', 'egipteni', 'vikingi'], humanSlot: 0, seed: 3, formationEvent: 'off' });
-      sim.players[0].heroLevel = level;
+      sim.players[0].heroes[0].level = level;
       const hero = sim.spawnUnit(0, 'hero', MID, MID);
       hero.abilityReadyAt = [0, 1e9];
       hero.cooldown = 1e9;
@@ -2090,7 +2095,7 @@ describe('eroii', () => {
     expect(sim.castWrath(0)).toBe(true);
     expect([strong.alive, weak.alive, soldier.alive]).toEqual([true, false, false]);
     // Doar eroul care a scăpat; cel slăbit intră la „killed”, ca soldatul.
-    expect(sim.takeEvents()).toContainEqual({ type: 'wrath', slot: 0, killed: 2, survivors: [1] });
+    expect(sim.takeEvents()).toContainEqual({ type: 'wrath', slot: 0, killed: 2, survivors: [{ slot: 1, hero: 0 }] });
   });
 
   it('daunele Castle Wrath pentru eroi sunt viața celei mai rezistente unități obișnuite (fără Atlanteans)', () => {
@@ -2103,9 +2108,211 @@ describe('eroii', () => {
   it('calculatorul cumpără eroul în timpul meciului', () => {
     const sim = new Simulation({ civs: CIVS4, humanSlot: -1, seed: 8 });
     run(sim, 240);
-    expect(sim.players.some((p) => p.heroesBought > 0)).toBe(true);
+    expect(sim.players.some((p) => p.heroes[0].bought > 0)).toBe(true);
     // 4 minute de joc durează aproape 5 secunde (limita implicită a unui test), deci îi dăm mai mult timp.
   }, 60_000);
+});
+
+describe('doi eroi pe imperiu', () => {
+  const human0 = (civs: CivId[] = CIVS4) => new Simulation({ civs, humanSlot: 0, seed: 5, formationEvent: 'off' });
+  const run = (sim: Simulation, seconds: number) => {
+    for (let i = 0; i < seconds / SIM_DT; i++) sim.step(SIM_DT);
+  };
+  /** Experiența strânsă de eroul `hero` al unui jucător: nivelele trecute plus cea spre nivelul următor. */
+  const totalXp = (sim: Simulation, slot: number, hero: 0 | 1) => {
+    const h = sim.players[slot].heroes[hero];
+    let total = h.xp;
+    for (let l = 1; l < h.level; l++) total += heroXpToNext(l);
+    return total;
+  };
+  /** Un erou care stă pe loc și nu atacă singur (retargetIn 0 îl pornește). */
+  const still = (sim: Simulation, slot: number, kind: UnitKind, x: number, y: number) => {
+    const u = sim.spawnUnit(slot, kind, x, y);
+    u.path = [];
+    u.retargetIn = 1e9;
+    u.abilityReadyAt = [1e9, 1e9];
+    return u;
+  };
+
+  it('al doilea erou e de alt fel decât primul și e desenat ca o unitate a imperiului', () => {
+    for (const civ of PLAYABLE_CIVS) {
+      const [first, second] = civ.heroes;
+      expect(second.stats.unitClass).not.toBe(first.stats.unitClass);
+      expect(first.lookLike).toBeUndefined();
+      expect(WAVE_KINDS).toContain(second.lookLike);
+      // Modelul simplu (grafica clasică) e același cu al unității al cărei model realist îl folosește.
+      expect(civ.units[second.lookLike!].model).toBe(second.stats.model);
+    }
+    const second = (id: CivId) => CIVS.find((c) => c.id === id)!.heroes[1].stats;
+    expect([second('romani').unitClass, second('daci').unitClass, second('egipteni').unitClass, second('vikingi').unitClass]).toEqual([
+      'siege',
+      'cavalry',
+      'priest',
+      'archer',
+    ]);
+    // Cei care trag de departe stau în spate, ca arcașii; Burebista, călare, luptă de aproape, ca primii eroi.
+    const sim = human0();
+    const kinds = (id: CivId) => CIVS.find((c) => c.id === id)!;
+    expect(isRangedUnit({ kind: 'hero2', stats: second('romani') })).toBe(true);
+    expect(isRangedUnit({ kind: 'hero2', stats: second('egipteni') })).toBe(true);
+    expect(isRangedUnit({ kind: 'hero2', stats: second('vikingi') })).toBe(true);
+    expect(isRangedUnit({ kind: 'hero2', stats: second('daci') })).toBe(false);
+    for (const civ of PLAYABLE_CIVS) expect(isRangedUnit({ kind: 'hero', stats: kinds(civ.id).units.hero })).toBe(false);
+    expect(sim.players[0].heroes).toHaveLength(2);
+  });
+
+  it('amândoi eroii pot fi pe hartă deodată, chiar pe același culoar, fiecare cu prețul și așteptarea lui', () => {
+    const sim = human0();
+    const p = sim.players[0];
+    for (const b of p.barracks) b.hp = b.maxHp = 1e9;
+    p.gold = 2000;
+    expect(sim.buyHero(0, 2, 0)).toBe(true);
+    // Primul e pe hartă; al doilea se cumpără în continuare cu prețul obișnuit.
+    expect(sim.heroCost(0, 0)).toBeNull();
+    expect(sim.heroCost(0, 1)).toBe(HERO.cost);
+    expect(sim.buyHero(0, 2, 1)).toBe(true);
+    expect(p.gold).toBe(2000 - 2 * HERO.cost);
+    const first = sim.heroOf(0, 0)!;
+    const second = sim.heroOf(0, 1)!;
+    expect(second).not.toBe(first);
+    expect([first.kind, second.kind]).toEqual(['hero', 'hero2']);
+    expect(second.stats.name).toBe('Vitruvius');
+    expect([first.targetBase, second.targetBase]).toEqual([2, 2]);
+    expect(sim.takeEvents()).toEqual(
+      expect.arrayContaining([
+        { type: 'hero', slot: 0, hero: 0, lane: 2 },
+        { type: 'hero', slot: 0, hero: 1, lane: 2 },
+      ]),
+    );
+    // Nu se cumpără de două ori același erou și nu există un al treilea.
+    expect(sim.buyHero(0, 1, 1)).toBe(false);
+    expect(sim.buyHero(0, 1, 2 as 0)).toBe(false);
+    expect(sim.buyHero(0, 1, -1 as 0)).toBe(false);
+    // Moare doar al doilea: doar el așteaptă și doar el costă mai mult până atunci.
+    second.hp = 0;
+    second.alive = false;
+    run(sim, 0.1);
+    const wait = sim.heroCooldown(0, 1)!;
+    expect(wait).toBeGreaterThan(heroRespawnTime(1) - 1);
+    expect(sim.heroCooldown(0, 0)).toBe(0);
+    expect(sim.heroOf(0, 0)).toBe(first);
+    expect(sim.heroCost(0, 1)).toBe(heroPrice(wait));
+    p.gold = 5000;
+    expect(sim.buyHero(0, 1, 1)).toBe(true);
+    expect(sim.heroCooldown(0, 1)).toBe(0);
+    expect(p.heroes.map((h) => h.bought)).toEqual([1, 2]);
+  });
+
+  it('fiecare erou are nivelul și experiența lui; celălalt, aproape, primește doar o parte, ca de la armată', () => {
+    const sim = human0();
+    const enemy = still(sim, 1, 'melee', MID + 100, MID);
+    enemy.hp = 1;
+    // Vitruvius trage de departe; Caesar stă aproape de inamic, dar nu lovește.
+    const caesar = still(sim, 0, 'hero', MID + 100, MID + HERO_LEVELS.allyXpRange / 2);
+    const vitruvius = still(sim, 0, 'hero2', MID - 100, MID);
+    vitruvius.retargetIn = 0;
+    for (let i = 0; i < 6 / SIM_DT && enemy.alive; i++) sim.step(SIM_DT);
+    expect(enemy.alive).toBe(false);
+    expect(caesar.alive).toBe(true);
+    const own = totalXp(sim, 0, 1);
+    expect(own).toBeGreaterThan(0);
+    expect(totalXp(sim, 0, 0)).toBeCloseTo(own * HERO_LEVELS.allyXpShare);
+    // Nivelul unuia nu-l schimbă pe al celuilalt, nici viața lui.
+    sim.debugHeroLevel(0, 1);
+    sim.debugHeroLevel(0, 1);
+    expect(sim.players[0].heroes.map((h) => h.level)).toEqual([1, 3]);
+    expect(vitruvius.maxHp).toBeCloseTo(vitruvius.stats.hp * heroHpFactor(3));
+    expect(caesar.maxHp).toBeCloseTo(caesar.stats.hp);
+    expect(sim.unitDamage(vitruvius)).toBeGreaterThan(vitruvius.stats.damage * heroDamageFactor(2));
+  });
+
+  it('eroii care trag de departe lovesc cu proiectile și nu se apropie de țintă', () => {
+    const sim = human0(['vikingi', 'romani', 'daci', 'egipteni']);
+    const ivar = still(sim, 0, 'hero2', MID, MID);
+    ivar.retargetIn = 0;
+    const enemy = still(sim, 1, 'heavy', MID + 120, MID);
+    enemy.buffs.push({ damageTaken: 0, until: 1e9 });
+    let shot = false;
+    for (let i = 0; i < 3 / SIM_DT; i++) {
+      sim.step(SIM_DT);
+      shot ||= sim.projectiles.some((pr) => pr.hero === ivar);
+    }
+    expect(ivar.stats.name).toBe('Ivar the Boneless');
+    expect(shot).toBe(true);
+    expect(Math.hypot(enemy.x - ivar.x, enemy.y - ivar.y)).toBeGreaterThan(60);
+  });
+
+  it('Vitruvius lovește clădirile ca o mașină de asediu și le țintește întâi', () => {
+    for (const civ of PLAYABLE_CIVS) {
+      const expected = civ.heroes[1].stats.unitClass === 'siege' ? 5 : HERO.buildingMult;
+      expect(civ.units.hero2.buildingMult).toBe(expected);
+    }
+    const sim = human0();
+    const towers = sim.players[1].towers;
+    const t = towers[0];
+    // Lângă el stă și un soldat inamic, mult mai aproape decât turnurile: o mașină de asediu trage totuși într-un turn.
+    const v = still(sim, 0, 'hero2', t.x - t.radius - 150, t.y);
+    still(sim, 1, 'melee', v.x + 40, v.y);
+    v.retargetIn = 0;
+    const hp = () => towers.reduce((s, b) => s + b.hp, 0);
+    const before = hp();
+    run(sim, 6);
+    expect(v.target?.isBuilding).toBe(true);
+    expect(hp()).toBeLessThan(before - 300);
+  });
+
+  it('Field Repairs repară clădirile lui din jur, dar nu o baracă dărâmată și nici pe cele departe', () => {
+    const sim = human0();
+    const p = sim.players[0];
+    const repair = HEROES.romani[1].abilities[1];
+    if (repair.type !== 'repair') throw new Error('a doua abilitate a lui Vitruvius nu mai e repararea');
+    const [near, far] = p.barracks;
+    const v = still(sim, 0, 'hero2', near.x, near.y + near.radius + 20);
+    for (const b of [near, far]) b.hp = b.maxHp / 2;
+    // Abilitățile se verifică odată cu căutarea unei ținte.
+    v.abilityReadyAt = [1e9, 0];
+    v.retargetIn = 0;
+    run(sim, SIM_DT * 2);
+    expect(near.hp).toBeCloseTo(near.maxHp * (0.5 + repair.fraction));
+    expect(far.hp).toBe(far.maxHp / 2);
+    expect(sim.takeEvents()).toContainEqual(expect.objectContaining({ type: 'heroAbility', slot: 0, hero: 1, ability: 1 }));
+    // O baracă dărâmată se reclădește, nu se repară.
+    near.hp = 0;
+    near.alive = false;
+    v.abilityReadyAt = [1e9, 0];
+    v.retargetIn = 0;
+    run(sim, SIM_DT * 2);
+    expect(near.hp).toBe(0);
+  });
+
+  it('lângă amândoi eroii, un soldat primește ambele aure', () => {
+    // Decebal: +15% daune; Burebista: +10% daune și +1 armură.
+    const sim = human0(['daci', 'romani', 'egipteni', 'vikingi']);
+    still(sim, 0, 'hero', MID, MID);
+    still(sim, 0, 'hero2', MID + 30, MID);
+    const both = still(sim, 0, 'melee', MID + 15, MID);
+    const one = still(sim, 0, 'melee', MID - 90, MID);
+    run(sim, SIM_DT);
+    expect(sim.unitDamage(both)).toBeCloseTo(both.stats.damage * 1.15 * 1.1);
+    expect(sim.unitDamage(one)).toBeCloseTo(one.stats.damage * 1.15);
+  });
+
+  it('Castle Wrath spune și care dintre cei doi eroi a scăpat', () => {
+    const sim = human0();
+    const c = sim.players[0].castle;
+    const second = still(sim, 1, 'hero2', c.x, c.y + 120);
+    second.hp = second.maxHp = MAX_UNIT_HP * 3;
+    expect(sim.castWrath(0)).toBe(false); // nu e gata la începutul meciului
+    sim.players[0].wrathReadyAt = 0;
+    expect(sim.castWrath(0)).toBe(true);
+    expect(sim.takeEvents()).toContainEqual(expect.objectContaining({ type: 'wrath', slot: 0, survivors: [{ slot: 1, hero: 1 }] }));
+  });
+
+  it('calculatorul își cumpără amândoi eroii în timpul meciului', () => {
+    const sim = new Simulation({ civs: CIVS4, humanSlot: -1, seed: 8 });
+    run(sim, 360);
+    expect(sim.players.some((p) => p.heroes.every((h) => h.bought > 0))).toBe(true);
+  }, 90_000);
 });
 
 describe('Victory Monument (cel prea bun valorează mai mult)', () => {

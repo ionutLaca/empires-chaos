@@ -83,12 +83,13 @@ export class DebugPanel {
           const t = local()!.sim.time;
           p.wrathReadyAt = t;
           p.reinforceReadyAt = t;
-          p.heroReadyAt = t;
+          for (const h of p.heroes) h.readyAt = t;
         },
       },
       'ready',
-    ).name('Abilities + hero ready');
-    m.add({ lvl: () => mine() && local()!.sim.debugHeroLevel(mine()!.slot) }, 'lvl').name('Hero +1 level');
+    ).name('Abilities + heroes ready');
+    m.add({ lvl: () => mine() && local()!.sim.debugHeroLevel(mine()!.slot, 0) }, 'lvl').name('Hero 1 +1 level');
+    m.add({ lvl: () => mine() && local()!.sim.debugHeroLevel(mine()!.slot, 1) }, 'lvl').name('Hero 2 +1 level');
     m.add({ f: () => local()?.sim.debugFormations() }, 'f').name('Battle Formations now');
     // Pozițiile de pe hartă (în singleplayer tu ești South).
     m.add(this.state, 'enemy', Object.fromEntries(SLOT_NAMES.map((n, i) => [n, i]))).name('Enemy');

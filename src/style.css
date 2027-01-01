@@ -812,17 +812,44 @@ button.active {
   font-weight: 600;
 }
 
-.upgrade.hero .hpbar {
-  height: 5px;
-  margin-top: 3px;
+/* Câte un rând pentru fiecare erou: numele și nivelul, starea în dreapta, iar dedesubt bara de viață. */
+.upgrade.hero {
+  gap: 4px;
 }
 
-.upgrade.hero.away {
-  background: var(--panel-2);
+.hero-row .up-top {
+  align-items: baseline;
 }
 
-/* Bara lui își păstrează locul: altfel tot ce e sub ea ar sări când pleacă sau cade. */
-.upgrade.hero.away .hpbar {
+.hero-row .up-name {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hero-row .hero-lvl {
+  color: var(--muted);
+}
+
+.hero-row .hero-status {
+  white-space: nowrap;
+  margin: 0 0 0 auto;
+}
+
+.hero-row .hpbar {
+  height: 4px;
+  margin-top: 2px;
+}
+
+/* Eroul care nu e pe hartă se stinge; bara își păstrează locul: altfel tot ce e sub ea ar sări când pleacă sau cade. */
+.hero-row.away .up-name,
+.hero-row.away .hero-status {
+  opacity: 0.65;
+}
+
+.hero-row.away .hpbar {
   visibility: hidden;
 }
 
@@ -1425,12 +1452,7 @@ button.active {
   #hud-economy {
     order: -1;
     display: grid;
-    grid-template-columns: 2fr 3fr;
     gap: 8px;
-  }
-
-  #hud-economy > * {
-    grid-column: 1 / -1;
   }
 
   #hud-economy > .hud-section,
@@ -1442,27 +1464,19 @@ button.active {
     order: -2;
   }
 
+  /* Aurul, cu venitul lângă el, pe tot rândul; dedesubt cardul celor doi eroi, tot pe toată lățimea (într-o coloană de
+     jumătate n-ar încăpea numele și starea fiecăruia). */
   #hud-economy > .gold {
     order: -1;
-    grid-column: 1;
-    flex-wrap: wrap;
     gap: 2px 8px;
   }
 
-  /* Venitul, sub aur: pe un rând n-ar încăpea lângă erou. */
   #hud-economy > .gold .info {
     margin-left: auto;
   }
 
-  #hud-income {
-    order: 1;
-    flex-basis: 100%;
-    margin: 0;
-  }
-
   #hud-hero {
     order: -1;
-    grid-column: 2;
   }
 
   /* Când ești jos, la panou, harta nu mai e pe ecran: anunțul stă sus, peste orice se vede. */

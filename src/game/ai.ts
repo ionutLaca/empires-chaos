@@ -2,6 +2,7 @@
 // Are un plan de joc (ordinea cumpărăturilor, după personalitate) și se apără când e atacat.
 // Nu trișează: are același aur, aceleași prețuri și aceleași unități ca jucătorul uman.
 
+import { HERO_INDEXES, type HeroIndex } from './civs';
 import { CASTLE_WRATH, WAVE_INTERVAL } from './config';
 import { FORMATION_EVENT, type FormationPick } from './formations';
 import { UPGRADES, UPGRADE_BY_ID, isBarracksUpgrade, type BarracksUpgradeId, type UpgradeId } from './economy';
@@ -13,7 +14,7 @@ export type Personality = 'aggressive' | 'defensive' | 'economic' | 'balanced';
 export const PERSONALITIES: Personality[] = ['aggressive', 'defensive', 'economic', 'balanced'];
 
 /**
- * Ce cumpără calculatorul după plan: un upgrade sau eroul. Conscription („levy”) aduce soldații într-o ordine fixă,
+ * Ce cumpără calculatorul după plan: un upgrade sau un erou (pe care dintre cei doi, vezi heroToBuy). Conscription („levy”) aduce soldații într-o ordine fixă,
  * ca la jucător; cât e blocat (așteaptă tier-ul barăcii), calculatorul trece la următorul pas din plan.
  * Abilitățile (Castle Wrath, Reinforcements) sunt gratuite și le folosește separat, când sunt gata.
  */
@@ -327,10 +328,11 @@ export class AiPlayer {
 
   private defenseAction(sim: Simulation, enemiesNear: number, hpLost: number): PlanAction | null {
     const c = sim.players[this.slot].castle;
-    // Un atac mare: eroul iese din castel și se bate întâi cu cei care asediază cetatea.
-    // Dacă eroul e mort și are aurul, plătește să-l aducă înapoi mai devreme (heroCost e atunci mai mare).
-    const hero = this.canRevive(sim) ? sim.heroCost(this.slot)! : Infinity;
-    if (enemiesNear >= DANGER_REINFORCE && sim.players[this.slot].gold >= hero) return 'hero';
+    // Un atac mare: un erou iese din castel și se bate întâi cu cei care asediază cetatea.
+    // Dacă e mort și are aurul, plătește să-l aducă înapoi mai devreme (heroCost e atunci mai mare).
+    const hero = this.heroToBuy(sim, true);
+    const heroCost = hero === null ? Infinity : sim.heroCost(this.slot, hero)!;
+    if (enemiesNear >= DANGER_REINFORCE && sim.players[this.slot].gold >= heroCost) return 'hero';
     if ((c.hp / c.maxHp < 0.85 || hpLost >= HP_LOSS_ALARM) && this.available(sim, 'fortify')) return 'fortify';
     if (this.available(sim, 'armor')) return 'armor';
     if (this.available(sim, 'levy')) return 'levy';
@@ -355,25 +357,42 @@ export class AiPlayer {
       }
     }
     // Lista s-a terminat: ia și ce i-a mai rămas la castel (agresivul nu are „Fortify Castle” și „Trade Routes” în ea).
-    // Când nu mai are nimic de cumpărat, aurul merge pe erou: dacă e mort, plătește să-l aducă înapoi mai devreme.
+    // Când nu mai are nimic de cumpărat, aurul merge pe eroi: pe unul mort îl aduce înapoi mai devreme.
     const rest = UPGRADES.map((u) => u.id).find((id) => this.available(sim, id));
-    return rest ?? (this.canRevive(sim) ? 'hero' : null);
+    return rest ?? (this.heroToBuy(sim, true) !== null ? 'hero' : null);
   }
 
-  /** Pasul din plan se poate cumpăra acum; eroul, doar cu prețul obișnuit (planul nu plătește pentru așteptare). */
+  /** Pasul din plan se poate cumpăra acum; un erou, doar cu prețul obișnuit (planul nu plătește pentru așteptare). */
   private available(sim: Simulation, a: PlanAction): boolean {
-    if (a === 'hero') return sim.heroCooldown(this.slot) === 0 && this.canRevive(sim);
+    if (a === 'hero') return this.heroToBuy(sim, false) !== null;
     return isBarracksUpgrade(a) ? this.upgradeLane(sim, a) !== null : sim.upgradeCost(this.slot, a) !== null;
   }
 
-  /** Eroul se poate cumpăra acum, la orice preț: nu e pe hartă și are o baracă în picioare de unde să plece. */
-  private canRevive(sim: Simulation): boolean {
-    return sim.heroCost(this.slot) !== null && sim.barracksAlive(this.slot) > 0;
+  /**
+   * Eroul pe care îl cumpără acum: cel mai ieftin dintre cei care nu sunt pe hartă (cu prețul obișnuit, întâi primul), dacă
+   * are o baracă în picioare de unde să plece. Fără `anyPrice`, doar unul cu prețul obișnuit. Null dacă nu e niciunul.
+   */
+  private heroToBuy(sim: Simulation, anyPrice: boolean): HeroIndex | null {
+    if (sim.barracksAlive(this.slot) === 0) return null;
+    let best: HeroIndex | null = null;
+    let bestCost = Infinity;
+    for (const i of HERO_INDEXES) {
+      const cost = sim.heroCost(this.slot, i);
+      if (cost === null || (!anyPrice && sim.heroCooldown(this.slot, i) !== 0)) continue;
+      if (cost < bestCost) {
+        best = i;
+        bestCost = cost;
+      }
+    }
+    return best;
   }
 
   private tryBuy(sim: Simulation, a: PlanAction): boolean {
     this.goalLane = a !== 'hero' && isBarracksUpgrade(a) ? this.upgradeLane(sim, a) : null;
-    if (a === 'hero') return sim.buyHero(this.slot, this.heroLane(sim)!);
+    if (a === 'hero') {
+      const hero = this.heroToBuy(sim, true);
+      return hero !== null && sim.buyHero(this.slot, this.heroLane(sim)!, hero);
+    }
     return sim.buy(this.slot, a, this.goalLane ?? undefined);
   }
 

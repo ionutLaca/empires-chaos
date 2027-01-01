@@ -36,7 +36,11 @@ function expectSound(shape: Shape, verts: number): void {
 describe('3D models', () => {
   it.each(PLAYABLE_CIVS.map((c) => c.id))('has every unit and building of %s', (civ) => {
     const pack = open(civ);
-    for (const kind of UNIT_KINDS) {
+    const def = PLAYABLE_CIVS.find((c) => c.id === civ)!;
+    // Al doilea erou nu are model propriu: e desenat cu modelul unei unități (lookLike), care trebuie să existe.
+    expect(def.heroes[1].lookLike).toBeDefined();
+    expect(pack.head.soldiers.hero2).toBeUndefined();
+    for (const kind of UNIT_KINDS.filter((k) => k !== 'hero2')) {
       const info = pack.head.soldiers[kind]!;
       expect(info, `${civ} ${kind}`).toBeDefined();
       expectSound(pack.soldier(info), info.verts);

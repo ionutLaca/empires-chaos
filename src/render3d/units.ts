@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { isRangedKind, type CivId, type UnitKind, type UnitModel } from '../game/civs';
+import { heroIndexOf, isHeroKind, isRangedUnit, type CivId, type HeroIndex, type UnitKind, type UnitModel } from '../game/civs';
 import type { Vec } from '../game/map';
 import type { Projectile, Simulation, Target, Unit } from '../game/sim';
 import { wx, wz } from './coords';
@@ -280,8 +280,11 @@ export class UnitsView {
   /** Inelul auriu de sub fiecare erou, ca să se vadă ușor printre soldați. */
   private readonly heroRings: THREE.InstancedMesh;
   private signs = 1;
-  /** Eticheta „Lv N” de deasupra fiecărui erou (una pe jucător, refăcută când crește nivelul). */
-  private readonly levelLabels = new Map<number, { sprite: THREE.Sprite; level: number }>();
+  /**
+   * Eticheta de deasupra fiecărui erou (cheia: jucătorul și care dintre cei doi eroi), refăcută când se schimbă textul:
+   * „Caesar Lv 7”, aurie, la eroii tăi; „Lv 7”, albă, la ai celorlalți (cine doar privește vede numele la toți).
+   */
+  private readonly levelLabels = new Map<string, { sprite: THREE.Sprite; text: string }>();
   private readonly tracked = new Map<number, Tracked>();
   private readonly lastSeen = new Map<number, Unit>();
   private readonly clock = new StepClock();
@@ -303,9 +306,11 @@ export class UnitsView {
   /** Unitățile cu modele istorice; cele care nu au încă modele se desenează cu formele simple de aici. */
   readonly army: Army;
 
+  /** `localSlot`: jucătorul din fața ecranului (-1 dacă doar privește), ca să-și recunoască eroii. */
   constructor(
     private readonly sim: Simulation,
     private readonly eye: Eye,
+    private readonly localSlot: number,
   ) {
     this.army = new Army(sim, eye);
     this.group.add(this.army.group);
@@ -429,7 +434,7 @@ export class UnitsView {
       // Modelele sunt puțin mai mari decât cercul de coliziune din simulare, ca să se vadă bine de sus.
       const scale = (u.radius / MODEL_RADIUS[model]) * VISUAL_SCALE;
       const bob = t.moving && model !== 'catapult' ? Math.abs(Math.sin(t.phase)) * (model === 'rider' ? 1.1 : 1.6) * scale : 0;
-      const lunge = (u.attackFlash > 0 ? (isRangedKind(u.kind) ? (model === 'catapult' ? -2 : 0) : 2.5) : 0) * scale;
+      const lunge = (u.attackFlash > 0 ? (isRangedUnit(u) ? (model === 'catapult' ? -2 : 0) : 2.5) : 0) * scale;
       this.p.set(wx(x) + Math.cos(t.heading) * lunge, bob, wz(y) + Math.sin(t.heading) * lunge);
       this.q.setFromAxisAngle(Y_AXIS, -t.heading);
       this.s.setScalar(scale);
@@ -440,9 +445,9 @@ export class UnitsView {
         this.draw(model, u.owner, this.c);
       }
       const info = this.army.info(u);
-      const barHeight = info ? info.top + 4 : (BAR_HEIGHT[model] / VISUAL_SCALE) * scale;
+      const barHeight = info ? info.top * this.army.scaleOf(u.owner, u.kind) + 4 : (BAR_HEIGHT[model] / VISUAL_SCALE) * scale;
 
-      if (u.kind === 'hero') {
+      if (isHeroKind(u.kind)) {
         // Eroul: inel auriu pe sol și bara de viață mereu vizibilă, mai lată.
         if (rings < MAX_HEROES) {
           this.p.set(wx(x), 4, wz(y));
@@ -452,7 +457,7 @@ export class UnitsView {
         }
         const barY = barHeight + 4;
         if (bars < MAX_UNITS) this.addBar(bars++, wx(x), barY, wz(y), 22, 2.4, u.hp / u.maxHp, camera);
-        const label = this.levelLabel(u.owner, this.sim.players[u.owner].heroLevel);
+        const label = this.heroLabel(u.owner, heroIndexOf(u.kind));
         label.position.set(wx(x), barY + 6, wz(y));
         label.visible = true;
       } else if (u.hp < u.maxHp && bars < MAX_UNITS) {
@@ -608,27 +613,37 @@ export class UnitsView {
     let nearest = 12;
     for (const u of this.sim.units) {
       const d = Math.hypot(u.x - pr.originX, u.y - pr.originY);
-      if (d >= nearest || !isRangedKind(u.kind)) continue;
+      if (d >= nearest || !isRangedUnit(u)) continue;
       const info = this.army.info(u);
       const t = this.tracked.get(u.id);
       if (!info || !t) continue;
       nearest = d;
-      Object.assign(shot, { dx: t.dx, dy: t.dy, height: info.top * RELEASE, spear: u.kind === 'ranged' && this.sim.players[u.owner].civ.id === 'vikingi' });
+      // Aruncătorii de sulițe ai vikingilor (și Ivar, desenat ca ei) aruncă sulițe, nu săgeți.
+      const civ = this.sim.players[u.owner].civ;
+      const look = isHeroKind(u.kind) ? civ.heroes[heroIndexOf(u.kind)].lookLike : u.kind;
+      const height = info.top * this.army.scaleOf(u.owner, u.kind) * RELEASE;
+      Object.assign(shot, { dx: t.dx, dy: t.dy, height, spear: look === 'ranged' && civ.id === 'vikingi' });
     }
     return shot;
   }
 
-  /** Eticheta de nivel a eroului unui jucător (o refacem doar când se schimbă nivelul). */
-  private levelLabel(owner: number, level: number): THREE.Sprite {
-    let l = this.levelLabels.get(owner);
-    if (l && l.level === level) return l.sprite;
+  /** Eticheta unui erou (o refacem doar când se schimbă textul, adică nivelul). */
+  private heroLabel(owner: number, hero: HeroIndex): THREE.Sprite {
+    const p = this.sim.players[owner];
+    const level = p.heroes[hero].level;
+    const mine = owner === this.localSlot;
+    const named = mine || this.localSlot < 0;
+    const text = named ? `${p.civ.heroes[hero].short} Lv ${level}` : `Lv ${level}`;
+    const key = `${owner}:${hero}`;
+    let l = this.levelLabels.get(key);
+    if (l && l.text === text) return l.sprite;
     if (l) {
       l.sprite.material.map?.dispose();
       l.sprite.material.dispose();
       this.group.remove(l.sprite);
     }
-    l = { sprite: makeLevelLabel(`Lv ${level}`), level };
-    this.levelLabels.set(owner, l);
+    l = { sprite: makeLevelLabel(text, named ? LABEL_GOLD : LABEL_WHITE), text };
+    this.levelLabels.set(key, l);
     this.group.add(l.sprite);
     return l.sprite;
   }
@@ -650,8 +665,11 @@ export class UnitsView {
 
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
 
-/** Un text mic, auriu, mereu cu fața spre cameră (nivelul eroului). */
-function makeLevelLabel(text: string): THREE.Sprite {
+const LABEL_GOLD = '#ffd54a';
+const LABEL_WHITE = '#f4f1ea';
+
+/** Un text mic, mereu cu fața spre cameră (numele și nivelul eroului). */
+function makeLevelLabel(text: string, color: string): THREE.Sprite {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d')!;
   const font = 'bold 56px system-ui, sans-serif';
@@ -665,7 +683,7 @@ function makeLevelLabel(text: string): THREE.Sprite {
   ctx.lineWidth = 10;
   ctx.strokeStyle = '#000';
   ctx.strokeText(text, w / 2, 40);
-  ctx.fillStyle = '#ffd54a';
+  ctx.fillStyle = color;
   ctx.fillText(text, w / 2, 40);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
