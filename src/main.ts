@@ -651,7 +651,7 @@ function updateHero(): void {
   const status = [`Lv ${level}`];
   if (alive) status.push(xp, `${Math.ceil(alive.hp)} HP`);
   else if (!mine.castle.alive) status.push('gone with your castle');
-  else if (cd) status.push(sim.barracksAlive(mine.slot) > 0 ? `${Math.ceil(cd)}s or ${sim.heroCost(mine.slot)} g now` : `back in ${Math.ceil(cd)}s`);
+  else if (cd) status.push(sim.barracksAlive(mine.slot) > 0 ? `${Math.ceil(cd)}s or ${sim.heroCost(mine.slot)} g at barracks` : `back in ${Math.ceil(cd)}s`);
   else if (cd === 0 && sim.barracksAlive(mine.slot) === 0) status.push('needs a standing barracks');
   else if (cd === 0) status.push(mine.gold >= HERO.cost ? 'ready at a barracks' : `${HERO.cost} g at a barracks`);
   setText($('hud-hero-status'), status.join(' · '));

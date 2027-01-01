@@ -197,10 +197,11 @@ export class FortressPanel {
       const canBuy = cost !== null && gold >= cost;
       const armed = canBuy && wait > 0 && this.heroArmed();
       this.heroCard.el.classList.toggle('armed', armed);
-      // Cât se așteaptă după moartea lui, prețul scade live: 450 + 10 g pentru fiecare secundă de pe card.
+      // Cât se așteaptă după moartea lui, prețul scade live: 450 + 10 g pentru fiecare secundă de pe card. Cele două
+      // variante: plătești acum prețul mare, sau 450 când se termină așteptarea.
       const waiting = armed
         ? `Press again to pay ${cost} g`
-        : `${canBuy ? 'Skip the wait' : 'Not enough gold'} · ${HERO.cost} g in ${Math.ceil(wait)}s`;
+        : `${canBuy ? 'Skip the wait, or' : 'Not enough gold ·'} ${HERO.cost} g in ${Math.ceil(wait)}s`;
       this.heroCard.show(
         `${cost ?? HERO.cost} g`,
         sim.heroOf(slot) ? 'Already on the battlefield' : wait > 0 ? waiting : `Down the ${laneName(slot, lane).toLowerCase()} lane`,
