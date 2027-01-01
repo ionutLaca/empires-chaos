@@ -1,4 +1,5 @@
-// Serverul HTTP al jocului: servește jocul construit (dist/), răspunde la /health și primește camerele de multiplayer.
+// Serverul HTTP al jocului: servește jocul construit (dist/; pe Render trimite spre GitHub Pages), răspunde la /health și
+// primește camerele de multiplayer.
 // E separat de server/index.ts (care doar îl pornește) ca testele să-l poată porni pe un port oarecare.
 
 import { createReadStream, existsSync, statSync } from 'node:fs';
@@ -68,7 +69,7 @@ export function securityHeaders(req: IncomingMessage): Record<string, string> {
   };
 }
 
-/** Jocul publicat pe GitHub Pages, din același commit: fișierele din assets/ au acolo exact aceleași nume. */
+/** Jocul publicat pe GitHub Pages, din același commit ca serverul de pe Render. */
 export const PAGES_URL = 'https://ionutlaca.github.io/empires-chaos/';
 
 /**
@@ -83,11 +84,16 @@ self.addEventListener('activate', (e) => e.waitUntil(
 ));
 `;
 
-/** Aceeași cale și aceiași parametri (`?room=...`), dar pe `site`. Doar calea se schimbă, deci nu poate duce în altă parte. */
+/** Ce se păstrează dintr-o adresă redirecționată: căi obișnuite și parametri scurți, ca răspunsul să nu poată fi umflat. */
+const PAGE_PATH_RE = /^[\w./-]{1,100}$/;
+const MAX_PAGE_QUERY = 100;
+
+/** Aceeași cale și aceiași parametri (`?room=...`), dar pe `site`; o cale ciudată duce la prima pagină de acolo. */
 function pageOn(site: string, path: string, query: string): string {
   const url = new URL(site);
-  url.pathname += normalize(path).replace(/^\/+/, '');
-  url.search = query;
+  const file = normalize(path).replace(/^\/+/, '');
+  if (PAGE_PATH_RE.test(file)) url.pathname += file;
+  if (query.length <= MAX_PAGE_QUERY) url.search = query;
   return url.href;
 }
 
@@ -132,7 +138,8 @@ export function createGameServer(options: { dist?: string; rooms?: RoomServer; s
 
     if (site) {
       if (path === '/sw.js') return reply(200, FAREWELL_SW, { 'content-type': MIME['.js'], 'cache-control': 'no-cache' });
-      return reply(302, '', { location: pageOn(site, path, query.join('?')) });
+      // Browserul ține minte o zi, ca un link vechi să nu aștepte de fiecare dată trezirea serverului.
+      return reply(302, '', { location: pageOn(site, path, query.join('?')), 'cache-control': 'public, max-age=86400' });
     }
 
     // Doar fișiere din dist/. Prefixul se verifică împreună cu separatorul: altfel și un dosar vecin

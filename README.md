@@ -21,7 +21,7 @@ Alte comenzi:
 | Comandă | Ce face |
 |---|---|
 | `npm run build` | Verifică tipurile, creează versiunea finală în `dist/` și o comprimă dinainte (`.br`, `.gz`), ca serverul să nu mai comprime nimic cât rulează meciuri |
-| `npm start` | Pornește serverul de producție: jocul din `dist/` + camerele de multiplayer, pe portul 8787 (sau `PORT`); așa rulează și pe Render |
+| `npm start` | Pornește serverul de producție: jocul din `dist/` + camerele de multiplayer, pe portul 8787 (sau `PORT`). Pe Render rulează doar camerele |
 | `npm test` | Rulează testele simulării și ale serverului de multiplayer |
 | `npx tsx tests/balance.ts 40` | Simulează 40 de meciuri între 4 calculatoare și arată câte victorii are fiecare civilizație, cu fiecare stil de joc (meciurile se împart pe nucleele procesorului) |
 
@@ -77,7 +77,8 @@ Prima dată (o singură dată):
 Pe planul gratuit serverul „adoarme” după 15 minute fără jucători; primul care apasă Create / Join îl trezește
 (durează cam un minut, jocul arată „Waking up the multiplayer server…”). Pe Render sunt doar camerele: cine deschide
 adresa serverului într-un browser ajunge pe GitHub Pages, cu tot cu codul camerei din link. Altfel, oricine ar putea
-consuma traficul planului gratuit (5 GB pe lună) descărcând fișierele jocului.
+consuma traficul planului gratuit (5 GB pe lună) descărcând fișierele jocului. Cine și-a instalat jocul de la adresa de
+pe Render îl instalează din nou de pe GitHub Pages, ca să meargă și offline.
 
 Dacă o publicare schimbă mesajele dintre pagină și server, cine avea jocul deschis dinainte vede la multiplayer „The
 game was just updated. Reload the page or close and reopen the app.” (aplicația de pe telefon n-are buton de
@@ -665,7 +666,7 @@ art/           modelele 3D (.pack), cu autorii și licența lor: README.md, LICE
 server/        serverul de multiplayer (Node.js)
   rooms.ts     camerele: creare cu UUID, intrare, alegerea civilizației, rularea meciului, AI în locul celor plecați,
                plus limitele și verificarea site-ului de pe care vine conexiunea
-  app.ts       serverul HTTP: jocul din dist/, /health, antetele de securitate
+  app.ts       serverul HTTP: jocul din dist/ (pe Render, drumul spre GitHub Pages), /health, antetele de securitate
   compress.ts  fișierele jocului comprimate (brotli, gzip): pregătite la build, doar citite de server
   load.ts      cât poate duce serverul: câte meciuri încap pe procesor și cât de încărcat e acum
   index.ts     serverul de producție (`npm start`, și pe Render): pornește app.ts pe portul PORT

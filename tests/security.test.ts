@@ -153,6 +153,9 @@ describe('server security', { timeout: 20_000 }, () => {
     for (const path of ['//evil.example/a', '///evil.example', '/\\evil.example', '/%2f%2fevil.example', '/../../evil', '/@evil.example', '/a%0d%0ab']) {
       expect(await at(path), path).toMatch(/^https:\/\/ionutlaca\.github\.io\/empires-chaos\//);
     }
+    for (const path of ['/%252e%252e/%252e%252e/other', '/..%5c..%5cother']) {
+      expect(new URL(await at(path)).pathname, path).toBe('/empires-chaos/');
+    }
     // Ce ține de multiplayer rămâne aici.
     const health = await get(port, '/health');
     expect(health.status).toBe(200);
@@ -160,6 +163,16 @@ describe('server security', { timeout: 20_000 }, () => {
     const a = await client(port);
     a.send({ t: 'create', name: 'Ana', token: 'token-ana-123' });
     await a.next('lobby');
+  });
+
+  it('keeps the way to GitHub Pages short, and lets the browser remember it', async () => {
+    const port = await start({}, PAGES_URL);
+    // Altfel, o cerere lungă ar primi înapoi un răspuns de trei ori mai lung, din același trafic.
+    for (const path of ['/' + '<'.repeat(10_000), '/?x=' + '"'.repeat(10_000), '/' + 'a'.repeat(10_000)]) {
+      expect((await get(port, path)).headers.location, path.slice(0, 5)).toBe(PAGES_URL);
+    }
+    // Cine are adresa veche salvată nu mai așteaptă de fiecare dată să se trezească serverul.
+    expect((await get(port, '/')).headers['cache-control']).toBe('public, max-age=86400');
   });
 
   it('replaces the game kept in the browser by older visits to the Render address, so those players move too', async () => {
