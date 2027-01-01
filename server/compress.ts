@@ -1,10 +1,10 @@
-// Fișierele jocului, comprimate. Jocul construit are ~690 KB de JavaScript; comprimat ajunge la ~150 KB,
-// iar Render numără traficul pe planul gratuit.
+// Fișierele jocului, comprimate. Jocul construit are ~690 KB de JavaScript; comprimat ajunge la ~150 KB.
+// (Pe Render nu se folosesc: acolo jocul se deschide de pe GitHub Pages.)
 //
 // Comprimarea cea mai bună (brotli, calitatea 11) durează peste o secundă de procesor pentru tot jocul. Făcută de
-// server la prima cerere, oprea pentru atâta timp tot serverul, deci și meciurile care rulau (pe planul gratuit
-// Render, cu 0,15 dintr-un procesor, chiar câteva secunde). De aceea `npm run build` comprimă dinainte
-// (scripts/compress-dist.ts scrie lângă fiecare fișier un .br și un .gz), iar serverul doar le citește.
+// server la prima cerere, oprea pentru atâta timp tot serverul, deci și meciurile care rulau. De aceea `npm run
+// build` comprimă dinainte (scripts/compress-dist.ts scrie lângă fiecare fișier un .br și un .gz), iar serverul
+// doar le citește.
 
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { extname, join } from 'node:path';

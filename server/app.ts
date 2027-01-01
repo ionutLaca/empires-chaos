@@ -1,4 +1,5 @@
-// Serverul HTTP al jocului: servește jocul construit (dist/), răspunde la /health și primește camerele de multiplayer.
+// Serverul HTTP al jocului: servește jocul construit (dist/; pe Render trimite spre GitHub Pages), răspunde la /health și
+// primește camerele de multiplayer.
 // E separat de server/index.ts (care doar îl pornește) ca testele să-l poată porni pe un port oarecare.
 
 import { createReadStream, existsSync, statSync } from 'node:fs';
@@ -53,11 +54,10 @@ export function contentSecurityPolicy(connect: string[], inPage = false): string
   ].join('; ');
 }
 
-/** `connect` = adresele în plus la care pagina are voie să se conecteze (de unde vin modelele 3D). */
-export function securityHeaders(req: IncomingMessage, connect: string[] = []): Record<string, string> {
+export function securityHeaders(req: IncomingMessage): Record<string, string> {
   const host = req.headers.host ?? '';
   // 'self' acoperă și ws/wss pe același server în browserele noi; pentru cele mai vechi îl scriem explicit.
-  const csp = contentSecurityPolicy([...(HOST_RE.test(host) ? [`ws://${host}`, `wss://${host}`] : []), ...connect]);
+  const csp = contentSecurityPolicy(HOST_RE.test(host) ? [`ws://${host}`, `wss://${host}`] : []);
   return {
     'content-security-policy': csp,
     'x-content-type-options': 'nosniff',
@@ -69,11 +69,34 @@ export function securityHeaders(req: IncomingMessage, connect: string[] = []): R
   };
 }
 
-/** Jocul publicat pe GitHub Pages, din același commit: fișierele din assets/ au acolo exact aceleași nume. */
+/** Jocul publicat pe GitHub Pages, din același commit ca serverul de pe Render. */
 export const PAGES_URL = 'https://ionutlaca.github.io/empires-chaos/';
 
-/** Un pachet cu modele 3D din build (assets/romani-D2Cva5il.pack). */
-const PACK_RE = /^\/assets\/[\w-]+\.pack$/;
+/**
+ * Service worker-ul primit de cine a mai deschis jocul la adresa de pe Render: browserul lui păstrează jocul vechi și
+ * l-ar deschide mereu pe acela, fără să mai întrebe serverul. Acesta șterge ce s-a păstrat și se dă la o parte, apoi
+ * pagina se reîncarcă singură (src/pwa.ts, niciodată în timpul unui meci) și ajunge pe GitHub Pages.
+ * Nu poate fi redirecționat ca restul: browserele refuză un service worker venit printr-o redirecționare.
+ */
+const FAREWELL_SW = `self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (e) => e.waitUntil(
+  caches.keys().then((keys) => Promise.all(keys.map((k) => caches.delete(k)))).then(() => self.registration.unregister()),
+));
+`;
+
+/** Ce se păstrează dintr-o adresă redirecționată: o cale obișnuită și codul camerei, ca răspunsul să nu poată fi umflat. */
+const PAGE_PATH_RE = /^[\w./-]{1,100}$/;
+const ROOM_RE = /^[\w-]{1,64}$/;
+
+/** Aceeași cale și aceeași cameră (`?room=...`), dar pe `site`; o cale ciudată duce la prima pagină de acolo. */
+function pageOn(site: string, path: string, query: string): string {
+  const url = new URL(site);
+  const file = normalize(path).replace(/^\/+/, '');
+  if (PAGE_PATH_RE.test(file)) url.pathname += file;
+  const room = new URLSearchParams(query).get('room') ?? '';
+  if (ROOM_RE.test(room)) url.searchParams.set('room', room);
+  return url.href;
+}
 
 export interface GameServer {
   http: Server;
@@ -82,18 +105,16 @@ export interface GameServer {
 
 /**
  * Creează serverul (fără să-l pornească): `http.listen(port)` îl pornește.
- * `modelsFrom`: adresa de unde se descarcă modelele 3D (3 MB), dacă nu de aici. Pe Render e GitHub Pages: planul gratuit
- * are 5 GB de trafic pe lună, iar Pages dă voie oricărui site să-i citească fișierele. Dacă modelul nu e încă acolo
- * (Pages publică cu un minut mai târziu), jocul rămâne la formele simple până la meciul următor.
+ * `site`: adresa la care e publicat jocul, dacă nu aici. Pe Render e GitHub Pages: planul gratuit are 5 GB de trafic pe
+ * lună, pe care oricine i-ar putea consuma descărcând fișierele jocului. De aici pleacă atunci doar camerele și /health.
  */
-export function createGameServer(options: { dist?: string; rooms?: RoomServer; modelsFrom?: string } = {}): GameServer {
+export function createGameServer(options: { dist?: string; rooms?: RoomServer; site?: string } = {}): GameServer {
   const dist = resolve(options.dist ?? join(import.meta.dirname, '../dist'));
   const rooms = options.rooms ?? new RoomServer();
-  const { modelsFrom } = options;
-  const connect = modelsFrom ? [new URL(modelsFrom).origin] : [];
+  const { site } = options;
 
   const handle = (req: IncomingMessage, res: ServerResponse) => {
-    const headers = securityHeaders(req, connect);
+    const headers = securityHeaders(req);
     const reply = (status: number, text: string, extra: Record<string, string> = {}) => {
       res.writeHead(status, { ...headers, 'content-type': 'text/plain; charset=utf-8', ...extra });
       res.end(req.method === 'HEAD' ? undefined : text);
@@ -102,9 +123,10 @@ export function createGameServer(options: { dist?: string; rooms?: RoomServer; m
     if (req.method !== 'GET' && req.method !== 'HEAD') return reply(405, 'Method not allowed', { allow: 'GET, HEAD' });
 
     // Un link cu „%” stricat (de ex. /%E0%A4%A) arunca o eroare care oprea tot serverul.
+    const [rawPath, ...query] = (req.url ?? '/').split('?');
     let path: string;
     try {
-      path = decodeURIComponent((req.url ?? '/').split('?')[0]);
+      path = decodeURIComponent(rawPath);
     } catch {
       return reply(400, 'Bad request');
     }
@@ -115,13 +137,17 @@ export function createGameServer(options: { dist?: string; rooms?: RoomServer; m
       return reply(200, `ok, ${rooms.status()}`, { 'access-control-allow-origin': '*', 'cache-control': 'no-store' });
     }
 
-    if (modelsFrom && PACK_RE.test(path)) return reply(302, '', { location: new URL(path.slice(1), modelsFrom).href });
+    if (site) {
+      if (path === '/sw.js') return reply(200, FAREWELL_SW, { 'content-type': MIME['.js'], 'cache-control': 'no-cache' });
+      // Browserul ține minte o zi, ca un link vechi să nu aștepte de fiecare dată trezirea serverului.
+      return reply(302, '', { location: pageOn(site, path, query.join('?')), 'cache-control': 'public, max-age=86400' });
+    }
 
     // Doar fișiere din dist/. Prefixul se verifică împreună cu separatorul: altfel și un dosar vecin
     // cu numele „dist-ceva” ar trece de verificare (prin căi de tipul /../dist-ceva/fișier).
-    let file = join(dist, normalize(path));
-    if (file !== dist && !file.startsWith(dist + sep)) return reply(403, 'Forbidden');
-    if (!existsSync(file) || statSync(file).isDirectory()) file = join(dist, 'index.html');
+    const asked = join(dist, normalize(path));
+    if (!asked.startsWith(dist + sep)) return reply(403, 'Forbidden');
+    const file = existsSync(asked) && !statSync(asked).isDirectory() ? asked : join(dist, 'index.html');
     if (!existsSync(file)) {
       return reply(404, 'Game not built yet: run "npm run build" first. Multiplayer rooms are available on ws://<host>/mp.');
     }
