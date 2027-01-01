@@ -7,7 +7,8 @@ Ultimul castel rămas în picioare câștigă.
 
 ## Cum rulezi jocul
 
-Ai nevoie de [Node.js](https://nodejs.org/) 20 sau mai nou.
+Ai nevoie de [Node.js](https://nodejs.org/) 22.12 sau mai nou. Serverul și verificările din GitHub folosesc versiunea
+din `.node-version`.
 
 ```bash
 npm install
@@ -95,7 +96,9 @@ exact ce ar trimite cineva rău-intenționat și verifică că serverul rămâne
 
 - **Trișatul în multiplayer**: serverul rulează meciul și verifică fiecare comandă (aur, cooldown, nivel maxim).
   Mesajele cu civilizații, upgrade-uri sau culoare inventate sunt ignorate. Numele jucătorilor sunt curățate
-  (fără `<`, `>`, caractere de control sau invizibile) și afișate ca text.
+  (fără `<`, `>`, caractere de control sau invizibile) și afișate ca text. Reîncărcările și experiența eroului le
+  primește doar browserul jucătorului lor, iar ce formație au ales ceilalți se trimite abia după ce au ales toți
+  (`snapshotFor()` din `src/net/protocol.ts`).
 - **O eroare nu oprește tot serverul**: un link stricat primește `400`, un mesaj neprevăzut e ignorat, unul prea lung
   sau stricat închide doar conexiunea lui, iar dacă simularea unei camere dă de o eroare, se închide doar camera aceea
   (jucătorii văd un mesaj), celelalte merg mai departe.
@@ -134,7 +137,8 @@ exact ce ar trimite cineva rău-intenționat și verifică că serverul rămâne
   cod strecurat în pagină nu pornește), interzis în iframe pe alte site-uri, `nosniff`, HSTS. GitHub Pages nu poate
   trimite antete, așa că build-ul pentru Pages pune politica direct în pagină (`vite.config.ts`).
 - **Dependențe**: Dependabot (`.github/dependabot.yml`) deschide PR-uri când apar versiuni noi ale pachetelor npm
-  și ale acțiunilor din GitHub Actions.
+  și ale acțiunilor din GitHub Actions. `overrides` din `package.json` cere o versiune reparată de `glob` pentru
+  `workbox-build`, care încă o folosește pe cea veche; se poate scoate când trece și el la una nouă.
 
 Singleplayer-ul rulează în întregime în browser, deci acolo oricine își poate schimba aurul; își strică doar
 propriul joc. Dacă vom avea vreodată clasament, se numără doar meciurile rulate de server.
@@ -696,6 +700,7 @@ tests/
   workflows/deploy.yml publică jocul pe GitHub Pages la fiecare push pe main
   workflows/ci.yml     verificările de pe PR: teste, typecheck, build
   dependabot.yml       PR-uri automate pentru versiuni noi ale pachetelor
+.node-version      versiunea de Node, pentru Render și pentru GitHub Actions
 .claude/agents/        agenții pentru Claude Code (vezi CLAUDE.md)
   explorer.md          răspunde la întrebări despre cod (Haiku, doar citește)
   reviewer.md          review înainte de PR, după regulile proiectului (Opus, citește diff-ul și raportează)

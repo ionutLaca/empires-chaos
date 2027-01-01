@@ -104,6 +104,7 @@ Pe lângă agenții de mai sus, în `.claude/` e instalat [Claude Code Game Stud
 | HTTP, antete de securitate / pornirea serverului | `server/app.ts`, `server/index.ts` |
 | Încărcarea serverului / comprimarea fișierelor | `server/load.ts`, `server/compress.ts`, `scripts/compress-dist.ts` |
 | Publicarea: GitHub Pages / Render | `.github/workflows/deploy.yml`, `render.yaml` |
+| Versiunea de Node (Render și GitHub Actions) | `.node-version`, odată cu `@types/node` din `package.json` |
 | Agenții Claude Code (`explorer`, `reviewer`, `balance`, `ux`) | `.claude/agents/` (câte un fișier `.md` pe agent) |
 | Teste: simulare / lupta corp la corp / preoți / specialități / ritm / camera / multiplayer / securitate / sunet și debug / modele 3D / echilibru | `tests/sim.test.ts`, `steering.test.ts`, `priests.test.ts`, `specialties.test.ts`, `match.test.ts`, `camera.test.ts`, `multiplayer.test.ts`, `security.test.ts`, `audio.test.ts`, `models.test.ts`, `balance.ts` |
 | Studioul de agenți: agenți, skill-uri, scripturi / setări / ghid | `.claude/` / `project.yaml` / `docs/WORKFLOW-GUIDE.md` |
@@ -115,7 +116,7 @@ Pe lângă agenții de mai sus, în `.claude/` e instalat [Claude Code Game Stud
 - **În simulare, numerele aleatoare vin din `Rng`**, nu din `Math.random()`, ca meciurile să se poată repeta.
 - **Serverul are autoritatea în multiplayer.** Browserul trimite doar comenzi; tot ce vine de la el se verifică pe server.
 - **Stare nouă în simulare?** Dacă o vede jucătorul, trebuie trimisă și în `src/net/protocol.ts`, altfel merge doar în
-  singleplayer.
+  singleplayer. Dacă ecranul o arată doar jucătorului ei, scoate-o pentru ceilalți în `snapshotFor()`, tot acolo.
 - **Ai schimbat mesajele sau `UNIT_KINDS`?** Crește `MP_VERSION` din `src/net/protocol.ts`: cine are pagina deschisă
   dinainte de publicare e rugat s-o reîncarce, în loc să vadă alte unități decât cele trimise de server.
 - **Calculatorul nu trișează:** același aur, aceleași prețuri, aceleași unități ca jucătorul.
