@@ -145,7 +145,7 @@ export function createGameServer(options: { dist?: string; rooms?: RoomServer; s
     // Doar fișiere din dist/. Prefixul se verifică împreună cu separatorul: altfel și un dosar vecin
     // cu numele „dist-ceva” ar trece de verificare (prin căi de tipul /../dist-ceva/fișier).
     let file = join(dist, normalize(path));
-    if (file !== dist && !file.startsWith(dist + sep)) return reply(403, 'Forbidden');
+    if (!file.startsWith(dist + sep)) return reply(403, 'Forbidden');
     if (!existsSync(file) || statSync(file).isDirectory()) file = join(dist, 'index.html');
     if (!existsSync(file)) {
       return reply(404, 'Game not built yet: run "npm run build" first. Multiplayer rooms are available on ws://<host>/mp.');
