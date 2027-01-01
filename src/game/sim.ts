@@ -354,7 +354,8 @@ export type SimEvent =
   /** `lane`: culoarul barăcii la care s-a cumpărat; lipsește la upgrade-urile castelului. */
   | { type: 'upgrade'; slot: number; id: UpgradeId; level: number; lane?: number }
   | { type: 'reinforcements'; slot: number }
-  | { type: 'wrath'; slot: number; killed: number }
+  /** `survivors`: jucătorii al căror erou a fost în zonă și a scăpat (a pierdut doar MAX_UNIT_HP). */
+  | { type: 'wrath'; slot: number; killed: number; survivors: number[] }
   /** Un erou a pornit pe culoarul spre baza `lane`. */
   | { type: 'hero'; slot: number; lane: number }
   /** Un erou și-a folosit abilitatea `ability` (0 sau 1), cu efectul centrat în (x, y). */
@@ -1163,15 +1164,18 @@ export class Simulation {
     const p = this.players[slot];
     p.wrathReadyAt = this.time + CASTLE_WRATH.cooldown;
     let killed = 0;
+    const survivors: number[] = [];
     for (const u of this.units) {
       if (!u.alive || u.owner === slot || !this.inWrathZone(slot, u)) continue;
       // Eroii nu mor pe loc: pierd cât are cea mai rezistentă unitate obișnuită. Unul cu mai multă viață scapă,
       // deci un erou cu nivel mare rezistă, iar unul slăbit în luptă moare.
       this.dealDamage(u, u.kind === 'hero' ? MAX_UNIT_HP : u.hp, slot, 1, null, true);
       if (!u.alive) killed++;
+      else if (u.kind === 'hero') survivors.push(u.owner);
     }
     for (const pr of this.projectiles) if (!pr.target.alive) pr.alive = false;
-    this.events.push({ type: 'wrath', slot, killed });
+    // Jurnalul spune și cine a scăpat: altfel jucătorul vede doar „N enemies destroyed” și eroul încă în picioare.
+    this.events.push({ type: 'wrath', slot, killed, survivors });
     return true;
   }
 

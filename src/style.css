@@ -1459,6 +1459,12 @@ button.active {
     left: 12px;
     right: 12px;
   }
+
+  /* Anunțul stă fix exact peste indicațiile de la primul meci, iar textul lor se vedea prin fundalul lui: le ascundem
+     cele 5 s cât e anunțul pe ecran. */
+  #map-note:not([hidden]) ~ p {
+    visibility: hidden;
+  }
 }
 
 /* Telefonul pe lat: panoul se derulează, iar aurul rămâne sus, ca să vezi mereu cât ai când cumperi.
