@@ -33,6 +33,7 @@ import {
   isRoomId,
   isUpgradeId,
   packSnapshot,
+  snapshotFor,
   type ClientMsg,
   type LobbySlot,
   type ServerMsg,
@@ -306,7 +307,7 @@ class Room {
       humans: sim.players.filter((p) => p.isHuman).map((p) => p.slot),
       names: this.slots.map((x) => x?.name ?? null),
       history: sim.history,
-      snap: encodeSnapshot(sim, this.online(), [], []),
+      snap: snapshotFor(encodeSnapshot(sim, this.online(), [], []), slot),
     });
   }
 
@@ -365,8 +366,7 @@ class Room {
     const snap = encodeSnapshot(sim, this.online(), this.pendingEvents, sim.history.slice(this.sentHistory), withStats, casts);
     this.pendingEvents = [];
     this.sentHistory = sim.history.length;
-    const data = packSnapshot(snap);
-    for (const m of this.slots) transmit(m?.socket ?? null, data);
+    this.slots.forEach((m, slot) => m?.socket && transmit(m.socket, packSnapshot(snapshotFor(snap, slot))));
   }
 
   broadcastLobby(): void {

@@ -655,6 +655,42 @@ describe('one person cannot stop multiplayer for everybody', { timeout: 20_000 }
   });
 });
 
+describe('a changed browser learns nothing that the screen does not show', { timeout: 20_000 }, () => {
+  it('does not get the recharge times and hero experience of the other players, nor the formation they chose while others still choose', async () => {
+    const port = await start();
+    const a = await client(port);
+    a.send({ t: 'create', name: 'Ana', token: 'token-ana-123' });
+    const { room } = (await a.next('lobby')) as Extract<ServerMsg, { t: 'lobby' }>;
+    const b = await client(port);
+    b.send({ t: 'join', room, name: 'Bogdan', token: 'token-bogdan-1' });
+    await b.next('lobby');
+    a.send({ t: 'start' });
+    const first = (await b.next('start')) as Extract<ServerMsg, { t: 'start' }>;
+    const sim = server!.rooms.rooms.get(room)!.sim!;
+    sim.debugFormations();
+    a.send({ t: 'formation', pick: 'shieldWall' });
+    await sleep(400);
+    const last = (c: TestClient) => c.inbox.filter((m) => m.t === 'snap').at(-1) as Extract<ServerMsg, { t: 'snap' }>;
+
+    // Ana și cele două calculatoare au ales, Bogdan nu: el vede doar că sunt gata, ca pe ecran.
+    expect(sim.formationChoice!.picks[0]).toBe('shieldWall');
+    expect(last(b).choice!.picks).toEqual(['hidden', null, 'hidden', 'hidden']);
+    expect(last(a).choice!.picks).toEqual(['shieldWall', null, 'hidden', 'hidden']);
+
+    for (const snap of [first.snap, last(b)]) {
+      const secrets = snap.players.map((p) => [p.wrath, p.reinfReady, p.hero, p.heroXp].map((x) => typeof x));
+      const [none, own] = [Array(4).fill('undefined'), Array(4).fill('number')];
+      expect(secrets).toEqual([none, own, none, none]);
+    }
+
+    // După ce au ales toți, alegerile se văd, ca în jurnal.
+    b.send({ t: 'formation', pick: 'wedge' });
+    await sleep(400);
+    const chosen = b.inbox.flatMap((m) => (m.t === 'snap' ? m.events : [])).find((e) => e.type === 'formationsChosen')!;
+    expect(chosen.picks.slice(0, 2)).toEqual(['shieldWall', 'wedge']);
+  });
+});
+
 describe('server load', { timeout: 20_000 }, () => {
   const errorOf = async (c: TestClient) => ((await c.next('error')) as Extract<ServerMsg, { t: 'error' }>).message;
 
