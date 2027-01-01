@@ -56,7 +56,14 @@ Pe lângă agenții de mai sus, în `.claude/` e instalat [Claude Code Game Stud
   exemplu, cifrele de joc rămân în `config.ts`, `civs.ts` etc., nu în fișiere JSON.
 - Review-ul înainte de PR îl fac tot `reviewer`, `balance` și `ux`.
 - Folosește studioul când îl cere utilizatorul sau pentru o funcție mare; pentru schimbări mici nu e nevoie.
-- Hook-urile, setările și regulile lui de stil pentru cod nu sunt instalate, ca să nu schimbe felul de lucru de aici.
+- **`/code-review` e aici cel al studioului** (arhitectură, SOLID), nu cel din Claude Code care caută bug-uri. Pentru
+  bug-uri folosește agentul `reviewer`.
+- **Nu rula `/test-setup`, `/setup-engine` sau `/start`:** testele, CI-ul și motorul există deja, iar `/test-setup` ar
+  adăuga un al doilea CI și Playwright.
+- Hook-urile lui nu sunt activate, iar setările și regulile lui de stil pentru cod nu sunt instalate, ca să nu schimbe
+  felul de lucru de aici. Nu șterge `.claude/hooks/`: skill-urile folosesc `yaml-helper.sh` de acolo. Ce spune
+  `docs/WORKFLOW-GUIDE.md` despre hook-uri și `settings.json` nu se aplică aici.
+- `/skill-test` și `/skill-improve` sunt incomplete: fișierele lor (`studio-tests/`) nu au fost copiate.
 
 ## Unde e fiecare lucru
 
