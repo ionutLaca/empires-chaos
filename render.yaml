@@ -4,7 +4,7 @@
 services:
   - type: web
     name: empires-chaos
-    runtime: node
+    runtime: node # versiunea vine din .node-version, aceeași ca la verificările din GitHub Actions
     plan: free
     branch: main
     # --include=dev: pentru build trebuie TypeScript și Vite (sunt în devDependencies)
@@ -12,6 +12,3 @@ services:
     startCommand: npm start
     healthCheckPath: /health
     autoDeploy: true
-    envVars:
-      - key: NODE_VERSION
-        value: 22

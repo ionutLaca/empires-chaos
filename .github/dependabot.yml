@@ -15,9 +15,9 @@ updates:
         update-types: [minor, patch]
     ignore:
       # Tipurile pentru Node trebuie să aibă aceeași versiune mare ca Node-ul pe care rulează serverul
-      # (22: NODE_VERSION în render.yaml și node-version în deploy.yml). Cu tipuri mai noi, codul ar putea folosi
-      # funcții care lipsesc în Node 22 și serverul ar cădea pe Render. Când trecem pe alt Node, schimbăm toate
-      # trei deodată (inclusiv @types/node în package.json); actualizările mici (22.x) vin în continuare.
+      # (cea din .node-version, de unde o iau și Render, și GitHub Actions). Cu tipuri mai noi, codul ar putea folosi
+      # funcții care lipsesc în Node-ul acela și serverul ar cădea pe Render. Când trecem pe alt Node, le schimbăm pe
+      # amândouă deodată (.node-version și @types/node din package.json); actualizările mici vin în continuare.
       - dependency-name: '@types/node'
         update-types: ['version-update:semver-major']
 
