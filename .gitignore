@@ -4,3 +4,8 @@ dist/
 .DS_Store
 .vscode/
 .idea/
+project.local.yaml
+production/session-logs/
+production/session-state/
+.claude/agent-memory/
+.claude/worktrees/
