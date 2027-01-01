@@ -304,7 +304,7 @@ describe('multiplayer rooms', { timeout: 15_000 }, () => {
 
     // Uciderile armatei aduc fracțiuni de punct: cu 29,95 din 30, jucătorul vede încă 29, nu 30.
     rooms.rooms.get(room)!.sim!.players[0].heroes[1].xp = heroXpToNext(1) - 0.05;
-    const snap = await a.next('snap', (m) => m.players[0].heroes[1].xp > 0);
+    const snap = await a.next('snap', (m) => m.players[0].heroes[1].xp! > 0);
     expect(snap.players[0].heroes[1].xp).toBe(heroXpToNext(1) - 1);
   });
 

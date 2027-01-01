@@ -15,7 +15,8 @@ game actually uses is read from its `package.json`, never from a setting.
 
 ## Pinned versions
 
-Exact versions, each published at least two weeks before the pin date. The
+Exact versions, each published at least two weeks before the pin date, except
+`vite`: moved from 8.3.4 to 8.3.8 on 2027-01-01 for a security fix. The
 web template's `package.json` (`.claude/engines/web/scaffold/`) pins exactly
 these, with its lockfile committed; when one changes here, it changes there.
 The template has no library, so it pins the first five; the starters
@@ -24,7 +25,7 @@ its own lockfile.
 
 | Package | Pinned | Published | First release of this major | Node |
 |---------|--------|-----------|-----------------------------|------|
-| `vite` | 8.3.4 | 2026-10-08 | 8.0.0, 2026-03-12 | `^20.19 \|\| >=22.12` |
+| `vite` | 8.3.8 | 2026-11-11 | 8.0.0, 2026-03-12 | `^20.19 \|\| >=22.12` |
 | `typescript` | 7.0.2 | 2026-07-08 | 7.0.2 (first stable), 2026-07-08 | `>=16.20` |
 | `vitest` | 5.0.5 | 2026-10-15 | 5.0.0, 2026-09-03 | `^22.12 \|\| ^24 \|\| >=26` |
 | `@playwright/test` | 1.64.1 | 2026-10-14 | 1.64.0, 2026-10-07 | `>=20` |

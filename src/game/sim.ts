@@ -950,7 +950,7 @@ export class Simulation {
 
   /**
    * Moartea eroului: de acum pornește așteptarea până poate fi cumpărat din nou, o singură dată pentru fiecare erou.
-   * Ținem minte eroul, nu ne uităm la `heroReadyAt`: mort de Castle Wrath și adus înapoi pe aur în același pas, până
+   * Ținem minte eroul, nu ne uităm la `readyAt`: mort de Castle Wrath și adus înapoi pe aur în același pas, până
    * la curățenia de la final, ar fi pornit o a doua așteptare, cu eroul nou în viață.
    */
   private heroDown(h: Unit): void {
