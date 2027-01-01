@@ -1736,6 +1736,31 @@ describe('eroii', () => {
     expect(sim.heroCooldown(0)).toBeGreaterThan(heroRespawnTime(10) - 1);
   });
 
+  it('mort și adus înapoi în același pas (de exemplu după Castle Wrath), eroul plătește așteptarea o dată și nu pornește alta', () => {
+    for (const how of ['wrath', 'removed'] as const) {
+      const sim = human0();
+      sim.nextWaveAt = Infinity;
+      const p = sim.players[0];
+      for (const b of p.barracks) b.hp = b.maxHp = 1e9;
+      // Eroul lângă castelul calculatorului din dreapta, cu viața pe care i-o ia Castle Wrath.
+      const c = sim.players[1].castle;
+      const old = sim.spawnUnit(0, 'hero', c.x, c.y + 120);
+      old.hp = MAX_UNIT_HP;
+      if (how === 'wrath') {
+        sim.players[1].wrathReadyAt = 0;
+        expect(sim.castWrath(1)).toBe(true);
+      } else old.alive = false; // scos din joc altfel decât printr-o lovitură
+      expect(old.alive).toBe(false);
+      // Cadavrul e încă în listă până la curățenia de la finalul pasului; eroul se cumpără înainte de ea.
+      p.gold = 10_000;
+      expect(sim.buyHero(0, 1), how).toBe(true);
+      expect(p.gold, how).toBe(10_000 - heroPrice(heroRespawnTime(p.heroLevel)));
+      run(sim, 0.1);
+      expect(sim.heroOf(0), how).toBeDefined();
+      expect(sim.heroCooldown(0), how).toBe(0);
+    }
+  });
+
   it('calculatorul care nu mai are nimic de cumpărat plătește ca să-și aducă eroul înapoi mai devreme', () => {
     const sim = human0();
     sim.nextWaveAt = Infinity;
@@ -1750,6 +1775,28 @@ describe('eroii', () => {
     expect(sim.heroOf(1)).toBeDefined();
     expect(p.stats.goldOnHeroes).toBeGreaterThan(HERO.cost);
     expect(sim.heroCooldown(1)).toBe(0);
+  });
+
+  it('cât mai are upgrade-uri de cumpărat, calculatorul așteaptă eroul; la un atac mare plătește să-l aducă mai devreme', () => {
+    // Fără atac: aurul merge pe upgrade-uri, eroul rămâne mort.
+    const calm = human0();
+    calm.nextWaveAt = Infinity;
+    calm.players[1].heroReadyAt = calm.time + 80;
+    calm.players[1].gold = 5000;
+    run(calm, 2);
+    expect(calm.heroOf(1)).toBeUndefined();
+    expect(calm.players[1].stats.goldOnHeroes).toBe(0);
+    // Un atac mare la cetate (Castle Wrath încă nu e gata la începutul meciului): eroul iese pe loc, pe aur.
+    const sim = new Simulation({ civs: CIVS4, humanSlot: -1, seed: 21 });
+    sim.nextWaveAt = Infinity;
+    const p = sim.players[0];
+    p.heroReadyAt = sim.time + 80;
+    p.gold = 5000;
+    const c = p.castle;
+    for (let i = 0; i < 14; i++) sim.spawnUnit(1, 'melee', c.x - 130 + i * 20, c.y + 160);
+    run(sim, 1.5);
+    expect(sim.heroOf(0)).toBeDefined();
+    expect(p.stats.goldOnHeroes).toBeGreaterThan(HERO.cost);
   });
 
   it('aura ajută soldații aliați din jurul eroului', () => {

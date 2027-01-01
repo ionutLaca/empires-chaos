@@ -26,6 +26,8 @@ const SWAP_GUARD_MS = 500;
  * prețul obișnuit: până la reînviere cardul era inactiv, deci un tap din greșeală nu trebuie să coste 1.400 de aur.
  */
 const CONFIRM_MS = 3000;
+/** A doua apăsare contează abia după atâtea ms: un dublu-click sau un dublu-tap nu trece de confirmare. */
+const CONFIRM_DELAY_MS = 350;
 
 export interface FortressActions {
   buy(id: UpgradeId, lane?: number): void;
@@ -55,8 +57,8 @@ export class FortressPanel {
   /** Baraca arătată acum și dacă era în picioare la ultima actualizare; `guardUntil`: până când cardurile nu răspund. */
   private shown: { building: FortressBuilding; standing: boolean } | null = null;
   private guardUntil = 0;
-  /** Până când (performance.now) a doua apăsare pe „Send hero” plătește aducerea mai devreme a eroului. */
-  private heroArmedUntil = 0;
+  /** Când (performance.now) s-a cerut confirmarea pe „Send hero”; a doua apăsare plătește până la +CONFIRM_MS. */
+  private heroArmedAt = -Infinity;
 
   /** `heroRules`: regulile eroului (preț, cât aștepți după ce moare, experiență), pentru „i”-ul de la „Send hero”. */
   constructor(
@@ -96,7 +98,7 @@ export class FortressPanel {
 
   select(b: FortressBuilding): void {
     this.building = b;
-    this.heroArmedUntil = 0;
+    this.heroArmedAt = -Infinity;
     this.update();
     this.actions.selected(b);
   }
@@ -193,7 +195,7 @@ export class FortressPanel {
       const cost = sim.heroCost(slot);
       const wait = sim.heroCooldown(slot) ?? 0;
       const canBuy = cost !== null && gold >= cost;
-      const armed = canBuy && wait > 0 && performance.now() < this.heroArmedUntil;
+      const armed = canBuy && wait > 0 && this.heroArmed();
       this.heroCard.el.classList.toggle('armed', armed);
       // Cât se așteaptă după moartea lui, prețul scade live: 450 + 10 g pentru fiecare secundă de pe card.
       const waiting = armed
@@ -266,15 +268,23 @@ export class FortressPanel {
     setText(el.lastElementChild!, ` (${me.civ.name} only): ${describeSpecialty(me.civ)} ${specialtyNow(me)}`.trimEnd());
   }
 
+  /** „Send hero” așteaptă confirmarea (a doua apăsare). */
+  private heroArmed(): boolean {
+    return performance.now() < this.heroArmedAt + CONFIRM_MS;
+  }
+
   /** „Send hero”: peste prețul obișnuit (eroul e adus înapoi mai devreme), prima apăsare doar cere confirmarea. */
   private sendHero(lane: number): void {
     const cost = this.sim.heroCost(this.slot);
-    if (cost !== null && cost > HERO.cost && performance.now() >= this.heroArmedUntil) {
-      this.heroArmedUntil = performance.now() + CONFIRM_MS;
-      this.update();
-      return;
+    if (cost !== null && cost > HERO.cost) {
+      if (!this.heroArmed()) {
+        this.heroArmedAt = performance.now();
+        this.update();
+        return;
+      }
+      if (performance.now() < this.heroArmedAt + CONFIRM_DELAY_MS) return;
     }
-    this.heroArmedUntil = 0;
+    this.heroArmedAt = -Infinity;
     this.actions.sendHero(lane);
   }
 

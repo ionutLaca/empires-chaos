@@ -494,6 +494,8 @@ export class Simulation {
   private formationEventDone = false;
   /** Unde stă pe loc (și de când) fiecare soldat care nu reușește să-și ajungă locul din formație (vezi keepRank). */
   private rankStuck = new WeakMap<Unit, { x: number; y: number; since: number }>();
+  /** Eroii a căror moarte a pornit deja așteptarea (heroDown se cheamă și din kill, și din curățenia de la final de pas). */
+  private readonly fallenHeroes = new WeakSet<Unit>();
   /** Evenimente noi de la ultima citire; interfața le golește cu takeEvents(). */
   private events: SimEvent[] = [];
   private nextUnitId = 1;
@@ -896,6 +898,8 @@ export class Simulation {
 
   /** Cumpără eroul și îl trimite pe culoarul spre baza `lane` (una din laneTargets), dacă baraca de pe el e în picioare. */
   buyHero(slot: number, lane: number): boolean {
+    // Un erou mort chiar în pasul ăsta e încă în listă: moartea lui pornește întâi așteptarea (se plătește și ea).
+    for (const u of this.units) if (!u.alive && u.owner === slot && u.kind === 'hero') this.heroDown(u);
     const cost = this.heroCost(slot);
     const p = this.players[slot];
     if (cost === null || p.gold < cost || !this.barracksOf(slot, lane)?.alive) return false;
@@ -904,18 +908,23 @@ export class Simulation {
     p.gold -= cost;
     p.stats.goldOnHeroes += cost;
     p.heroesBought++;
-    // Plătit mai devreme: așteptarea s-a încheiat, ca următoarea moarte să pornească una nouă (heroDown n-o pornește
-    // cât mai curge alta).
+    // Plătit mai devreme: așteptarea s-a încheiat (următoarea moarte pornește una nouă, în heroDown).
     p.heroReadyAt = Math.min(p.heroReadyAt, this.time);
     this.spawnGroup(p, route.route, route.targetBase, ['hero'], lane);
     this.events.push({ type: 'hero', slot, lane });
     return true;
   }
 
-  /** Moartea eroului: de acum pornește așteptarea până poate fi cumpărat din nou (o singură dată pentru fiecare erou). */
+  /**
+   * Moartea eroului: de acum pornește așteptarea până poate fi cumpărat din nou, o singură dată pentru fiecare erou.
+   * Ținem minte eroul, nu ne uităm la `heroReadyAt`: mort de Castle Wrath și adus înapoi pe aur în același pas, până
+   * la curățenia de la final, ar fi pornit o a doua așteptare, cu eroul nou în viață.
+   */
   private heroDown(h: Unit): void {
+    if (this.fallenHeroes.has(h)) return;
+    this.fallenHeroes.add(h);
     const p = this.players[h.owner];
-    if (p.heroReadyAt <= this.time) p.heroReadyAt = this.time + heroRespawnTime(p.heroLevel);
+    p.heroReadyAt = this.time + heroRespawnTime(p.heroLevel);
   }
 
   /** Eroul jucătorului primește experiență; poate trece peste mai multe nivele deodată. */
