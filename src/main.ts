@@ -402,9 +402,11 @@ function updateFormationModal(): void {
   }
 
   $('formation-text').textContent = canPick
-    ? `Wave ${choice.wave + 1}: choose how your army marches for the rest of the game. The game is paused until every player has chosen.`
+    ? `Wave ${choice.wave + 1}: choose how your army marches for the rest of the game. The game is paused until every player has chosen.${
+        choice.left === undefined ? '' : ` You have ${choice.left} s, then the computer chooses for you.`
+      }`
     : slot >= 0 && sim.players[slot].castle.alive
-      ? `You chose ${pickName(mine!)}. Waiting for the other players…`
+      ? `You chose ${pickName(mine!)}. Waiting for the other players${choice.left === undefined ? '' : `, ${choice.left} s at most`}…`
       : 'The players are choosing their battle formations. The game is paused until everyone has chosen.';
   $('formation-options').querySelectorAll<HTMLButtonElement>('.formation-option').forEach((b) => {
     b.disabled = !canPick;
