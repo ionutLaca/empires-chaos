@@ -93,12 +93,20 @@ export function defaultLimits(): RoomLimits {
   };
 }
 
+/** Adresa pusă de Cloudflare, prin care trece tot ce ajunge la Render. În altă parte, antetul l-ar putea scrie oricine. */
+function cloudflareIp(req: IncomingMessage): string | undefined {
+  const header = process.env.RENDER ? req.headers['cf-connecting-ip'] : undefined;
+  return String(header ?? '').split(',').at(-1)!.trim() || undefined;
+}
+
 /**
- * Adresa IP a celui care se conectează. Pe Render (și în spatele oricărui proxy) adresa reală vine în antetul
- * X-Forwarded-For. Antetul poate fi falsificat de cineva care scrie singur cereri: atunci ocolește limitele
- * pe IP, dar nu și pe cele totale (camere, conexiuni), care țin serverul în picioare oricum.
+ * Adresa IP a celui care se conectează. Pe Render vine de la Cloudflare. În spatele altui proxy (sau dacă acela lipsește)
+ * vine în antetul X-Forwarded-For, pe care îl poate falsifica cineva care scrie singur cereri: atunci ocolește limitele
+ * pe IP, dar nu și pe cele totale (camere, conexiuni).
  */
 export function clientIp(req: IncomingMessage): string {
+  const real = cloudflareIp(req);
+  if (real) return real;
   const fwd = req.headers['x-forwarded-for'];
   const first = (Array.isArray(fwd) ? fwd[0] : fwd)?.split(',')[0]?.trim();
   return first || req.socket.remoteAddress || 'unknown';
@@ -426,18 +434,21 @@ export class RoomServer {
     }
   }
 
-  private warnedNoProxyIp = false;
+  private loggedIpSource = false;
 
   private onConnection(ws: WebSocket, req: IncomingMessage): void {
     // Un mesaj prea lung sau stricat închide doar conexiunea lui (o face biblioteca `ws`). Fără ascultătorul ăsta,
     // eroarea ar opri tot serverul, cu toate meciurile.
     ws.on('error', () => {});
     const ip = clientIp(req);
-    // Pe Render adresa reală vine în X-Forwarded-For; fără ea, toți jucătorii ar părea să vină de la proxy
-    // și ar împărți aceeași limită pe IP. Ar trebui să nu se întâmple; dacă totuși da, se vede în jurnal.
-    if (process.env.RENDER && !req.headers['x-forwarded-for'] && !this.warnedNoProxyIp) {
-      this.warnedNoProxyIp = true;
-      console.warn('No X-Forwarded-For header behind the Render proxy: per-IP limits would apply to everyone together.');
+    // Fără adresa reală, toți jucătorii de pe Render ar părea să vină de la proxy și ar împărți aceeași limită pe IP.
+    // Jurnalul spune o dată de unde o luăm (fără adresa însăși, care e a jucătorului).
+    if (process.env.RENDER && !this.loggedIpSource) {
+      this.loggedIpSource = true;
+      const first = String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim();
+      const source = cloudflareIp(req) ? `CF-Connecting-IP (${first === ip ? 'same as' : 'not'} the first X-Forwarded-For)` : first && 'X-Forwarded-For';
+      if (source) console.log(`Per-IP limits use ${source}.`);
+      else console.warn('No client address behind the Render proxy: per-IP limits would apply to everyone together.');
     }
     const fromIp = this.connectionsPerIp.get(ip) ?? 0;
     // Conexiunea e deja deschisă, dar o închidem imediat cu un motiv pe care browserul îl poate arăta.

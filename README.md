@@ -75,9 +75,9 @@ Prima dată (o singură dată):
    `MP_SERVER_URL` = `wss://<numele-tău>.onrender.com/mp`, apoi Actions → „Deploy pe GitHub Pages” → **Run workflow**.
 
 Pe planul gratuit serverul „adoarme” după 15 minute fără jucători; primul care apasă Create / Join îl trezește
-(durează cam un minut, jocul arată „Waking up the multiplayer server…”). Serverul servește și jocul, deci merge și
-direct la adresa lui de pe Render. Doar modelele 3D (3 MB) le trimite spre GitHub Pages, ca să nu consume traficul
-planului gratuit (5 GB pe lună).
+(durează cam un minut, jocul arată „Waking up the multiplayer server…”). Pe Render sunt doar camerele: cine deschide
+adresa serverului într-un browser ajunge pe GitHub Pages, cu tot cu codul camerei din link. Altfel, oricine ar putea
+consuma traficul planului gratuit (5 GB pe lună) descărcând fișierele jocului.
 
 Dacă o publicare schimbă mesajele dintre pagină și server, cine avea jocul deschis dinainte vede la multiplayer „The
 game was just updated. Reload the page or close and reopen the app.” (aplicația de pe telefon n-are buton de
@@ -109,8 +109,8 @@ exact ce ar trimite cineva rău-intenționat și verifică că serverul rămâne
   | Camere deschise de aceeași adresă IP | 3 | `MAX_ROOMS_PER_IP` |
   | Mesaje pe secundă de la un browser | 20 (peste 100, conexiunea se închide) | – |
 
-  Adresa IP vine din antetul `X-Forwarded-For` pus de Render. Cine scrie singur cereri îl poate falsifica și
-  ocoli limitele pe IP, dar nu și pe cele totale, care țin serverul în picioare oricum.
+  Pe Render, adresa IP vine din antetul `CF-Connecting-IP`, pus de Cloudflare, prin care trec toate cererile. În spatele
+  altui proxy vine din `X-Forwarded-For`, pe care cine scrie singur cereri îl poate falsifica.
 - **Meciurile care rulează au prioritate** (`server/load.ts`): fiecare meci rulează pe server o simulare întreagă.
   Planul gratuit Render dă serverului 0,15 dintr-un procesor, iar un meci de 4 folosește până la ~0,06 spre final,
   deci încap două. Serverul nu mai deschide camere noi și nu mai pornește meciuri când:

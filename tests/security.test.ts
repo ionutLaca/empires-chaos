@@ -5,7 +5,7 @@ import { request } from 'node:http';
 import { connect, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { PAGES_URL, createGameServer, type GameServer } from '../server/app';
 import { compressedCacheSize, pickEncoding, precompress } from '../server/compress';
@@ -30,14 +30,14 @@ afterEach(async () => {
 });
 
 /** Pornește serverul adevărat (cu un dist/ de test) și întoarce portul. */
-async function start(limits: Partial<RoomLimits> = {}, modelsFrom?: string): Promise<number> {
+async function start(limits: Partial<RoomLimits> = {}, site?: string): Promise<number> {
   tmp = mkdtempSync(join(tmpdir(), 'ec-sec-'));
   mkdirSync(join(tmp, 'dist'));
   writeFileSync(join(tmp, 'dist', 'index.html'), '<!doctype html><title>game</title>');
   // Un dosar vecin cu un nume care începe la fel: nu trebuie să poată fi citit prin server.
   mkdirSync(join(tmp, 'dist-secret'));
   writeFileSync(join(tmp, 'dist-secret', 'secret.txt'), 'SECRET');
-  server = createGameServer({ dist: join(tmp, 'dist'), rooms: new RoomServer(limits), modelsFrom });
+  server = createGameServer({ dist: join(tmp, 'dist'), rooms: new RoomServer(limits), site });
   await new Promise<void>((r) => server!.http.listen(0, '127.0.0.1', r));
   return (server.http.address() as AddressInfo).port;
 }
@@ -136,15 +136,40 @@ describe('server security', { timeout: 20_000 }, () => {
     expect(res.headers['strict-transport-security']).toBeDefined();
   });
 
-  it('sends the 3D models from GitHub Pages when it runs on Render, and only them', async () => {
+  it('sends the whole page to GitHub Pages when it runs on Render: every file there costs monthly traffic', async () => {
     const port = await start({}, PAGES_URL);
-    const res = await get(port, '/assets/romani-D2Cva5il.pack?x=1');
-    expect(res.status).toBe(302);
-    expect(res.headers.location).toBe('https://ionutlaca.github.io/empires-chaos/assets/romani-D2Cva5il.pack');
-    expect(String(res.headers['content-security-policy'])).toContain(' https://ionutlaca.github.io;');
-    for (const path of ['/', '/assets/index-D2Cva5il.js', '/assets/..%2f..%2fother.pack', '//evil.example/a.pack', '/assets/a%0d%0ab.pack']) {
-      expect((await get(port, path)).status, path).not.toBe(302);
+    const at = async (path: string) => {
+      const res = await get(port, path);
+      expect(res.status, path).toBe(302);
+      expect(res.body, path).toBe('');
+      return String(res.headers.location);
+    };
+    expect(await at('/')).toBe('https://ionutlaca.github.io/empires-chaos/');
+    // Linkul către o cameră merge mai departe cu tot cu codul ei.
+    expect(await at('/?room=6f1c&x=1')).toBe('https://ionutlaca.github.io/empires-chaos/?room=6f1c&x=1');
+    expect(await at('/assets/index-D2Cva5il.js')).toBe('https://ionutlaca.github.io/empires-chaos/assets/index-D2Cva5il.js');
+    expect(await at('/assets//romani-D2Cva5il.pack')).toBe('https://ionutlaca.github.io/empires-chaos/assets/romani-D2Cva5il.pack');
+    // Nimeni nu poate folosi linkul nostru ca să trimită pe cineva pe alt site.
+    for (const path of ['//evil.example/a', '///evil.example', '/\\evil.example', '/%2f%2fevil.example', '/../../evil', '/@evil.example', '/a%0d%0ab']) {
+      expect(await at(path), path).toMatch(/^https:\/\/ionutlaca\.github\.io\/empires-chaos\//);
     }
+    // Ce ține de multiplayer rămâne aici.
+    const health = await get(port, '/health');
+    expect(health.status).toBe(200);
+    expect(health.headers['access-control-allow-origin']).toBe('*');
+    const a = await client(port);
+    a.send({ t: 'create', name: 'Ana', token: 'token-ana-123' });
+    await a.next('lobby');
+  });
+
+  it('replaces the game kept in the browser by older visits to the Render address, so those players move too', async () => {
+    const port = await start({}, PAGES_URL);
+    // Un service worker redirecționat e refuzat de browser: cel vechi ar rămâne pentru totdeauna, cu jocul vechi.
+    const sw = await get(port, '/sw.js');
+    expect(sw.status).toBe(200);
+    expect(String(sw.headers['content-type'])).toMatch(/javascript/);
+    expect(sw.headers['cache-control']).toBe('no-cache');
+    expect(sw.body).toMatch(/unregister/);
   });
 
   it('serves the 3D models itself everywhere else', async () => {
@@ -320,6 +345,28 @@ describe('server security', { timeout: 20_000 }, () => {
     const closed = await a.closed;
     expect(closed.code).toBe(CLOSE_FLOOD);
     expect(await alive(port)).toBe(true);
+  });
+});
+
+describe('the address of a player on Render', { timeout: 20_000 }, () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('comes from Cloudflare, in front of Render, not from a header that anybody can write', async () => {
+    vi.stubEnv('RENDER', 'true');
+    const port = await start({ maxConnectionsPerIp: 2 });
+    const from = (forged: string, real: string) => ({ 'X-Forwarded-For': `${forged}, ${real}`, 'CF-Connecting-IP': real });
+    await client(port, from('198.51.100.1', '203.0.113.1'));
+    await client(port, from('198.51.100.2', '203.0.113.1'));
+    const third = await client(port, from('198.51.100.3', '203.0.113.1'));
+    expect((await third.closed).reason).toMatch(/Too many connections/);
+    await client(port, from('198.51.100.1', '203.0.113.2'));
+  });
+
+  it('is not read from that header anywhere else, where anybody could write it too', async () => {
+    const port = await start({ maxConnectionsPerIp: 1 });
+    await client(port, { 'CF-Connecting-IP': '203.0.113.1' });
+    const second = await client(port, { 'CF-Connecting-IP': '203.0.113.2' });
+    expect((await second.closed).reason).toMatch(/Too many connections/);
   });
 });
 

@@ -6,6 +6,6 @@ import { PAGES_URL, createGameServer } from './app';
 
 const PORT = Number(process.env.PORT ?? 8787);
 
-// Render pune singur variabila RENDER; acolo, modelele 3D vin de pe GitHub Pages, ca să nu consume traficul planului gratuit.
-const { http } = createGameServer({ modelsFrom: process.env.RENDER ? PAGES_URL : undefined });
+// Render pune singur variabila RENDER; acolo, jocul se deschide de pe GitHub Pages, ca să nu consume traficul planului gratuit.
+const { http } = createGameServer({ site: process.env.RENDER ? PAGES_URL : undefined });
 http.listen(PORT, () => console.log(`Empires Chaos: http://localhost:${PORT}  (multiplayer on ws://localhost:${PORT}/mp)`));

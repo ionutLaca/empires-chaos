@@ -133,15 +133,17 @@ Pe lângă agenții de mai sus, în `.claude/` e instalat [Claude Code Game Stud
   (de aceea imperiile se împart cu altă sămânță decât stilurile: `pickCivs()` din `civs.ts`). Orice
   schimbare de cifre se judecă pe tabelul imperiu × stil din `tests/balance.ts`.
 - **Mai mulți jucători pot alege aceeași civilizație** în multiplayer.
-- **Modelele 3D nu se descarcă de pe Render** (planul gratuit are 5 GB pe lună): `server/app.ts` le trimite spre GitHub
-  Pages. Nu le pune în service worker, că s-ar descărca și la cine le-a oprit din Settings.
+- **Jocul nu se descarcă de pe Render** (planul gratuit are 5 GB pe lună): acolo, `server/app.ts` trimite orice pagină și
+  orice fișier spre GitHub Pages; rămân doar camerele, `/health` și un `/sw.js` care șterge jocul păstrat în browser de la
+  vizitele vechi. Local, `npm start` servește tot jocul.
+- **Modelele 3D nu intră în service worker**, că s-ar descărca și la cine le-a oprit din Settings.
 - **Mărimea și distanța dintre unități pe ecran nu schimbă simularea.** Razele și vitezele din `civs.ts` țin de echilibru.
 - **`art/` are altă licență decât codul** (CC BY-SA 3.0): orice model adăugat sau schimbat se trece în `art/LICENSE.md` și,
   dacă are alt autor, și la Credits (`index.html`).
 - **Atlanteans e doar pentru teste** (`?test` în adresă); nu apare în meniu.
 - **Sunetul e sintetizat, fără fișiere audio**, iar jocul e păstrat offline de service worker: orice fișier nou din
-  build intră în descărcarea tuturor jucătorilor (trafic pe planul gratuit Render). Ce nu trebuie la toți (ca panoul de
-  debug) se încarcă cu `import()` și are numele `debug-*`, pe care service worker-ul îl lasă deoparte.
+  build intră în descărcarea tuturor jucătorilor. Ce nu trebuie la toți (ca panoul de debug) se încarcă cu `import()` și are
+  numele `debug-*`, pe care service worker-ul îl lasă deoparte.
 
 ## Limbă și stil
 
