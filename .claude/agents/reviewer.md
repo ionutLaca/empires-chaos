@@ -40,6 +40,11 @@ PR. Nu repari nimic: raportezi, iar sesiunea principală decide ce face.
   - a unei unități sau a unui proiectil: numărul de câmpuri (`UNIT_FIELDS`/`PROJ_FIELDS`), `encodeSnapshot`,
     formatul binar (`UNIT_BYTES`/`PROJ_BYTES`, `packSnapshot`/`unpackSnapshot`) și citirea câmpurilor după
     poziție în `src/net/netMatch.ts`.
+- Dacă diff-ul schimbă ce-și trimit browserul și serverul (forma `SimEvent` din `src/game/sim.ts`, câmpurile stării
+  ca `PlayerSnap` sau `UNIT_FIELDS`/`PROJ_FIELDS`, mesajele `ClientMsg`/`ServerMsg` din `src/net/protocol.ts`),
+  `UNIT_KINDS` (`src/game/civs.ts`) sau `PACE` (`src/game/config.ts`), numărul din `MP_VERSION`
+  (`src/net/protocol.ts`) e mai mare decât pe `main`. După merge, GitHub Pages publică pagina nouă cu câteva minute
+  înainte ca Render să termine serverul, iar fără versiune nouă un tab deschis dinainte ar citi greșit datele lui.
 - Serverul are autoritatea: orice mesaj nou de la browser e verificat în `server/rooms.ts` (ca `isUpgradeId`,
   `isCivId`, `isFormationPick`, `cleanName`); nimic din browser nu e crezut pe cuvânt.
 - Calculatorul nu trișează: același aur, aceleași prețuri, aceleași unități ca jucătorul.
