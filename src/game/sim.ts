@@ -2158,8 +2158,8 @@ export class Simulation {
     this.standing.query(u.x, u.y, LOOK_AHEAD + WIDEST + u.radius + reach, (o) => {
       if (o === u || o === t || !o.alive || o.stepX !== 0 || o.stepY !== 0) return;
       const ally = o.owner === u.owner;
-      // Soldații care așteaptă îi fac loc eroului lor.
-      if (ally && isHeroKind(u.kind) && !o.planted) return;
+      // Soldații care așteaptă îi fac loc eroului lor; celălalt erou nu (doi eroi sunt egali în yields), deci e ocolit.
+      if (ally && isHeroKind(u.kind) && !isHeroKind(o.kind) && !o.planted) return;
       const loose = ally && isRangedUnit(o);
       const touch = loose ? o.radius * LOOSE_RANKS : u.radius + o.radius;
       list.push({ x: o.x, y: o.y, touch, clear: loose ? touch : touch + u.room + PASSING });
@@ -2556,7 +2556,7 @@ export class Simulation {
 
   /**
    * `pure`: daune fără armură și fără efectele de protecție (de exemplu Castle Wrath).
-   * `source`: unitatea care lovește direct (atac de aproape sau abilitate). Dacă e un erou și dă lovitura de grație,
+   * `source`: unitatea care lovește direct (atac de aproape, abilitate sau proiectilul unui erou). Dacă e un erou și dă lovitura de grație,
    * primește experiență cât aurul pe care îl aduce victima. Dacă ucide altcineva din armata lui (soldat, turn, castel,
    * Castle Wrath), eroul primește doar o parte (HERO_LEVELS.allyXpShare), și doar dacă e în viață și victima moare
    * aproape de el (HERO_LEVELS.allyXpRange).

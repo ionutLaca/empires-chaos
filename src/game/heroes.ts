@@ -81,7 +81,7 @@ export const HERO = {
 /**
  * Nivelele eroului (fără limită). Eroul primește experiență când el dă lovitura de grație (atac sau abilitate):
  * cât aur ar aduce victima (unitate, erou, turn sau castel). Primește și o mică parte (`allyXpShare`) din ce ucide
- * restul armatei lui aproape de el (`allyXpRange`). Nivelul e al jucătorului: rămâne și după ce eroul moare,
+ * restul armatei lui aproape de el (`allyXpRange`). Nivelul e al fiecărui erou (`HeroState` din sim.ts): rămâne și după ce eroul moare,
  * iar eroul cumpărat din nou vine cu nivelul la care a ajuns. Cu fiecare nivel crește viața, daunele, puterea
  * abilităților și a aurei, dar și timpul de așteptare după moarte.
  */

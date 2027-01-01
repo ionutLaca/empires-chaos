@@ -218,7 +218,7 @@ export class FortressPanel {
       left === null ? `${BARRACKS.rebuildCost} g` : `${Math.ceil(left)}s`,
       left === null ? detail : 'Being rebuilt: enemies cannot stop it',
       `Brings the barracks back at full health, with the tier and soldiers you bought here, but without its towers. It takes ${BARRACKS.rebuildTime} seconds, and enemies cannot stop it. ` +
-        `Until it is ready, only 1 in ${BARRACKS.ruinedWaveEvery} waves marches on this lane (out of the castle), your hero cannot be sent here, and enemies can attack your castle.`,
+        `Until it is ready, only 1 in ${BARRACKS.ruinedWaveEvery} waves marches on this lane (out of the castle), your heroes cannot be sent here, and enemies can attack your castle.`,
       cost !== null && gold >= cost,
     );
   }
@@ -289,7 +289,9 @@ export class FortressPanel {
     const sentTo = this.heroLanes[hero];
     const onMap = `Lv ${level} · ${sentTo !== null && laneTargets(slot).includes(sentTo) ? `on the ${laneName(slot, sentTo).toLowerCase()} lane` : 'on the battlefield'}`;
     const ready = `Lv ${level} ${CLASS_NAMES[def.stats.unitClass].toLowerCase()} · down the ${laneName(slot, lane).toLowerCase()} lane`;
-    this.heroCards[hero].show(`${cost ?? HERO.cost} g`, sim.heroOf(slot, hero) ? onMap : wait > 0 ? waiting : ready, this.heroRules(hero), canBuy);
+    const onField = sim.heroOf(slot, hero) !== undefined;
+    // Cât e pe hartă nu are preț: cardul spune doar că luptă.
+    this.heroCards[hero].show(onField ? 'In battle' : `${cost ?? HERO.cost} g`, onField ? onMap : wait > 0 ? waiting : ready, this.heroRules(hero), canBuy);
   }
 
   /** Cardul eroului așteaptă confirmarea (a doua apăsare). */

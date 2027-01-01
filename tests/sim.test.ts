@@ -2114,6 +2114,11 @@ describe('eroii', () => {
 });
 
 describe('doi eroi pe imperiu', () => {
+  it('tipul unității încape în cei 3 biți din stările trimise în multiplayer', () => {
+    // encodeSnapshot din protocol.ts: al doilea erou a dus UNIT_KINDS la 7 din cele 8 locuri.
+    expect(UNIT_KINDS.length).toBeLessThanOrEqual(8);
+  });
+
   const human0 = (civs: CivId[] = CIVS4) => new Simulation({ civs, humanSlot: 0, seed: 5, formationEvent: 'off' });
   const run = (sim: Simulation, seconds: number) => {
     for (let i = 0; i < seconds / SIM_DT; i++) sim.step(SIM_DT);

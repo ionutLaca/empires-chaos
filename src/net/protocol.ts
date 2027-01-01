@@ -306,6 +306,7 @@ export function packSnapshot(snap: Snapshot): Uint8Array {
   for (let i = 0; i < units.length; i += UNIT_FIELDS) {
     const [id, owner, kind, x, y, hp, flash, tx, ty] = units.slice(i, i + UNIT_FIELDS);
     v.setUint32(o, id);
+    // Tipul unității are 3 biți: încap cel mult 8 tipuri în UNIT_KINDS (azi 7, cu al doilea erou).
     v.setUint8(o + 4, (owner << 4) | (kind << 1) | (flash ? 1 : 0));
     v.setInt16(o + 5, q(x));
     v.setInt16(o + 7, q(y));

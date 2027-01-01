@@ -615,28 +615,30 @@ infoBody($('hud-wrath')).innerHTML =
   `Destroys every regular enemy unit around your fortress and along your lanes near it. Enemy heroes lose ` +
   `${MAX_UNIT_HP} health instead: one with more left survives.<span class="keyboard-only"><br />Shortcut: <b>F</b></span>`;
 
-/** Regulile eroilor, la „i”-ul cardului fiecăruia de la barăci; întâi cine e eroul. */
+/**
+ * „i”-ul cardului „Send X” de la barăci, unde alegi pe care erou îl trimiți: întâi ce face el, apoi regulile comune, scurt.
+ * Text simplu: cardul nu-l citește ca HTML.
+ */
 function heroRules(hero: HeroDef): string {
   // Eroul-mașină (Vitruvius) lovește clădirile ca o mașină de asediu; ceilalți, ca un călăreț.
   const buildings = (hero.stats.buildingMult ?? HERO.buildingMult) > HERO.buildingMult ? 'as hard as a siege engine' : 'as hard as cavalry';
   return (
-    `<b>${escHtml(hero.name)}</b>, ${escHtml(hero.title)} (${CLASS_NAMES[hero.stats.unitClass].toLowerCase()}). ` +
-    `He fights on this lane and uses his abilities on his own. Your two heroes can fight at the same time, even on the same ` +
-    `lane; each has his own level and wait. A hero costs ${HERO.cost} gold. When he falls, you wait ` +
-    `${HERO_LEVELS.respawnBase} s + ${HERO_LEVELS.respawnPerLevel} s per level before you can summon him again. ` +
-    `Or skip the wait at once: ${HERO.cost} gold + ${HERO.revivePerSecond} gold per second left, so it gets cheaper as you wait. ` +
-    `His own kills, buildings included, give him full experience (XP). Enemies killed near him (about archer range) ` +
-    `by your soldiers, your other hero, towers, castle or Castle Wrath give him ${Math.round(HERO_LEVELS.allyXpShare * 100)}%. No level cap: each level gives ` +
-    `+${HERO_LEVELS.hpPerLevel * 100}% health and damage and +${HERO_LEVELS.powerPerLevel * 100}% ability and aura strength. ` +
-    `He keeps his level when he dies. He hits buildings ${buildings}.`
+    `${hero.name}, ${hero.title} (${CLASS_NAMES[hero.stats.unitClass].toLowerCase()}). ` +
+    `Aura: ${hero.aura.name}. Abilities: ${hero.abilities.map((a) => `"${a.name}"`).join(' and ')}. He hits buildings ${buildings}. ` +
+    `He fights on this lane and uses his abilities on his own; your two heroes can fight at once, even on the same lane. ` +
+    `Costs ${HERO.cost} gold. When he falls: wait ${HERO_LEVELS.respawnBase} s + ${HERO_LEVELS.respawnPerLevel} s per level, ` +
+    `or pay ${HERO.cost} g + ${HERO.revivePerSecond} g per second left to bring him back now. ` +
+    `He gains experience (XP) from his kills, and ${Math.round(HERO_LEVELS.allyXpShare * 100)}% from your army's kills near him. ` +
+    `Each level: +${HERO_LEVELS.hpPerLevel * 100}% health and damage, +${HERO_LEVELS.powerPerLevel * 100}% ability and aura strength. ` +
+    `He keeps his level when he dies.`
   );
 }
 
-/** În lista jucătorilor: nivelurile eroilor cumpărați măcar o dată („· Heroes Lv 7 / 3”). */
+/** În lista jucătorilor: nivelurile eroilor cumpărați măcar o dată, în ordinea lor („· Heroes Lv 7 · 3”; „/” ar citi „din”). */
 function heroLevels(p: PlayerState): string {
   const bought = p.heroes.filter((h) => h.bought > 0);
   if (bought.length === 0) return '';
-  const levels = p.heroes.map((h) => (h.bought > 0 ? h.level : '–')).join(' / ');
+  const levels = p.heroes.map((h) => (h.bought > 0 ? h.level : '–')).join(' · ');
   return `<small class="hero-lv"> · Hero${bought.length > 1 ? 'es' : ''} Lv ${bought.length > 1 ? levels : bought[0].level}</small>`;
 }
 
@@ -704,7 +706,7 @@ function updateHero(): void {
     else if (!mine.castle.alive) status = 'Gone with castle';
     else if (cd) status = sim.barracksAlive(mine.slot) > 0 ? `${Math.ceil(cd)}s or ${sim.heroCost(mine.slot, i)} g` : `back in ${Math.ceil(cd)}s`;
     else if (cd === 0 && sim.barracksAlive(mine.slot) === 0) status = 'Needs a barracks';
-    else if (cd === 0) status = mine.gold >= HERO.cost ? 'Ready' : `Needs ${HERO.cost} g`;
+    else if (cd === 0) status = mine.gold >= HERO.cost ? 'Send at barracks' : `Needs ${HERO.cost} g`;
     setText(row.level, `Lv ${level}`);
     setText(row.status, status);
     row.row.classList.toggle('away', !alive);
@@ -778,7 +780,7 @@ function handleEvents(events: SimEvent[]): void {
       // Castelul rămâne fără apărare la prima baracă pierdută; la următoarele n-o mai spunem.
       const opened = sim.castleExposed(e.slot) && sim.barracksAlive(e.slot) === sim.players[e.slot].barracks.length - 1;
       const next = mine
-        ? ` Until you rebuild it, that lane gets fewer waves and no hero${opened ? ', and your castle can be attacked' : ''}.`
+        ? ` Until you rebuild it, that lane gets fewer waves and no heroes${opened ? ', and your castle can be attacked' : ''}.`
         : opened
           ? ' Their castle can be attacked now!'
           : '';
@@ -810,7 +812,9 @@ function handleEvents(events: SimEvent[]): void {
       const p = sim.players[e.slot];
       // e.lane e baza spre care merge eroul: poate fi chiar a ta, și atunci rândul e un avertisment.
       const target = e.lane === local ? 'you' : `the ${sim.players[e.lane].name}`;
-      pushLog(`${fmtTime(sim.time)} – ${actor(p.slot)} sent ${p.civ.heroes[e.hero].short} towards ${target}.`);
+      // Cu opt nume de eroi, la ceilalți jurnalul spune că e un erou.
+      const who = p.slot === local ? `You sent ${p.civ.heroes[e.hero].short}` : `The ${p.name} sent their hero ${p.civ.heroes[e.hero].short}`;
+      pushLog(`${fmtTime(sim.time)} – ${who} towards ${target}.`);
       if (p.slot === local) fortress?.heroSent(e.hero, e.lane);
     } else if (e.type === 'monument') {
       const p = sim.players[e.slot];

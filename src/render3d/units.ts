@@ -406,7 +406,10 @@ export class UnitsView {
       const t = this.track(u, dt);
       const info = this.army.info(u);
       if (info) {
-        [t.long, t.wide] = info.foot;
+        // Al doilea erou e desenat mai mare (LOOK_SCALE), deci ocupă și mai mult loc pe ecran.
+        const scale = this.army.scaleOf(u.owner, u.kind);
+        t.long = info.foot[0] * scale;
+        t.wide = info.foot[1] * scale;
         this.spacing.add(t);
       } else {
         t.dx = t.dy = 0;

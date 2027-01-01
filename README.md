@@ -366,8 +366,9 @@ Castle Wrath unui erou e `MAX_UNIT_HP`, în `src/game/civs.ts`.
 - În meciurile între calculatoare, eroii ajung de obicei la nivelul 4–8 până la final, iar cel mai bun la 7–11;
   câștigătorul are de regulă unul dintre cei doi eroi cu cel mai mare nivel.
 - Pe hartă, deasupra eroilor tăi scrie numele și nivelul („Caesar Lv 7”, auriu); deasupra celor ai adversarilor, doar
-  nivelul („Lv 7”, alb). Sus în panou, cardul eroilor are câte un rând pentru fiecare: nivelul, viața sau cât mai e de
-  așteptat și cât costă să-l aduci înapoi mai devreme.
+  nivelul („Lv 7”, alb). Sus în panou, cardul eroilor are câte un rând pentru fiecare (pe telefon, câte o coloană):
+  nivelul, viața sau cât mai e de așteptat și cât costă să-l aduci înapoi mai devreme. Cât e pe hartă, cardul lui de la
+  barăci scrie „In battle” în loc de preț.
 - Al doilea erou nu are model 3D propriu: e desenat cu modelul unei unități a imperiului lui (onagrul, călărețul dac,
   preotul lui Sekhmet, aruncătorul de sulițe), de 1,35 ori mai mare, cu inelul auriu și eticheta de erou.
 - Constantele sunt în `src/game/heroes.ts` (`HERO`, cu `revivePerSecond` pentru aducerea mai devreme, și `HERO_LEVELS`);
@@ -439,7 +440,7 @@ ca meciurile să nu semene între ele:
   De exemplu, cel economic începe cu Trade Routes, cel agresiv cu Forged Weapons și tier-ul barăcilor, cel defensiv cu
   Fortify Castle, iar cel echilibrat ia pe rând câte un nivel din fiecare upgrade de la castel.
 - **Jocul târziu:** după deschidere, cumpără pe rând dintr-o listă, la nesfârșit, iar când a terminat-o, și upgrade-urile
-  de la castel care nu erau în ea. Eroul din listă e oricare dintre cei doi nu e pe hartă (întâi cel gata, cu prețul
+  de la castel care nu erau în ea. Eroul din listă e oricare dintre cei doi care nu e pe hartă (întâi cel gata, cu prețul
   obișnuit), deci îi cumpără pe amândoi. Când toate upgrade-urile ajung la maxim, îi rămân de cumpărat doar eroii: pe unul
   mort plătește ca să-l aducă înapoi mai devreme.
 - **Apărare:** când baza e atacată (cel puțin 8 inamici lângă castel sau cetatea, adică castelul plus turnurile și barăcile,
@@ -556,7 +557,7 @@ deci o unitate ≈ 12 cm.
 
 Pe ecranele tactile (telefon, tabletă), explicațiile „i” arată doar gesturile, fără taste, iar butoanele celor două
 abilități sunt mai înalte; pe telefonul ținut vertical stau una lângă alta, în panoul de sub hartă. Tot acolo, întâi vin
-abilitățile, aurul, eroul și cetatea ta, iar titlul, timpul și valul coboară sub ele, ca să vezi ce vinde clădirea pe care
+abilitățile, aurul, eroii și cetatea ta, iar titlul, timpul și valul coboară sub ele, ca să vezi ce vinde clădirea pe care
 o atingi. Pe telefonul ținut pe lat, panoul stă în dreapta hărții, ca pe calculator.
 
 ### Camera
