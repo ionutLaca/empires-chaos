@@ -67,10 +67,14 @@ export class SpellFx {
   private readonly b = new THREE.Vector3();
   private readonly dir = new THREE.Vector3();
 
-  /** `roofOf`: până unde ajunge acoperișul unei clădiri (alta la fiecare imperiu, vezi castles.ts). */
+  /**
+   * `roofOf`: până unde ajunge acoperișul unei clădiri (alta la fiecare imperiu, vezi castles.ts); `seen`: unde se vede
+   * o țintă pe ecran (soldații sunt desenați puțin mai rar decât stau în simulare).
+   */
   constructor(
     private readonly sim: Simulation,
     private readonly roofOf: (b: Building) => number,
+    private readonly seen: (target: Target) => Vec,
   ) {
     // Desenate după restul scenei și fără să ascundă ce e în spatele lor, ca barele de viață să rămână deasupra.
     const make = (geo: THREE.BufferGeometry, look: THREE.MeshBasicMaterialParameters = {}) => {
@@ -90,10 +94,10 @@ export class SpellFx {
     this.rings = make(new THREE.RingGeometry(0.84, 1, 32).rotateX(-Math.PI / 2), { transparent: true, opacity: 0.7 });
   }
 
-  /** dt = secundele de animație; camera întoarce semnele „+” cu fața spre jucător. */
-  update(dt: number, camera: THREE.Camera): void {
+  /** dt = secundele de animație; viewTime = momentul desenat; camera întoarce semnele „+” cu fața spre jucător. */
+  update(dt: number, viewTime: number, camera: THREE.Camera): void {
     this.afterEnd = this.sim.isOver ? this.afterEnd + dt : 0;
-    const now = this.sim.time + this.afterEnd;
+    const now = viewTime + this.afterEnd;
     const meshes = [this.bolts, this.stones, this.crosses, this.rings];
     for (const mesh of meshes) mesh.count = 0;
     // Fulgerul strălucește, ca abilitățile eroilor, cât timp efectele vizuale sunt pornite (gheața și semnele „+”, nu).
@@ -169,6 +173,7 @@ export class SpellFx {
   private hail(center: Target, radius: number, k: number, seed: number): void {
     const reach = areaReach(center, radius);
     const roof = center.isBuilding ? this.topOf(center) : 0;
+    const middle = this.seen(center);
     if (k < 0.85) this.put(this.rings, this.at(this.p, center, RING_Y), UPRIGHT, reach * Math.min(1, 0.4 + k * 3), FROST);
     for (let i = 0; i < HAIL_STONES; i++) {
       const fall = (k - scatter(seed, i) * (1 - HAIL_FALL)) / HAIL_FALL;
@@ -178,7 +183,7 @@ export class SpellFx {
       // Peste o clădire, pietrele din mijloc se opresc în acoperiș, iar celelalte cad până jos, în jurul ei.
       const floor = r < center.radius ? roof : 0;
       const y = floor + (1 - fall) * (roof + HAIL_SKY - floor) + 1;
-      this.p.set(wx(center.x) + Math.cos(angle) * r - (1 - fall) * 14, y, wz(center.y) + Math.sin(angle) * r);
+      this.p.set(wx(middle.x) + Math.cos(angle) * r - (1 - fall) * 14, y, wz(middle.y) + Math.sin(angle) * r);
       const size = 1.3 + scatter(seed + 3, i) * 0.7;
       // Alungite, ca să se vadă că vin de sus cu viteză.
       this.s.set(size, size * 1.8, size);
@@ -198,9 +203,10 @@ export class SpellFx {
     }
   }
 
-  /** Un punct de pe hartă, ridicat la înălțimea `y`. */
-  private at(out: THREE.Vector3, v: Vec, y: number): THREE.Vector3 {
-    return out.set(wx(v.x), y, wz(v.y));
+  /** Locul unde se vede o țintă, ridicat la înălțimea `y`. */
+  private at(out: THREE.Vector3, target: Target, y: number): THREE.Vector3 {
+    const at = this.seen(target);
+    return out.set(wx(at.x), y, wz(at.y));
   }
 
   private put(mesh: THREE.InstancedMesh, pos: THREE.Vector3, turn: THREE.Quaternion, size: number, color: number): void {

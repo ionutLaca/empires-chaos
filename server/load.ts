@@ -1,9 +1,10 @@
-// Cât poate duce serverul. Fiecare meci pornit rulează pe server o simulare întreagă, de 30 de ori pe secundă,
-// și trimite starea lui de 15 ori pe secundă fiecărui jucător. Pe planul gratuit, Render dă serverului doar
-// 0,15 dintr-un procesor (metrica „cpu_limit” din Render). Am măsurat un meci de 4 (simulare + trimiterea
-// stărilor): ~0,015 procesoare în primele minute și ~0,05–0,065 spre final, cu 400–550 de unități pe hartă.
-// Pe Render, la meciurile jucate pe 16–17 decembrie 2026, metrica „cpu_usage” a arătat cel mult ~0,06 pe meci.
-// Deci pe planul gratuit încap liniștit două meciuri deodată; al treilea le-ar încetini pe toate.
+// Cât poate duce serverul. Fiecare meci pornit rulează pe server o simulare întreagă, de 18 ori pe secundă,
+// și trimite starea lui de 9 ori pe secundă fiecărui jucător. Pe planul gratuit, Render dă serverului doar
+// 0,15 dintr-un procesor (metrica „cpu_limit” din Render). Am măsurat un meci de 4 (simularea și stările trimise):
+// ~0,01 procesoare în primele minute, ~0,03 spre final, cu 450–600 de unități pe hartă, și ~0,045 în bătăliile cele mai
+// mari. Cu 30 de pași pe secundă, cum era înainte, același meci cerea cu 60% mai mult, iar pe Render, la meciurile
+// jucate pe 16–17 decembrie 2026, metrica „cpu_usage” a arătat cel mult ~0,06 pe meci. Pe planul gratuit încap deci
+// liniștit două meciuri deodată; limita a rămas cea de atunci până se vede și pe Render cât cere un meci acum.
 //
 // Ca meciurile care rulează să nu sufere, serverul nu mai pornește meciuri noi când:
 // - sunt deja atâtea meciuri câte încap pe procesorul lui (limita `maxGames`), sau
@@ -14,7 +15,7 @@
 import { readFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 
-/** Cât procesor consumă un meci de 4 spre final, cu o mică rezervă (măsurat: 0,05–0,065). */
+/** Cât procesor păstrăm pentru un meci de 4 (cât a cerut cel mult pe Render, cu o mică rezervă). */
 export const GAME_CPU = 0.07;
 /** Procesorul de pe planul gratuit Render, dacă rulăm pe Render și nu putem citi limita din sistem. */
 const RENDER_FREE_CPU = 0.15;

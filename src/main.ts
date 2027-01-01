@@ -14,10 +14,11 @@ import { MpClient, playerToken } from './net/client';
 import { NetMatch } from './net/netMatch';
 import { laneName, lanesLeftToRight } from './game/map';
 import { NAME_MAX, ROOM_SIZE, SLOT_NAMES, isRoomId, type ClientMsg, type LobbySlot, type ServerMsg } from './net/protocol';
-import { $, isOff, setOff, setText } from './dom';
+import { $, isOff, setOff, setText, showWindow } from './dom';
 import { FORTRESS_KEYS, FortressPanel, type FortressBuilding } from './fortress';
 import { fmtTime, renderStats } from './stats';
-import { MAP_VIEW, castleView } from './render3d/camera';
+import { CASTLE_ICON } from './render3d/camera';
+import { preloadModels } from './render3d/models/library';
 import { Renderer3D } from './render3d/Renderer3D';
 import { AudioEngine } from './audio/audio';
 import { initSettings, loadGraphics } from './settings';
@@ -72,9 +73,27 @@ const settings = initSettings({
     updateSoundButton();
     if (match) pushLog(`${fmtTime(match.sim.time)} – Sound ${muted ? 'off' : 'on'}.`);
   },
-  onGraphics: (g) => renderer && (renderer.effects.enabled = g.effects),
+  onGraphics: (what) => {
+    if (what === 'models') {
+      if (graphics.models) preloadModels();
+      // Întâi formele simple, și când era deja aleasă grafica realistă: modelele care au lipsit se cer din nou.
+      renderer?.setDetailed(false);
+    }
+    applyGraphics();
+    // Pe telefon, butonul Settings e sub panou, departe de hartă: după ce închizi fereastra, se vede ce s-a schimbat.
+    if (match) window.scrollTo(0, 0);
+  },
   openDebug: DEBUG_URL || import.meta.env.DEV ? () => void openDebug() : null,
 });
+/** Pune alegerile din Settings pe scena meciului de acum. */
+function applyGraphics(): void {
+  if (!renderer) return;
+  renderer.effects.enabled = graphics.effects;
+  renderer.setDetailed(graphics.models);
+}
+// Modelele se descarcă din meniu, ca primul meci să le aibă deja.
+if (graphics.models) preloadModels();
+
 // Cât rulează un meci (și pe ecranul lui de final) sau ești în ecranul de multiplayer / lobby, o versiune nouă
 // nu reîncarcă pagina: se aplică la întoarcerea în meniu.
 /** Butonul 🔊 / 🔇 de sus din panoul meciului arată dacă sunetul e pornit. */
@@ -205,28 +224,28 @@ function showMatch(m: MatchLike): void {
   // Pe telefon meniul e lung și pagina rămâne derulată în jos după click pe „Start game”.
   window.scrollTo(0, 0);
 
-  // Textele din ajutor despre cameră: în multiplayer „acasă” e castelul tău.
-  document.querySelectorAll('.mp-only').forEach((el) => el.classList.toggle('hidden', !net));
-  document.querySelectorAll('.solo-only').forEach((el) => el.classList.toggle('hidden', !!net));
+  // Textele din ajutor despre cameră: pentru cine joacă, „acasă” e castelul lui; cine doar privește vede toată harta.
+  const playing = m.localSlot >= 0;
+  document.querySelectorAll('.play-only').forEach((el) => el.classList.toggle('hidden', !playing));
+  document.querySelectorAll('.watch-only').forEach((el) => el.classList.toggle('hidden', playing));
   // Tot acolo, ce face preotul tău: în multiplayer nu ai trecut prin meniul în care scrie asta.
   const priest = me()?.civ.units.priest;
   $('hud-priest').innerHTML = priest ? `<br /><b>Your priest (${escHtml(priest.name)}):</b> ${escHtml(describeSpell(priest))}.` : '';
 
-  // În multiplayer fiecare are altă poziție pe hartă, deci camera îi arată castelul lui în prim plan. La începutul
-  // meciului coboară acolo de la toată harta, ca să vadă și unde sunt ceilalți. Pornește direct pe castel cine reintră
-  // într-un meci început, are jocul în alt tab sau și-a setat sistemul pe mișcare redusă.
+  // Camera îi arată fiecăruia castelul lui în prim plan. La începutul meciului coboară acolo de la toată harta, ca să
+  // vadă și unde sunt ceilalți. Pornește direct pe castel cine reintră într-un meci început, are jocul în alt tab sau
+  // și-a setat sistemul pe mișcare redusă.
   const intro =
-    !!net && m.sim.time === 0 && !document.hidden && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    playing && m.sim.time === 0 && !document.hidden && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   // Pe castele: „You” și numele celorlalți oameni (fără „AI”, care s-ar schimba dacă cineva iese).
   renderer = new Renderer3D(
     $('game-container'),
     m,
     (slot) => (slot === m.localSlot ? 'You' : (net?.names[slot] ?? '')),
-    net ? castleView(m.localSlot) : MAP_VIEW,
     intro,
     pickBuilding,
   );
-  renderer.effects.enabled = graphics.effects;
+  applyGraphics();
   audio.setBattle(true);
   debugPanel?.attach();
   buildHero();
@@ -315,6 +334,7 @@ function updateHud(): void {
     updateMonumentHint();
     fortress?.update();
     refreshInfoTip();
+    watchZoom();
   }
 
   $('hud-players').innerHTML = sim.players
@@ -438,29 +458,58 @@ function command(msg: ClientMsg, run: (sim: Simulation, slot: number) => boolean
 
 // ------------------------------------------------------------------ cetatea: castelul și barăcile
 
-/** Aici ținem minte (în browser) că jucătorul a aflat deja că poate apăsa clădirile pe hartă. */
-const PICKED_KEY = 'ec-picked-building';
+/**
+ * Indicațiile de pe hartă de la primul meci, pe rând: întâi că își poate apăsa clădirile (cu câte un inel la ele), apoi
+ * cum vede luptele, fiindcă meciul începe aproape, la cetatea lui, și, de acolo de sus, cum se întoarce. Browserul ține
+ * minte sub numele astea ce a aflat.
+ */
+const PICKED = 'ec-picked-building';
+const ZOOMED = 'ec-zoomed-out';
+/** Cât (ms) rămâne scris cum te întorci la castel, dacă nu te întorci mai repede. */
+const WAY_BACK_MS = 8000;
+let wayBackTimer: number | undefined;
+$('castle-icon').innerHTML = CASTLE_ICON;
+/** Ce s-a aflat de când e deschisă pagina; ajunge și fără localStorage. */
+const learned = new Set<string>();
 
-function hasPickedBuilding(): boolean {
+function hasLearned(what: string): boolean {
   try {
-    return localStorage.getItem(PICKED_KEY) !== null;
+    if (!learned.has(what) && localStorage.getItem(what) !== null) learned.add(what);
   } catch {
-    return false; // Fără localStorage, indicația apare la fiecare meci.
+    // Fără localStorage, indicațiile apar din nou la următoarea vizită.
   }
+  return learned.has(what);
 }
 
-function rememberPick(): void {
+function learn(what: string): void {
+  if (learned.has(what)) return;
+  learned.add(what);
   try {
-    localStorage.setItem(PICKED_KEY, '1');
+    localStorage.setItem(what, '1');
   } catch {
-    // Vezi hasPickedBuilding.
+    // Vezi hasLearned.
   }
+  showHints();
 }
 
-/** Indicația de la primul meci: textul de pe hartă și inelele de la clădirile tale. */
-function showPickHint(on: boolean): void {
-  $('map-hint').hidden = !on;
-  renderer?.hintBuildings(on);
+function showHints(): void {
+  const playing = !!me()?.castle.alive;
+  const zoom = playing && !hasLearned(ZOOMED);
+  const above = zoom && !!renderer?.zoomedOut;
+  const pick = playing && !above && !hasLearned(PICKED);
+  $('map-hint').hidden = !pick;
+  renderer?.hintBuildings(pick);
+  $('map-hint-zoom').hidden = !zoom || above || pick;
+  $('map-hint-back').hidden = !above;
+}
+
+/** Cine s-a uitat prima dată de sus află cum se întoarce la castel; cu asta, zoomul e învățat. */
+function watchZoom(): void {
+  if (!renderer?.zoomedOut || hasLearned(ZOOMED)) return;
+  if (renderer.cameBack) return learn(ZOOMED);
+  if (wayBackTimer !== undefined) return;
+  wayBackTimer = window.setTimeout(() => learn(ZOOMED), WAY_BACK_MS);
+  showHints();
 }
 
 /** Cât timp (ms) panoul nu primește apăsări după ce s-a derulat singur. */
@@ -491,26 +540,26 @@ function pickBuilding(building: FortressBuilding): void {
 
 function buildFortress(): void {
   const mine = me();
-  $('map-hint').hidden = true;
-  if (!match || !mine) return;
+  if (!match || !mine) return showHints();
   fortress = new FortressPanel(
     match.sim,
     mine.slot,
     {
-      buy: (id, lane) => command({ t: 'buy', id, lane }, (sim, slot) => sim.buy(slot, id, lane)),
+      buy: (id, lane) => {
+        command({ t: 'buy', id, lane }, (sim, slot) => sim.buy(slot, id, lane));
+        learn(PICKED);
+      },
       rebuild: (lane) => command({ t: 'rebuild', lane }, (sim, slot) => sim.rebuild(slot, lane)),
       sendHero: (lane) => command({ t: 'hero', lane }, (sim, slot) => sim.buyHero(slot, lane)),
       selected: (building) => {
         renderer?.selectBuilding(building);
-        rememberPick();
-        showPickHint(false);
+        learn(PICKED);
       },
     },
     HERO_RULES,
   );
   renderer?.selectBuilding(fortress.building);
-  // La primul meci, până apasă o clădire: o indicație pe hartă și câte un inel la clădirile lui.
-  showPickHint(!hasPickedBuilding());
+  showHints();
 }
 
 let noteTimer: number | undefined;
@@ -665,7 +714,7 @@ function handleEvents(events: SimEvent[]): void {
           true,
         );
       }
-      if (e.slot === match.localSlot) showPickHint(false);
+      if (e.slot === match.localSlot) showHints();
     } else if (e.type === 'barracksDestroyed') {
       const mine = e.slot === match.localSlot;
       const what = mine ? `your ${laneName(e.slot, e.lane).toLowerCase()} barracks` : `a barracks of the ${sim.players[e.slot].name}`;
@@ -1034,11 +1083,10 @@ $('btn-stats').addEventListener('click', openLiveStats);
 let helpReturnFocus: HTMLElement | null = null;
 function openHelp(): void {
   helpReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-  $('help-modal').classList.remove('hidden');
-  $('help-close').focus();
+  showWindow($('help-modal'), true);
 }
 function closeHelp(): void {
-  $('help-modal').classList.add('hidden');
+  showWindow($('help-modal'), false);
   helpReturnFocus?.focus();
 }
 $('btn-how').addEventListener('click', openHelp);
@@ -1049,6 +1097,7 @@ $('help-modal').addEventListener('keydown', (e) => {
 });
 $('btn-settings').addEventListener('click', settings.open);
 $('btn-settings-menu').addEventListener('click', settings.open);
+$('btn-credits').addEventListener('click', () => $<HTMLDialogElement>('credits').showModal());
 $('btn-close-stats').addEventListener('click', closeLiveStats);
 $('btn-spectate').addEventListener('click', () => {
   spectating = true;

@@ -4,6 +4,8 @@ import { CASTLE_POS, CENTER, LANE_EDGES, NODES } from '../game/map';
 import { Rng } from '../game/rng';
 import { HALF, wx, wz } from './coords';
 import { merge, paint, place } from './materials';
+import type { Eye } from './models/eye';
+import { groundMaterial, Grove, type NatureModels, type TreeModel } from './models/nature';
 
 const COLORS = {
   grass: 0x5a8a3c,
@@ -55,13 +57,62 @@ function nearCastle(x: number, y: number, margin: number): boolean {
   return CASTLE_POS.some((n) => Math.hypot(x - n.x, y - n.y) < BASE.groundRadius + margin);
 }
 
-export function buildTerrain(): THREE.Group {
-  const group = new THREE.Group();
-  group.add(buildGround(), buildLanes(), buildTrees(), buildRocks());
-  return group;
+/** Terenul: din forme simple sau, când sunt gata modelele hărții (`useModels`), cu iarbă, pământ și copaci adevărați. */
+export class TerrainView {
+  readonly group = new THREE.Group();
+  private readonly ground = buildGround();
+  private readonly simpleGround = this.ground.material;
+  /** Culoarele și copacii desenați din cod; modelele hărții îi înlocuiesc. */
+  private readonly simple = new THREE.Group().add(buildLanes(), buildTrees());
+  private groves: Grove[] = [];
+
+  constructor(private readonly eye: Eye) {
+    this.group.add(this.ground, this.simple, buildRocks());
+  }
+
+  /** Trece la modelele hărții; `null` = înapoi la formele simple. */
+  useModels(models: NatureModels | null): void {
+    if (this.ground.material !== this.simpleGround) this.ground.material.dispose();
+    for (const g of this.groves) {
+      this.group.remove(g.group);
+      g.dispose();
+    }
+    this.ground.material = models ? groundMaterial(models, pathDistance) : this.simpleGround;
+    this.groves = models ? plantTrees(models.trees, this.eye) : [];
+    for (const g of this.groves) this.group.add(g.group);
+    this.simple.visible = !models;
+  }
 }
 
-function buildGround(): THREE.Mesh {
+/** Distanța până la cel mai apropiat loc bătătorit: un culoar sau terenul din jurul unei cetăți. */
+function pathDistance(x: number, y: number): number {
+  return Math.min(laneDistance(x, y), ...CASTLE_POS.map((c) => Math.hypot(x - c.x, y - c.y) - BASE.groundRadius));
+}
+
+/** Mărimea copacilor din pachet față de cei desenați din cod. */
+const TREE_SCALE = 0.85;
+/** Ce copac vine la rând: primul din pachet (fagul) e de două ori mai des. */
+const TREE_ORDER = [0, 0, 1];
+
+function plantTrees(trees: TreeModel[], eye: Eye): Grove[] {
+  const spots = decorPositions(2600, 7, 30);
+  const o = new THREE.Object3D();
+  return trees.map((tree, kind) => {
+    const mine = spots.filter((_, i) => TREE_ORDER[i % TREE_ORDER.length] === kind);
+    const places = mine.map((p) => {
+      o.position.set(p.x, groundHeight(p.x, p.z) - 1, p.z);
+      o.rotation.y = p.r;
+      o.scale.setScalar(p.s * TREE_SCALE);
+      o.updateMatrix();
+      return o.matrix.clone();
+    });
+    // Frunzișul are nuanțe puțin diferite de la un copac la altul.
+    const tints = mine.map((_, i) => new THREE.Color().setHSL(0.22 + 0.08 * Math.sin(i), 0.25, 0.72 + 0.12 * Math.cos(i * 3)));
+    return new Grove(tree, places, tints, eye);
+  });
+}
+
+function buildGround(): THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial> {
   const size = WORLD_SIZE + OUTSIDE * 2;
   const geo = new THREE.PlaneGeometry(size, size, 160, 160);
   geo.rotateX(-Math.PI / 2);

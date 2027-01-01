@@ -2,10 +2,13 @@ import * as THREE from 'three';
 import type { FortressBuilding } from '../fortress';
 import type { MatchLike } from '../match';
 import { BuildingPicker } from './buildingPicker';
-import { MAP_VIEW, RtsCamera, type CameraView } from './camera';
+import { RtsCamera } from './camera';
 import { CastleView } from './castles';
+import { Eye } from './models/eye';
+import { readCiv, withModels } from './models/library';
+import { readNature } from './models/nature';
 import { PRANK_TEXT, PrankText } from './prank';
-import { buildTerrain } from './terrain';
+import { TerrainView } from './terrain';
 import { UnitsView } from './units';
 import { WrathEffect } from './wrath';
 import { HeroFx } from './heroFx';
@@ -21,6 +24,9 @@ export class Renderer3D {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
   private readonly rts: RtsCamera;
+  /** Ce se vede în cadrul acesta (pentru modelele detaliate). */
+  private readonly eye = new Eye();
+  private readonly terrain = new TerrainView(this.eye);
   private readonly castles: CastleView[];
   private readonly units: UnitsView;
   private readonly wrath: WrathEffect[];
@@ -33,17 +39,20 @@ export class Renderer3D {
   readonly effects: PostEffects;
   private readonly resizeObserver: ResizeObserver;
   private frameId = 0;
+  /** Câți pixeli are harta pe înălțime. */
+  private height = 1;
+  /** Se văd (sau se descarcă) modelele istorice. */
+  private detailed = false;
   private lastNow = performance.now();
-  private lastSimTime: number;
+  /** Momentul de joc desenat în cadrul trecut. */
+  private lastViewTime: number;
 
   constructor(
     private readonly container: HTMLElement,
     private readonly match: MatchLike,
     /** Textul de lângă numele civilizației pe castel (de ex. „You” sau numele jucătorului). */
     tag: (slot: number) => string = (slot) => (slot === match.localSlot ? 'You' : ''),
-    /** Vederea la care revine tasta H; tot aici pornește camera, dacă nu are `intro`. */
-    homeView: CameraView = MAP_VIEW,
-    /** Camera pornește de la toată harta și coboară singură la `homeView`. */
+    /** Camera pornește de la toată harta și coboară singură la castelul tău. */
     intro = false,
     /** Jucătorul a apăsat una din clădirile lui (castelul sau o baracă). */
     onPick: (building: FortressBuilding) => void = () => {},
@@ -76,28 +85,60 @@ export class Renderer3D {
     sun.shadow.normalBias = 0.6;
     this.scene.add(hemi, sun);
 
-    this.scene.add(buildTerrain());
-    this.castles = match.sim.players.map((p) => new CastleView(p, p.slot === match.localSlot, tag(p.slot)));
+    this.scene.add(this.terrain.group);
+    this.castles = match.sim.players.map((p) => new CastleView(p, p.slot === match.localSlot, tag(p.slot), this.eye));
     for (const c of this.castles) this.scene.add(c.group);
-    this.units = new UnitsView(match.sim);
+    this.units = new UnitsView(match.sim, this.eye);
     this.scene.add(this.units.group);
     this.wrath = match.sim.players.map((p) => new WrathEffect(p));
     for (const w of this.wrath) this.scene.add(w.group);
     this.scene.add(this.heroFx.group);
-    this.spellFx = new SpellFx(match.sim, (b) => this.castles[b.owner].roofOf(b));
+    this.spellFx = new SpellFx(match.sim, (b) => this.castles[b.owner].roofOf(b), (t) => this.units.seen(t));
     this.scene.add(this.spellFx.group);
     if (this.prank) this.scene.add(this.prank.mesh);
 
-    this.rts = new RtsCamera(this.renderer.domElement, homeView, intro);
+    this.rts = new RtsCamera(this.renderer.domElement, match.localSlot, intro);
     this.effects = new PostEffects(this.renderer, this.scene, this.rts.camera);
     this.picker = match.localSlot >= 0 ? new BuildingPicker(match.sim.players[match.localSlot]) : null;
     if (this.picker) this.listenForPicks(this.picker, onPick);
-    this.lastSimTime = match.sim.time;
+    this.lastViewTime = match.viewTime;
 
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(container);
     this.resize();
     this.frameId = requestAnimationFrame(this.frame);
+  }
+
+  /**
+   * Modelele istorice (true) sau formele simple, desenate din cod (false). Modelele se descarcă separat: până vin,
+   * meciul se vede cu formele simple. Se poate schimba oricând, și în timpul meciului.
+   */
+  setDetailed(on: boolean): void {
+    if (on === this.detailed) return;
+    this.detailed = on;
+    if (!on) {
+      this.terrain.useModels(null);
+      for (const c of this.castles) c.useModels(null);
+      this.units.army.clear();
+      return;
+    }
+    withModels('harta', readNature, (nature) => this.detailed && this.terrain.useModels(nature));
+    for (const civ of new Set(this.match.sim.players.map((p) => p.civ.id))) {
+      withModels(civ, readCiv, ({ buildings, soldiers }) => {
+        if (!this.detailed) return;
+        for (const c of this.castles) if (c.civ === civ) c.useModels(buildings);
+        this.units.army.use(civ, soldiers);
+      });
+    }
+  }
+
+  /** Ce a făcut deja jucătorul cu zoomul (vezi RtsCamera): pentru indicațiile de pe hartă. */
+  get zoomedOut(): boolean {
+    return this.rts.zoomedOut;
+  }
+
+  get cameBack(): boolean {
+    return this.rts.cameBack;
   }
 
   /** Readuce camera „acasă”, ca tasta H. */
@@ -170,6 +211,7 @@ export class Renderer3D {
 
   dispose(): void {
     cancelAnimationFrame(this.frameId);
+    this.setDetailed(false);
     this.effects.dispose();
     this.heroFx.dispose();
     this.spellFx.dispose();
@@ -191,7 +233,7 @@ export class Renderer3D {
 
   private resize(): void {
     const w = this.container.clientWidth || 1;
-    const h = this.container.clientHeight || 1;
+    const h = (this.height = this.container.clientHeight || 1);
     this.renderer.setSize(w, h);
     this.effects.setSize(w, h);
     this.rts.setAspect(w / h);
@@ -205,18 +247,19 @@ export class Renderer3D {
     this.match.advance(now);
     // Animațiile urmează timpul jocului: stau pe pauză și merg mai repede la 2x / 4x.
     // După final simularea se oprește, dar lăsăm animațiile (castelul care se prăbușește) să se termine.
-    const simDt = this.match.sim.time - this.lastSimTime;
-    this.lastSimTime = this.match.sim.time;
-    const animDt = this.match.sim.isOver ? realDt : simDt;
+    const { viewTime } = this.match;
+    const animDt = this.match.sim.isOver ? realDt : viewTime - this.lastViewTime;
+    this.lastViewTime = viewTime;
 
     this.rts.update(realDt);
-    for (const c of this.castles) c.update(animDt, this.match.sim.time);
-    this.units.update(animDt, this.rts.camera);
+    this.eye.look(this.rts.camera, this.height);
+    for (const c of this.castles) c.update(animDt, viewTime);
+    this.units.update(animDt, this.rts.camera, viewTime, this.castles.flatMap((c) => c.solids));
     for (const w of this.wrath) w.update(realDt);
-    this.picker?.update(realDt);
+    this.picker?.update(realDt, this.eye.signs);
     this.heroFx.update(realDt);
-    this.spellFx.update(animDt, this.rts.camera);
-    this.prank?.update(this.match.sim.time);
+    this.spellFx.update(animDt, viewTime, this.rts.camera);
+    this.prank?.update(viewTime);
     this.effects.render();
     this.onFrame?.();
   };

@@ -74,14 +74,14 @@ function offlineApp() {
     manifest: {
       name: 'Empires Chaos',
       short_name: 'Empires Chaos',
-      description: 'Four empires, four fronts, one survivor. A 3D strategy game in your browser.',
+      description: 'Four empires, three lanes each, one survivor. A 3D strategy game in your browser.',
       start_url: './',
       scope: './',
       display: 'fullscreen',
       display_override: ['fullscreen', 'standalone'],
       orientation: 'any',
-      background_color: '#15181c',
-      theme_color: '#15181c',
+      background_color: '#0e1116',
+      theme_color: '#0e1116',
       icons: [
         { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
         { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' },

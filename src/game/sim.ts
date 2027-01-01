@@ -1,6 +1,6 @@
 import { AiPlayer, PERSONALITIES, type Personality } from './ai';
 import { BARRACKS, BASE, BUILDING_DAMAGE_BY_CLASS, CASTLE, CASTLE_WRATH, FIRST_WAVE_DELAY, LANE_WIDTH, MONUMENT, PROJECTILE_SPEED, REINFORCEMENTS, TOWER, WAVE_INTERVAL, WORLD_SIZE, waveComposition, type WaveComposition } from './config';
-import { CIV_BY_ID, MAX_UNIT_HP, PLAYABLE_CIVS, isRangedKind, type CivDef, type CivId, type PriestSpell, type UnitClass, type UnitKind, type UnitStats } from './civs';
+import { CIVS, CIV_BY_ID, MAX_UNIT_HP, PLAYABLE_CIVS, UNIT_KINDS, isRangedKind, type CivDef, type CivId, type PriestSpell, type UnitClass, type UnitKind, type UnitStats } from './civs';
 import { counterMultiplier } from './counters';
 import {
   HERO,
@@ -39,6 +39,7 @@ import {
   dist,
   distToSegment,
   laneRoute,
+  length,
   onWalkableGround,
   pathLength,
   ringRoute,
@@ -48,6 +49,7 @@ import {
 } from './map';
 import { Rng } from './rng';
 import { SpatialGrid } from './spatial';
+import { LOOK_AHEAD, detour, isClear, type Obstacle } from './steering';
 
 // Simularea jocului, fără nicio legătură cu grafica. Partea 3D (Three.js) doar desenează starea de aici,
 // așa că logica poate fi testată și rulată mai repede decât timpul real.
@@ -129,6 +131,27 @@ export interface Unit {
   formation: Formation | null;
   /** Locul unității în formație, față de punctul de conducere. */
   rank: Rank;
+  /** Cât a mers singură la ultimul pas (0, 0 = stă pe loc). Cine merge peste altul se dă el la o parte (vezi separate). */
+  stepX: number;
+  stepY: number;
+  /** La ultimul pas a vrut să meargă, dar a ținut-o pe loc altcineva, aflat în drumul ei. */
+  held: boolean;
+  /** Luptă de pe loc: nu o mută nimeni, cât timp are ținta în rază. */
+  planted: boolean;
+  /** Pe ce parte ocolește: 1, -1 sau 0 (încă n-a avut pe cine). */
+  side: number;
+  /** Doar la corp la corp: nu are loc lângă niciun inamic, deci așteaptă în spatele celor care luptă. */
+  queued: boolean;
+  /** Cât loc vrea între ea și cei care stau pe loc: ELBOW_ROOM, sau mai puțin după ce a așteptat la rând. */
+  room: number;
+  /** Câți luptători de corp la corp o au ca țintă. */
+  attackers: number;
+}
+
+/** Cineva sau ceva care stă pe loc, văzut de o unitate care merge (`clear` = cât de departe trece ea pe lângă el). */
+interface Standing extends Obstacle {
+  /** De la ce distanță dintre centre se ating: mai aproape de atât, locul e al lui. */
+  touch: number;
 }
 
 /** Ce are nevoie cineva ca să meargă pe culoare: o unitate sau punctul de conducere al unei formații. */
@@ -383,6 +406,50 @@ const OFF_ROUTE = 80;
 /** Cât de lată e o poartă a cetății, de la un turn la celălalt: de aici începe culoarul ei. */
 const GATE_WIDTH = 2 * (BARRACKS.radius + BASE.gatePassage);
 
+// Cum se așază în luptă: nimeni nu împinge pe nimeni (vezi closeIn, findDuel și separate)
+/** Cât loc își lasă între ele unitățile care stau pe loc: pe ecran, oamenii sunt mai lați decât cercurile lor de aici. */
+const ELBOW_ROOM = 2;
+/** Cine are deja inamicul în rază, dar își mai caută un loc, se mulțumește cu tot mai puțin: cu atât mai puțin pe secundă... */
+const SETTLES = 2;
+/** ...până îi atinge pe ceilalți (cu totul în altul nu se oprește nimeni). */
+const TOUCHES = -0.5;
+/** Cine merge trece pe lângă ele cu atât mai departe, ca un loc la care a avut cum să ajungă să fie destul de larg. */
+const PASSING = 0.2;
+/** Printre arcașii, preoții și mașinile de asediu aliate care stau pe loc trece oricine, cât de lat ar fi: ocolește doar atât din raza lor. */
+const LOOSE_RANKS = 0.6;
+/** Doi dintre ei, opriți amândoi, nu rămân unul în altul: stau la cel puțin atât din distanța la care s-ar atinge. */
+const CLOSE_RANKS = 0.6;
+/** Un luptător de corp la corp merge și cu atât mai departe pentru un inamic cu care nu se bate deja altcineva... */
+const CROWDED = 25;
+/** ...și cu atât mai departe pentru cel care se bate cu el. */
+const RIVAL = 15;
+/** La câți inamici caută drum un luptător de corp la corp, la o alegere a țintei; dacă n-are loc la niciunul, așteaptă. */
+const SCOUTED = 4;
+/** Cât de departe caută drum pe lângă ceilalți: pașii din gând și lungimea lor. */
+const SCOUT_STEPS = 18;
+const SCOUT_STRIDE = 7;
+/** Pe partea pe care o ocolește deja, drumul poate fi cu atâția pași mai lung. */
+const SCOUT_KEEPS = 3;
+/** Cât se poate abate de la drumul drept cine are loc să ajungă la inamic, respectiv cine așteaptă la rând (radiani). */
+const AROUND = 2.4;
+const IN_LINE = 0.7;
+/** ...și cine e la câțiva pași de locul lui: orice pas îl aduce mai aproape de el. */
+const NEARER = 1.2;
+/** Ocolește mai departe pe partea aleasă, chiar dacă pe cealaltă ar fi mai scurt cu cel mult atât (radiani). */
+const KEEP_SIDE = 1;
+/** Un luptător de corp la corp se apropie până la atât din raza lui, apoi stă pe loc cât are ținta în rază. */
+const STEP_IN = 0.75;
+/** Un arcaș care nu are loc liber mai în spate se apropie de inamic până la atât, apoi își caută loc pe margini. */
+const RANGED_CLOSEST = 40;
+/** Cu cât se mută, cel mult, la un pas al simulării, cine a intrat în altul. */
+const SEPARATE_STEP = 3;
+/** Cu cât se apropie de ieșire, la un pas al simulării, cine e pe ruinele unei barăci când începe reclădirea: cât un mers grăbit. */
+const LEAVE_STEP = 2;
+/** Peste partea asta din pasul ei dată înapoi, o unitate nu mai înaintează (vezi `held`). */
+const HELD = 0.6;
+/** Raza celei mai late unități (eroul în carul de luptă), pentru căutarea vecinilor. */
+const WIDEST = Math.max(...CIVS.flatMap((c) => UNIT_KINDS.map((k) => c.units[k].radius)));
+
 // Formații de luptă
 /** Dacă un soldat (nu mașinile de asediu) e mai departe de atât de locul lui, formația îl așteaptă... */
 const REGROUP_LAG = 25;
@@ -429,6 +496,14 @@ export class Simulation {
   private nextUnitId = 1;
   private readonly rng: Rng;
   private readonly grid = new SpatialGrid<Unit>(WORLD_SIZE, 80);
+  /** Doar cele care stăteau pe loc la începutul pasului: pe ele le ocolesc cei care merg. */
+  private readonly standing = new SpatialGrid<Unit>(WORLD_SIZE, 40);
+  /** Toate, cu celule mici, ca să vedem cine a intrat în cine (de la finalul pasului trecut). */
+  private readonly near = new SpatialGrid<Unit>(WORLD_SIZE, 24);
+  /** Unde erau unitățile înainte să se dea la o parte unele din calea altora (x, y, x, y...). */
+  private readonly before: number[] = [];
+  /** Toate clădirile fiecărui jucător, la un loc. */
+  private readonly buildings: Building[][];
   private ais: AiPlayer[] = [];
   private nextProjectileId = 1;
   /** Personalitatea pe care o primește fiecare poziție dacă ajunge controlată de calculator. */
@@ -522,6 +597,7 @@ export class Simulation {
       eliminatedAt: null,
       place: null,
     }));
+    this.buildings = this.players.map((p) => [...p.towers, ...p.barracks, p.castle]);
     for (const p of this.players) if (p.personality) this.ais.push(this.makeAi(p.slot, p.personality));
     this.recordSample();
   }
@@ -919,7 +995,7 @@ export class Simulation {
   private unitsNear(x: number, y: number, radius: number, pick: (o: Unit) => boolean): Unit[] {
     const out: Unit[] = [];
     this.grid.query(x, y, radius + 15, (o) => {
-      if (o.alive && pick(o) && Math.hypot(o.x - x, o.y - y) - o.radius <= radius) out.push(o);
+      if (o.alive && pick(o) && length(o.x - x, o.y - y) - o.radius <= radius) out.push(o);
     });
     return out;
   }
@@ -1155,7 +1231,14 @@ export class Simulation {
     }
 
     this.grid.clear();
-    for (const u of this.units) if (u.alive) this.grid.insert(u);
+    this.standing.clear();
+    for (const u of this.units) {
+      u.attackers = 0;
+      if (!u.alive) continue;
+      this.grid.insert(u);
+      if (u.stepX === 0 && u.stepY === 0) this.standing.insert(u);
+    }
+    for (const u of this.units) if (u.alive && u.target && !u.target.isBuilding && !isRangedKind(u.kind)) u.target.attackers++;
     this.applyAuras();
 
     for (const f of this.formations) if (f.alive) this.updateFormation(f, dt);
@@ -1334,7 +1417,7 @@ export class Simulation {
     const start = this.musterDistance(player.slot, lane, kinds.length);
     const origin = CASTLE_POS[player.slot];
     const first = NODES[route[1]];
-    const len = Math.hypot(first.x - origin.x, first.y - origin.y);
+    const len = length(first.x - origin.x, first.y - origin.y);
     const dir = { x: (first.x - origin.x) / len, y: (first.y - origin.y) / len };
     if (player.formation && kinds.length > 1) {
       this.spawnFormation(player, player.formation, route, targetBase, kinds, origin, dir, start);
@@ -1441,6 +1524,14 @@ export class Simulation {
       abilityReadyAt: kind === 'hero' ? [this.time + HERO.firstCast, this.time + HERO.firstCast] : [],
       formation: null,
       rank: { back: 0, side: 0 },
+      stepX: 0,
+      stepY: 0,
+      held: false,
+      planted: false,
+      side: 0,
+      queued: false,
+      room: ELBOW_ROOM,
+      attackers: 0,
     };
     this.players[slot].stats.unitsTrained[kind]++;
     this.units.push(u);
@@ -1450,6 +1541,8 @@ export class Simulation {
   // ---------------------------------------------------------------- unități
 
   private updateUnit(u: Unit, dt: number): void {
+    u.stepX = 0;
+    u.stepY = 0;
     u.cooldown -= dt;
     u.attackFlash = Math.max(0, u.attackFlash - dt);
     u.retargetIn -= dt;
@@ -1474,10 +1567,15 @@ export class Simulation {
     // Ținta e păstrată și dacă e mai departe, cât timp formația lui luptă (se ajută între ei).
     const helping = u.formation?.fighting && u.formation.members.some((m) => m !== u && m.target === u.target);
     if (u.target && (!u.target.alive || (!helping && this.gap(u, u.target) > aggro * leash))) u.target = null;
-    if (u.retargetIn <= 0) {
+    if (!u.target) u.planted = false;
+    // Cine se bate corp la corp cu o unitate nu se uită după alta până nu termină cu ea.
+    const dueling = u.planted && !isRangedKind(u.kind) && !u.target!.isBuilding && this.gap(u, u.target!) <= u.stats.range;
+    if (u.retargetIn <= 0 && !dueling) {
       u.retargetIn = RETARGET_INTERVAL;
       const old = u.target;
       u.target = this.findTarget(u, aggro) ?? (old?.alive && this.canEngage(u, old, this.gap(u, old)) ? old : null);
+      // Rămas fără țintă, pornește chiar din pasul ăsta.
+      if (!u.target) u.planted = false;
     }
 
     // În formație: când formația dă de inamici, toți soldații ei intră în luptă (formația se sparge),
@@ -1489,16 +1587,13 @@ export class Simulation {
       // Formația merge mai departe (inamicul nu e la îndemână, de exemplu peste câmp, pe alt culoar):
       // arcașii trag din mers dacă au ținta în rază, dar nimeni nu se oprește și nu iese din rânduri după ea.
       if (this.gap(u, t) <= u.stats.range && u.cooldown <= 0) this.attack(u, t);
+      u.planted = false;
       this.keepRank(u, u.formation, dt);
       return;
     }
     if (t) {
-      const gap = this.gap(u, t);
-      if (gap <= u.stats.range) {
-        if (u.cooldown <= 0) this.attack(u, t);
-      } else {
-        this.walkTo(u, t.x, t.y, u.stats.speed, dt);
-      }
+      if (this.gap(u, t) <= u.stats.range && u.cooldown <= 0) this.attack(u, t);
+      this.closeIn(u, t, dt);
       return;
     }
 
@@ -1538,8 +1633,11 @@ export class Simulation {
     // Formația se oprește să lupte doar când un soldat (nu o mașină de asediu) de pe drumul ei are un inamic la care
     // se poate ajunge pe jos: un inamic de peste câmp, de pe alt culoar, nu o oprește (arcașii trag în el din mers),
     // și nici un soldat care, urmărind inamici, a ajuns pe alt culoar (formația nu stă după el; el se întoarce după luptă).
+    // Inamicul trebuie să poată fi lovit de pe drumul ei: altfel, soldatul ar pleca după el, s-ar îndepărta de drum, formația
+    // ar înceta lupta, el s-ar întoarce și tot așa.
     const fighting = soldiers.some(
-      (m) => m.target !== null && m.target.alive && !this.offFormationRoute(m, f) && this.walkLineClear(m, m.target),
+      ({ x, y, target: t, stats }) =>
+        t?.alive && !this.offFormationRoute({ x, y }, f) && !this.offFormationRoute(t, f, stats.range) && this.walkLineClear({ x, y }, t),
     );
     if (fighting && !f.fighting && def.chargeSeconds) f.chargeUntil = this.time + def.chargeSeconds;
     if (!fighting && f.fighting) {
@@ -1551,16 +1649,15 @@ export class Simulation {
     }
     f.fighting = fighting;
     let lag = 0;
-    const { castle, barracks } = this.players[f.owner];
-    const ownBuildings = [castle, ...barracks].filter((b) => b.alive);
     for (const m of marchers) {
       const pos = this.rankPosition(f, m.rank);
-      // Când formația iese din curte, unele locuri ajung o clipă chiar în castel sau în baracă: pe soldații aceia nu-i așteaptă.
-      if (ownBuildings.some((b) => dist(b, pos) < b.radius + m.radius)) continue;
-      lag = Math.max(lag, Math.hypot(pos.x - m.x, pos.y - m.y));
+      // Cine are de ocolit o clădire a cetății lui (baraca, la ieșirea din curte) îi ajunge din urmă pe ceilalți, afară.
+      if (!this.wallAt(m, pos) && !this.wallBefore(m, pos)) lag = Math.max(lag, dist(pos, m));
     }
-    // Așteaptă soldații rămași în urmă (cu histerezis), dar nu la nesfârșit.
-    if (fighting || lag < REGROUP_DONE) f.regroupTime = 0;
+    // Așteaptă soldații rămași în urmă (cu histerezis), dar nu la nesfârșit și nu în curte: rândurile se refac după ce a
+    // trecut toată de baracă, că lângă ea s-ar înghesui.
+    const leaving = dist(f, CASTLE_POS[f.owner]) < BARRACKS_DOOR + Math.max(...marchers.map((m) => m.rank.back));
+    if (fighting || leaving || lag < REGROUP_DONE) f.regroupTime = 0;
     else if (lag > REGROUP_LAG || f.regroupTime > 0) f.regroupTime += dt;
     const regrouping = f.regroupTime > 0 && f.regroupTime < REGROUP_MAX_WAIT;
 
@@ -1574,7 +1671,7 @@ export class Simulation {
       this.followPath(f, pace, dt);
       // Formația se întoarce lin spre direcția în care merge.
       const wp = f.path[f.waypoint];
-      if (wp && Math.hypot(wp.x - f.x, wp.y - f.y) > 1 && (f.x !== before.x || f.y !== before.y)) {
+      if (wp && length(wp.x - f.x, wp.y - f.y) > 1 && (f.x !== before.x || f.y !== before.y)) {
         const diff = Math.atan2(Math.sin(Math.atan2(wp.y - f.y, wp.x - f.x) - f.heading), Math.cos(Math.atan2(wp.y - f.y, wp.x - f.x) - f.heading));
         f.heading += Math.sign(diff) * Math.min(Math.abs(diff), TURN_RATE * dt);
       }
@@ -1684,10 +1781,13 @@ export class Simulation {
     return via;
   }
 
-  /** True dacă unitatea e departe de drumul formației (de la segmentul curent până la ținta ei), adică pe alt culoar. */
-  private offFormationRoute(u: Unit, f: Formation): boolean {
+  /**
+   * True dacă locul e departe de drumul formației (de la segmentul curent până la ținta ei), adică pe alt culoar;
+   * `reach` = de la ce distanță în plus se ajunge la el.
+   */
+  private offFormationRoute(at: Vec, f: Formation, reach = 0): boolean {
     const route = [f.segmentStart, ...f.path.slice(f.waypoint)];
-    for (let i = 1; i < route.length; i++) if (distToSegment(u, route[i - 1], route[i]) <= OFF_ROUTE) return false;
+    for (let i = 1; i < route.length; i++) if (distToSegment(at, route[i - 1], route[i]) <= OFF_ROUTE + reach) return false;
     return true;
   }
 
@@ -1737,6 +1837,31 @@ export class Simulation {
     return best ? [...best.map((n) => NODES[n]), ...f.path.slice(f.waypoint + 1)] : null;
   }
 
+  /** Clădirea cetății lui în care ar intra soldatul la locul `at` (cât iese formația din curte, de exemplu, baraca). */
+  private wallAt(u: Unit, at: Vec): Building | undefined {
+    return this.buildings[u.owner].find((b) => blocksWay(b) && dist(b, at) < b.radius + u.radius);
+  }
+
+  /** True dacă soldatul are de ocolit o clădire a cetății lui până la locul `at`. */
+  private wallBefore(u: Unit, at: Vec): boolean {
+    return this.buildings[u.owner].some((b) => blocksWay(b) && sidestep(u, b, at.x, at.y, 2, 1));
+  }
+
+  /**
+   * Locul unui soldat în formație. Dacă acum cade într-o clădire a cetății lui, merge dincolo de ea, unde ajunge și
+   * formația: oprit lângă ea, le-ar sta în cale celor care o ocolesc.
+   */
+  private placeInRanks(f: Formation, u: Unit): Vec {
+    const pos = this.rankPosition(f, u.rank);
+    const wall = this.wallAt(u, pos);
+    if (!wall) return pos;
+    const fx = Math.cos(f.heading);
+    const fy = Math.sin(f.heading);
+    const side = (pos.y - wall.y) * fx - (pos.x - wall.x) * fy;
+    const past = wall.radius + u.radius + 2;
+    return { x: wall.x + fx * past - fy * side, y: wall.y + fy * past + fx * side };
+  }
+
   /**
    * Merge spre locul lui din formație. Dacă drumul drept până acolo trece peste iarbă (după o cotitură),
    * trece întâi prin cotitura prin care a trecut formația. Dacă nici până la cotitură nu are drum drept (de exemplu,
@@ -1744,7 +1869,8 @@ export class Simulation {
    * și merge mai departe singur, pe culoare, pe drumul ei.
    */
   private keepRank(u: Unit, f: Formation, dt: number): void {
-    const pos = this.rankPosition(f, u.rank);
+    // Lângă o cotitură, locul poate cădea pe iarbă: atunci așteaptă pe drum, cât mai aproape de el.
+    const pos = clampToWalkable(this.placeInRanks(f, u), u.radius);
     let to: Vec = pos;
     if (dist(u, pos) > 15 && !this.walkLineClear(u, { x: pos.x, y: pos.y, radius: 0 })) {
       const corner = NODES.includes(f.segmentStart) ? f.segmentStart : f.waypoint > 0 ? f.path[f.waypoint - 1] : null;
@@ -1774,7 +1900,7 @@ export class Simulation {
     if (!wp) return;
     const sx = wp.x - u.segmentStart.x;
     const sy = wp.y - u.segmentStart.y;
-    const sl = Math.hypot(sx, sy) || 1;
+    const sl = length(sx, sy) || 1;
     // Ținta e punctul de trecere, deplasat lateral cu laneOffset (perpendicular pe direcția culoarului).
     const isLast = u.waypoint === u.path.length - 1;
     const tx = wp.x + (isLast ? 0 : (-sy / sl) * u.laneOffset);
@@ -1782,7 +1908,7 @@ export class Simulation {
     // Prin dreptul unui castel în picioare nu se poate trece prin mijloc: ajunge să-l ocolească pe la margine.
     const castle = CASTLE_POS.indexOf(wp);
     const reach = WAYPOINT_REACHED + (castle >= 0 && this.players[castle].castle.alive ? CASTLE.radius + u.radius : 0);
-    if (!isLast && Math.hypot(tx - u.x, ty - u.y) < reach) {
+    if (!isLast && length(tx - u.x, ty - u.y) < reach) {
       u.segmentStart = wp;
       u.waypoint++;
       return;
@@ -1804,14 +1930,14 @@ export class Simulation {
   }
 
   /**
-   * La fel pentru barăcile și turnurile în picioare. Dacă pe partea pe care e deja unitatea vine zidul (la turnurile din
-   * spate, unde se termină el), le ocolește pe cealaltă. Clădirea atacată, aflată chiar la (tx, ty), nu se ocolește.
+   * La fel pentru turnuri și barăci, și cât se reclădesc. Dacă pe partea pe care e deja unitatea vine zidul (la turnurile
+   * din spate, unde se termină el), le ocolește pe cealaltă. Clădirea atacată, aflată chiar la (tx, ty), nu se ocolește.
    */
   private aroundGates(u: Vec & { radius: number }, tx: number, ty: number): Vec | null {
     for (const p of this.players) {
       if (dist(u, p.castle) > BASE.groundRadius + BARRACKS.radius) continue;
       for (const b of [...p.barracks, ...p.towers]) {
-        if (!b.alive || (b.x === tx && b.y === ty)) continue;
+        if (!blocksWay(b) || (b.x === tx && b.y === ty)) continue;
         const via = sidestep(u, b, tx, ty, 2, 1.05);
         if (via) return onWalkableGround(via) ? via : { x: 2 * b.x - via.x, y: 2 * b.y - via.y };
       }
@@ -1819,10 +1945,215 @@ export class Simulation {
     return null;
   }
 
-  /** Merge spre un punct, ocolind barăcile și turnurile din drum (punctul de conducere al unei formații nu are corp, trece drept). */
-  private walkTo(u: Vec & { radius: number }, tx: number, ty: number, speed: number, dt: number): void {
-    const via = u.radius > 0 ? this.aroundGates(u, tx, ty) : null;
-    this.moveToward(u, via?.x ?? tx, via?.y ?? ty, speed, dt);
+  /**
+   * Merge spre un punct, ocolind barăcile, turnurile și unitățile care stau pe loc (punctul de conducere al unei formații
+   * nu are corp, trece drept). Cine nu are loc pe lângă ceilalți merge drept: până la urmă se strecoară. La câțiva pași de
+   * punct nu se mai plimbă pe lângă cei din jurul lui: merge doar cât se tot apropie, iar dacă punctul e ocupat (de un
+   * soldat oprit acolo, de o baracă), rămâne lângă el.
+   */
+  private walkTo(u: Walker | Unit, tx: number, ty: number, speed: number, dt: number): void {
+    if (!('stats' in u)) return this.moveToward(u, tx, ty, speed, dt);
+    const via = this.aroundGates(u, tx, ty);
+    const goal = via ?? { x: tx, y: ty };
+    const far = dist(u, goal);
+    const len = Math.min(far, speed * dt);
+    if (len < 0.001) return;
+    const obstacles = this.obstacles(u, null, 0, !via);
+    // Dacă pe partea pe care ocolea l-a oprit ceva (zidul unui turn, marginea ierbii), o ia pe cealaltă.
+    if (u.held) u.side = -u.side;
+    const occupied = obstacles.some((o) => dist(o, goal) < o.touch && far < 2 * o.clear);
+    const way = this.wayAround(u, goal, obstacles, Math.min(LOOK_AHEAD, far), occupied || far < LOOK_AHEAD ? NEARER : AROUND);
+    if (way !== null || !occupied) this.stride(u, way ?? Math.atan2(goal.y - u.y, goal.x - u.x), len);
+  }
+
+  // ---------------------------------------------------------------- apropierea de inamic, fără împins
+
+  /**
+   * Se apropie de țintă până o are în rază, pe unde e loc, apoi stă pe loc și luptă (`planted`). Dacă pe locul acela stă
+   * deja altcineva, un arcaș mai merge spre inamic, iar cine e aproape de el (și orice luptător de corp la corp) o ia în
+   * jurul lui. Cine n-are pe unde trece se oprește lângă ceilalți și așteaptă: nu împinge pe nimeni.
+   */
+  private closeIn(u: Unit, t: Target, dt: number): void {
+    const { range, speed } = u.stats;
+    const gap = this.gap(u, t);
+    const inRange = gap <= range;
+    if (u.planted && inRange) {
+      u.queued = false;
+      return;
+    }
+    u.planted = false;
+    const ranged = isRangedKind(u.kind);
+    const via = this.aroundGates(u, t.x, t.y);
+    const obstacles = this.obstacles(u, t, 0, !via);
+    // Un luptător de corp la corp mai face un pas și după ce are inamicul în rază, dacă nu e nimeni în drum.
+    const left = gap - (ranged ? range : range * STEP_IN);
+    if (inRange) u.room = Math.max(TOUCHES, u.room - SETTLES * dt);
+    else if (ranged) u.room = ELBOW_ROOM;
+    const taken = inRange && this.crowded(u, u.room);
+    if (inRange && !taken) u.planted = left <= 0 || !isClear(u, t, obstacles, left);
+    // Doi care vor același loc se țin unul pe altul: rămâne primul care are inamicul în rază, iar celălalt își caută altul.
+    else if (u.held && !ranged) {
+      u.planted = inRange && !this.crowded(u, TOUCHES);
+      if (!inRange) u.queued = true;
+    }
+    // Cine tot n-a găsit loc se oprește unde a ajuns, iar dacă e peste cineva, se dă la o parte (vezi separate).
+    if (u.planted || (taken && u.room === TOUCHES)) return;
+    if (taken && (!ranged || gap <= RANGED_CLOSEST)) obstacles.push({ x: t.x, y: t.y, touch: 0, clear: dist(u, t) });
+    // Se uită doar până unde are inamicul în rază: cei de mai departe (din spatele inamicului, de exemplu) nu îl încurcă.
+    const look = taken ? SCOUT_STRIDE : via ? LOOK_AHEAD : Math.min(LOOK_AHEAD, inRange ? left : gap - range);
+    const way = this.wayAround(u, via ?? t, obstacles, look, u.queued ? IN_LINE : AROUND);
+    if (way !== null) this.stride(u, way, Math.min(speed * dt, taken ? Infinity : left + 0.5));
+    // Dacă a ajuns chiar peste cineva, nu se înfige acolo: iese dintre ei (vezi separate).
+    else u.planted = inRange && !this.crowded(u, TOUCHES);
+  }
+
+  /**
+   * True dacă pe locul unității stă deja altcineva, la mai puțin de `room` de marginea ei. Un luptător de corp la corp se
+   * poate opri și printre arcașii lui, pe unde a și trecut (vezi obstacles).
+   */
+  private crowded(u: Unit, room: number): boolean {
+    const melee = !isRangedKind(u.kind);
+    let taken = false;
+    this.near.query(u.x, u.y, u.radius + WIDEST + SEPARATE_STEP, (o) => {
+      if (o === u || !o.alive || o.stepX !== 0 || o.stepY !== 0) return;
+      const loose = melee && o.owner === u.owner && isRangedKind(o.kind);
+      if (dist(u, o) < (loose ? o.radius * LOOSE_RANKS : u.radius + o.radius + room)) taken = true;
+    });
+    return taken;
+  }
+
+  /** Face un pas în direcția dată. Cine s-a oprit în marginea ierbii (o mașină lată, la colț) o ia spre unde încape. */
+  private stride(u: Unit, way: number, len: number): void {
+    if (u.held) {
+      const ahead = { x: u.x + Math.cos(way) * LOOK_AHEAD, y: u.y + Math.sin(way) * LOOK_AHEAD };
+      const fits = clampToWalkable(ahead, u.radius);
+      if (fits !== ahead) way = Math.atan2(fits.y - u.y, fits.x - u.x);
+    }
+    u.stepX = Math.cos(way) * len;
+    u.stepY = Math.sin(way) * len;
+    u.x += u.stepX;
+    u.y += u.stepY;
+  }
+
+  /** Direcția liberă (pe primele `look` unități) cea mai potrivită spre `goal`; null dacă ar trebui să se abată peste `most`. */
+  private wayAround(u: Unit, goal: Vec, obstacles: Obstacle[], look: number, most: number): number | null {
+    const straight = Math.atan2(goal.y - u.y, goal.x - u.x);
+    if (obstacles.length === 0 || isClear(u, goal, obstacles, look)) return straight;
+    // Un luptător care și-a căutat deja drumul (vezi scout) se ține de el: dacă a dat de un capăt, așteaptă până caută altul.
+    const planned = u.side !== 0 && !u.queued && u.target && !isRangedKind(u.kind);
+    const usual = u.side || 1;
+    const len = Math.min(SCOUT_STRIDE, look + 0.5);
+    const same = this.sideWay(u, straight, detour(u, goal, obstacles, look, most, usual), usual, len);
+    const other = planned ? Infinity : this.sideWay(u, straight, detour(u, goal, obstacles, look, most, -usual), -usual, len);
+    // Pe partea pe care a apucat-o merge mai departe, chiar dacă pe cealaltă ar fi puțin mai scurt.
+    const side = same !== Infinity && same <= other + (u.side && KEEP_SIDE) ? usual : -usual;
+    const turn = side === usual ? same : other;
+    if (turn === Infinity) return null;
+    u.side = side;
+    return straight + side * turn;
+  }
+
+  /** Abaterea `turn` pe partea `side`, sau Infinity dacă pe acolo ar călca pe iarbă după `len` unități. */
+  private sideWay(u: Unit, straight: number, turn: number, side: number, len: number): number {
+    if (turn === Infinity) return turn;
+    const way = straight + side * turn;
+    const next = { x: u.x + Math.cos(way) * len, y: u.y + Math.sin(way) * len };
+    return onWalkableGround(next, u.radius * 0.9) ? turn : Infinity;
+  }
+
+  /**
+   * Cine și ce stă pe loc în jurul unității, la cel mult `reach` peste cât vede oricum în față; ținta ei nu se pune.
+   * Clădirile (`walls`) nu se pun când merge deja pe lângă una (vezi aroundGates): altfel ar căuta două drumuri deodată.
+   */
+  private obstacles(u: Unit, t: Target | null, reach: number, walls = true): Standing[] {
+    const list: Standing[] = [];
+    this.standing.query(u.x, u.y, LOOK_AHEAD + WIDEST + u.radius + reach, (o) => {
+      if (o === u || o === t || !o.alive || o.stepX !== 0 || o.stepY !== 0) return;
+      const ally = o.owner === u.owner;
+      // Soldații care așteaptă îi fac loc eroului lor.
+      if (ally && u.kind === 'hero' && !o.planted) return;
+      const loose = ally && isRangedKind(o.kind);
+      const touch = loose ? o.radius * LOOSE_RANKS : u.radius + o.radius;
+      list.push({ x: o.x, y: o.y, touch, clear: loose ? touch : touch + u.room + PASSING });
+    });
+    if (!walls) return list;
+    const far = BASE.groundRadius + 40 + reach;
+    for (const p of this.players) {
+      if (Math.abs(u.x - p.castle.x) > far || Math.abs(u.y - p.castle.y) > far) continue;
+      for (const b of this.buildings[p.slot]) if (blocksWay(b) && b !== t) list.push({ x: b.x, y: b.y, touch: b.radius + u.radius, clear: b.radius + u.radius });
+    }
+    return list;
+  }
+
+  /**
+   * Caută în gând un drum până lângă țintă, pe lângă cine stă pe loc. Întoarce pe ce parte ocolește (0 = e drum drept),
+   * sau null dacă nu are loc: ținta e înconjurată, sau e în spatele unui rând de luptători.
+   */
+  private scout(u: Unit, t: Target): number | null {
+    const obstacles = this.obstacles(u, t, SCOUT_STEPS * SCOUT_STRIDE * 0.75);
+    if (isClear(u, t, obstacles, this.gap(u, t) - u.stats.range)) return 0;
+    const left = this.scoutSide(u, t, obstacles, 1);
+    const right = this.scoutSide(u, t, obstacles, -1);
+    if (left === Infinity && right === Infinity) return null;
+    // Nu se răzgândește pentru câțiva pași: altfel s-ar învârti pe loc între două drumuri la fel de lungi.
+    return left <= right + u.side * SCOUT_KEEPS ? 1 : -1;
+  }
+
+  /**
+   * Câți pași face până la țintă, ocolind numai pe partea `side`; Infinity dacă nu ajunge. Când ținta e departe, e destul
+   * că se apropie bine de ea: restul drumului îl caută mai târziu.
+   */
+  private scoutSide(u: Unit, t: Target, obstacles: Obstacle[], side: number): number {
+    const at = { x: u.x, y: u.y };
+    const stop = t.radius + u.radius + u.stats.range;
+    const far = dist(at, t) - stop;
+    let left = far;
+    for (let i = 0; i < SCOUT_STEPS; i++) {
+      const look = Math.min(LOOK_AHEAD, left);
+      const turn = isClear(at, t, obstacles, look) ? 0 : detour(at, t, obstacles, look, AROUND, side);
+      if (turn === Infinity) return Infinity;
+      const way = Math.atan2(t.y - at.y, t.x - at.x) + side * turn;
+      const len = Math.min(SCOUT_STRIDE, left + 0.5);
+      at.x += Math.cos(way) * len;
+      at.y += Math.sin(way) * len;
+      if (turn !== 0 && !onWalkableGround(at, u.radius * 0.9)) return Infinity;
+      left = dist(at, t) - stop;
+      if (left <= 0) return i + 1;
+    }
+    return far - left > (SCOUT_STEPS * SCOUT_STRIDE) / 2 ? SCOUT_STEPS + left / SCOUT_STRIDE : Infinity;
+  }
+
+  /**
+   * Cu cine se bate un luptător de corp la corp, dintre inamicii pe care îi vede: cu cel mai apropiat la care are loc să
+   * ajungă, de preferat unul cu care nu se bate încă nimeni (unu la unu). Când sunt mai mulți decât inamicii, îi
+   * înconjoară. Dacă nu are loc la niciunul, rămâne în spatele celor care luptă (`queued`).
+   */
+  private findDuel(u: Unit, seen: { t: Target; g: number }[]): Target | null {
+    const cost = ({ t, g }: { t: Target; g: number }) =>
+      t.isBuilding ? g : g + CROWDED * (t === u.target ? t.attackers - 1.3 : t.attackers) - (t.target === u ? RIVAL : 0);
+    // Cine a așteptat la rând se strecoară și într-un loc mai strâmt, ca acela al unuia care a căzut.
+    if (u.queued) u.room = 0;
+    u.queued = false;
+    const full: Target[] = [];
+    const hasRoom = ({ t, g }: { t: Target; g: number }) => {
+      const side = g <= u.stats.range ? 0 : this.scout(u, t);
+      if (side === null) {
+        full.push(t);
+        return false;
+      }
+      u.side = side;
+      if (t !== u.target) u.room = ELBOW_ROOM;
+      return true;
+    };
+    for (const c of seen.sort((a, b) => cost(a) - cost(b))) {
+      if (full.length === SCOUTED) break;
+      if (this.canEngage(u, c.t, c.g) && hasRoom(c)) return c.t;
+    }
+    // Cei mai liberi sunt toți în spatele altora: se bate cu cel de lângă el, oricâți ar fi deja pe el.
+    const nearest = seen.sort((a, b) => a.g - b.g).find((c) => this.canEngage(u, c.t, c.g));
+    if (!nearest) return null;
+    u.queued = full.includes(nearest.t) || !hasRoom(nearest);
+    return nearest.t;
   }
 
   /**
@@ -1958,7 +2289,7 @@ export class Simulation {
     for (const p of this.players) {
       if (p.slot === u.owner) continue;
       const inside = p.castle.alive && dist(u, p.castle) <= BASE.groundRadius;
-      for (const b of [...p.towers, ...p.barracks, p.castle]) {
+      for (const b of this.buildings[p.slot]) {
         const g = this.gap(u, b);
         if ((inside || g <= aggro) && this.attackable(b)) buildings.push({ t: b, g });
       }
@@ -1973,6 +2304,7 @@ export class Simulation {
       const g = this.gap(u, o);
       if (g <= aggro) all.push({ t: o, g });
     });
+    if (!isRangedKind(u.kind)) return this.findDuel(u, all);
     for (const c of all.sort(byGap)) if (this.canEngage(u, c.t, c.g)) return c.t;
     return null;
   }
@@ -2002,7 +2334,7 @@ export class Simulation {
   private moveToward(u: { x: number; y: number }, tx: number, ty: number, speed: number, dt: number): void {
     const dx = tx - u.x;
     const dy = ty - u.y;
-    const d = Math.hypot(dx, dy);
+    const d = length(dx, dy);
     if (d < 0.001) return;
     const stepLen = Math.min(d, speed * dt);
     u.x += (dx / d) * stepLen;
@@ -2107,7 +2439,7 @@ export class Simulation {
     }
     const dx = p.target.x - p.x;
     const dy = p.target.y - p.y;
-    const d = Math.hypot(dx, dy);
+    const d = length(dx, dy);
     const stepLen = PROJECTILE_SPEED * dt;
     if (d <= stepLen + p.target.radius * 0.5) {
       p.alive = false;
@@ -2243,58 +2575,101 @@ export class Simulation {
   // ---------------------------------------------------------------- coliziuni
 
   /**
-   * Împinge unitățile suprapuse una de alta și le ține în afara clădirilor și pe teren de mers
-   * (culoare, piața din centru, terenul cetăților până la zidul din spate), nu pe iarbă.
+   * Ține unitățile una lângă alta, nu una în alta: cine a intrat în altul se dă el înapoi, iar celălalt rămâne unde e.
+   * Apoi le ține în afara clădirilor și pe teren de mers (culoare, piața din centru, terenul cetăților până la zidul din
+   * spate), nu pe iarbă.
    */
   private separate(): void {
-    this.grid.clear();
-    for (const u of this.units) if (u.alive) this.grid.insert(u);
+    const loose = (u: Unit) => u.stepX === 0 && u.stepY === 0 && isRangedKind(u.kind);
+    this.near.clear();
+    this.before.length = 0;
     for (const u of this.units) {
-      if (!u.alive) continue;
-      this.grid.query(u.x, u.y, 22, (o) => {
-        if (o === u || !o.alive || o.id < u.id) return;
+      this.before.push(u.x, u.y);
+      if (u.alive) this.near.insert(u);
+    }
+    for (const u of this.units) {
+      // Cine luptă nu se mută, deci e destul să se uite ceilalți la el.
+      if (!u.alive || u.planted) continue;
+      this.near.query(u.x, u.y, u.radius + WIDEST, (o) => {
+        if (o === u || !o.alive || (!o.planted && o.id < u.id)) return;
+        const allies = o.owner === u.owner;
         // Unitățile aliate din grupuri diferite trec una pe lângă alta (o formație nu blochează alta pe culoar).
-        if (o.owner === u.owner && o.formation !== u.formation && (o.formation || u.formation)) return;
+        if (allies && o.formation !== u.formation && !(o.target && u.target)) return;
         let dx = o.x - u.x;
         let dy = o.y - u.y;
-        let d = Math.hypot(dx, dy);
-        const min = u.radius + o.radius;
+        let d = length(dx, dy);
+        // Printre arcașii care stau pe loc se poate trece (vezi obstacles).
+        const among = allies ? (loose(o) ? o : loose(u) ? u : null) : null;
+        const touch = u.radius + o.radius;
+        const min = !among ? touch : loose(u) && loose(o) ? touch * CLOSE_RANKS : among.radius * LOOSE_RANKS;
         if (d >= min) return;
         if (d < 0.01) {
           dx = Math.cos(u.id);
           dy = Math.sin(u.id);
           d = 1;
         }
-        const push = (min - d) * 0.5;
-        u.x -= (dx / d) * push;
-        u.y -= (dy / d) * push;
-        o.x += (dx / d) * push;
-        o.y += (dy / d) * push;
+        dx /= d;
+        dy /= d;
+        const deep = Math.min(min - d, SEPARATE_STEP);
+        const mine = deep * this.yields(u, o, dx, dy);
+        const theirs = deep - mine;
+        // Doi aliați care vin unul spre altul se feresc fiecare spre dreapta lui: altfel ar rămâne cap în cap.
+        const aside = allies && towards(u, dx, dy) && towards(o, -dx, -dy) ? deep / 2 : 0;
+        u.x -= dx * mine + dy * aside;
+        u.y -= dy * mine - dx * aside;
+        o.x += dx * theirs + dy * aside;
+        o.y += dy * theirs - dx * aside;
       });
+    }
+    for (let i = 0; i < this.units.length; i++) {
+      const u = this.units[i];
+      if (!u.alive) continue;
       for (const p of this.players) {
         // Toate clădirile unei cetăți stau pe terenul ei.
         if (dist(u, p.castle) > BASE.groundRadius + u.radius) continue;
-        for (const c of [p.castle, ...p.towers, ...p.barracks]) {
-          if (!c.alive) continue;
+        for (const c of this.buildings[p.slot]) {
+          if (!blocksWay(c)) continue;
           const dx = u.x - c.x;
           const dy = u.y - c.y;
-          const d = Math.hypot(dx, dy) || 1;
-          const min = c.radius + u.radius;
-          if (d < min) {
-            u.x = c.x + (dx / d) * min;
-            u.y = c.y + (dy / d) * min;
-          }
+          const d = length(dx, dy) || 1;
+          const deep = c.radius + u.radius - d;
+          if (deep < 1e-6) continue;
+          // Cine merge nu intră în ziduri. Cine lupta pe ruine când a început reclădirea iese la pas și își caută alt loc.
+          const out = Math.min(deep, Math.max(0, LEAVE_STEP - (u.stepX * dx + u.stepY * dy) / d));
+          u.x += (dx / d) * out;
+          u.y += (dy / d) * out;
+          u.planted = false;
         }
+      }
+      if (u.planted) {
+        u.held = false;
+        continue;
       }
       const ground = clampToWalkable(u, u.radius);
       u.x = Math.max(u.radius, Math.min(WORLD_SIZE - u.radius, ground.x));
       u.y = Math.max(u.radius, Math.min(WORLD_SIZE - u.radius, ground.y));
+      const back = (this.before[2 * i] - u.x) * u.stepX + (this.before[2 * i + 1] - u.y) * u.stepY;
+      u.held = back > HELD * (u.stepX ** 2 + u.stepY ** 2);
     }
+  }
+
+  /**
+   * Cât din depărtarea dintre două unități suprapuse face `u` (restul o face `o`, aflat față de ea la dx, dy): totul, dacă
+   * ea a venit peste cealaltă; nimic, dacă stă și luptă. Când merg amândouă una spre alta, cea mai mare se mută mai puțin.
+   */
+  private yields(u: Unit, o: Unit, dx: number, dy: number): number {
+    if (o.planted) return 1;
+    // Soldații îi fac loc eroului lor.
+    if (u.owner === o.owner && (u.kind === 'hero') !== (o.kind === 'hero')) return u.kind === 'hero' ? 0 : 1;
+    const into = towards(u, dx, dy);
+    const met = towards(o, -dx, -dy);
+    if (into !== met) return into ? 1 : 0;
+    return o.radius ** 2 / (u.radius ** 2 + o.radius ** 2);
   }
 
   /** Distanța dintre marginile a două entități. */
   private gap(a: { x: number; y: number; radius: number }, b: { x: number; y: number; radius: number }): number {
-    return Math.hypot(a.x - b.x, a.y - b.y) - a.radius - b.radius;
+    return length(a.x - b.x, a.y - b.y) - a.radius - b.radius;
   }
 }
 
@@ -2305,6 +2680,16 @@ const BUILDING_BOUNTY: Record<Building['type'], number> = {
   barracks: ECONOMY.barracksBounty,
 };
 
+/** True dacă prin locul clădirii nu se poate trece: e în picioare, sau e o baracă la care se lucrează. */
+function blocksWay(b: Building): boolean {
+  return b.alive || (b.type === 'barracks' && (b as Barracks).rebuiltAt !== null);
+}
+
+/** True dacă unitatea a făcut pasul acesta spre (dx, dy). */
+function towards(u: Unit, dx: number, dy: number): boolean {
+  return u.stepX * dx + u.stepY * dy > 0;
+}
+
 /**
  * Dacă drumul drept de la `u` la (tx, ty) trece prin corpul clădirii `b` (cu `margin` în plus), întoarce un punct de pe
  * partea clădirii unde e deja unitatea; altfel null. Punctul e la `reach` × distanța minimă, iar pe măsură ce unitatea
@@ -2313,7 +2698,7 @@ const BUILDING_BOUNTY: Record<Building['type'], number> = {
 function sidestep(u: Vec & { radius: number }, b: Building, tx: number, ty: number, margin: number, reach: number): Vec | null {
   const dx = tx - u.x;
   const dy = ty - u.y;
-  const len = Math.hypot(dx, dy);
+  const len = length(dx, dy);
   if (len < 1) return null;
   const clear = b.radius + u.radius + margin;
   // Cât de departe, pe drum, e punctul cel mai apropiat de clădire, și cât de aproape trece drumul de centrul ei.

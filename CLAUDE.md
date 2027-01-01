@@ -60,11 +60,12 @@ care rulează testele ar ascunde exact detaliile de care ai nevoie când pică c
 | Deciziile calculatorului | `src/game/ai.ts` |
 | Culoare, unde stau turnurile și barăcile, zidul din spate, pe unde se poate merge | `src/game/map.ts` |
 | Mișcare, luptă, ținte, eliminare (logica meciului) | `src/game/sim.ts` |
+| Cum se ocolesc unitățile (cine luptă stă pe loc, nimeni nu împinge) | `src/game/steering.ts`; `closeIn`, `findDuel`, `separate` în `sim.ts` |
 | Căutarea unităților apropiate / numere aleatoare cu seed | `src/game/spatial.ts`, `src/game/rng.ts` |
 | Meniul, panoul lateral, jurnalul, tastele | `src/main.ts`, `index.html`, `src/style.css` |
 | Imaginea de fundal a meniului | `src/assets/menu-bg.webp` (referită din `src/style.css`; intră în precache-ul PWA) |
 | „Your fortress” din panou: filele castelului și ale barăcilor, magazinul lor | `src/fortress.ts` (ajutoare de HTML: `src/dom.ts`) |
-| Pauza și viteza | `src/match.ts` |
+| Pauza și viteza (ritmul la 1x: `PACE` din `config.ts`) | `src/match.ts` |
 | Ecranul de statistici / iconițele „i” | `src/stats.ts`, `src/infoTip.ts` |
 | Scena 3D și camera | `src/render3d/Renderer3D.ts`, `src/render3d/camera.ts` |
 | Strălucire, culori, vignetă (postprocessing) | `src/render3d/effects.ts` (`glowColor` pentru efecte care strălucesc) |
@@ -72,7 +73,9 @@ care rulează testele ar ascunde exact detaliile de care ai nevoie când pică c
 | Fereastra Settings / jocul offline și instalabil | `src/settings.ts`, `src/pwa.ts`, `offlineApp()` în `vite.config.ts`, iconițele în `public/icons/` |
 | Panoul de debug (`?debug`) | `src/debug/debugPanel.ts` (comenzile `debug*` din `sim.ts`) |
 | Cum arată terenul, cetățile, unitățile, monumentul | `src/render3d/terrain.ts`, `castles.ts`, `units.ts`, `monument.ts` |
-| Clădirile fiecărui imperiu (castel, turn, baracă, zid) | `src/render3d/architecture.ts` |
+| Modelele 3D: fișierele, autorii, licența / descărcarea și desenarea lor | `art/` / `src/render3d/models/` (de unde începi: `library.ts`) |
+| Mersul, atacul și căderea unităților / distanța dintre ele pe ecran | `src/render3d/models/army.ts` / `src/render3d/spacing.ts` |
+| Clădirile fiecărui imperiu în forma simplă (castel, turn, baracă, zid) | `src/render3d/architecture.ts` |
 | Clădirile care se apasă pe hartă și inelul lor | `src/render3d/buildingPicker.ts` |
 | Efectele abilităților / ale vrăjilor preoților / textul de pe iarbă (oprit) | `src/render3d/heroFx.ts`, `wrath.ts` / `spellFx.ts` / `prank.ts` |
 | Ajutoare 3D: culori, geometrii, coordonate | `src/render3d/materials.ts`, `coords.ts` |
@@ -83,7 +86,7 @@ care rulează testele ar ascunde exact detaliile de care ai nevoie când pică c
 | Încărcarea serverului / comprimarea fișierelor | `server/load.ts`, `server/compress.ts`, `scripts/compress-dist.ts` |
 | Publicarea: GitHub Pages / Render | `.github/workflows/deploy.yml`, `render.yaml` |
 | Agenții Claude Code (`explorer`, `reviewer`, `balance`, `ux`) | `.claude/agents/` (câte un fișier `.md` pe agent) |
-| Teste: simulare / preoți / specialități / camera / multiplayer / securitate / sunet și debug / echilibru | `tests/sim.test.ts`, `priests.test.ts`, `specialties.test.ts`, `camera.test.ts`, `multiplayer.test.ts`, `security.test.ts`, `audio.test.ts`, `balance.ts` |
+| Teste: simulare / lupta corp la corp / preoți / specialități / ritm / camera / multiplayer / securitate / sunet și debug / modele 3D / echilibru | `tests/sim.test.ts`, `steering.test.ts`, `priests.test.ts`, `specialties.test.ts`, `match.test.ts`, `camera.test.ts`, `multiplayer.test.ts`, `security.test.ts`, `audio.test.ts`, `models.test.ts`, `balance.ts` |
 | Verificările de pe PR (teste, typecheck, build) | `.github/workflows/ci.yml` |
 
 ## Reguli care nu se văd ușor din cod
@@ -110,6 +113,11 @@ care rulează testele ar ascunde exact detaliile de care ai nevoie când pică c
   (de aceea imperiile se împart cu altă sămânță decât stilurile: `pickCivs()` din `civs.ts`). Orice
   schimbare de cifre se judecă pe tabelul imperiu × stil din `tests/balance.ts`.
 - **Mai mulți jucători pot alege aceeași civilizație** în multiplayer.
+- **Modelele 3D nu se descarcă de pe Render** (planul gratuit are 5 GB pe lună): `server/app.ts` le trimite spre GitHub
+  Pages. Nu le pune în service worker, că s-ar descărca și la cine le-a oprit din Settings.
+- **Mărimea și distanța dintre unități pe ecran nu schimbă simularea.** Razele și vitezele din `civs.ts` țin de echilibru.
+- **`art/` are altă licență decât codul** (CC BY-SA 3.0): orice model adăugat sau schimbat se trece în `art/LICENSE.md` și,
+  dacă are alt autor, și la Credits (`index.html`).
 - **Atlanteans e doar pentru teste** (`?test` în adresă); nu apare în meniu.
 - **Sunetul e sintetizat, fără fișiere audio**, iar jocul e păstrat offline de service worker: orice fișier nou din
   build intră în descărcarea tuturor jucătorilor (trafic pe planul gratuit Render). Ce nu trebuie la toți (ca panoul de

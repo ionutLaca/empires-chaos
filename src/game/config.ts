@@ -13,6 +13,14 @@ export const PLAZA_RADIUS = 110;
 /** Pasul fix al simulării (secunde). Simularea rulează la 30 de pași pe secundă, indiferent de FPS. */
 export const SIM_DT = 1 / 30;
 
+/**
+ * Câte secunde de joc trec într-o secundă adevărată, la viteza 1x. Sub 1, ca mersul și loviturile să se vadă calm.
+ * Încetinește tot meciul deodată (unități, valuri, aur, reîncărcări), deci echilibrul nu se schimbă; doar meciul ține
+ * mai mult. Pagina și serverul de multiplayer trebuie să aibă aceeași valoare: dacă o schimbi, crește și MP_VERSION
+ * (src/net/protocol.ts).
+ */
+export const PACE = 0.6;
+
 /** Primul val apare după FIRST_WAVE_DELAY secunde, apoi câte unul la fiecare WAVE_INTERVAL. */
 export const FIRST_WAVE_DELAY = 3;
 export const WAVE_INTERVAL = 18;

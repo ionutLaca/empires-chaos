@@ -371,6 +371,15 @@ button.active {
   gap: 10px;
 }
 
+.menu-actions-ghost {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+/* Trei pe rând: „How to play” încape pe un rând și pe un telefon îngust. */
+.menu-actions-ghost button {
+  padding-inline: 0.3rem;
+}
+
 .menu-actions-pair button {
   background: var(--glass);
   font-size: 1.02rem;
@@ -475,6 +484,24 @@ button.active {
 
 .map-messages .alert {
   border-color: #e17055;
+}
+
+/* Cât camera coboară de la toată harta la castelul tău (INTRO_* din camera.ts), indicațiile ar acoperi castelul de sus. */
+#map-hint,
+#map-hint-zoom {
+  animation: hint-in 0.3s 2s backwards;
+}
+
+@keyframes hint-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.map-messages svg {
+  width: 20px;
+  height: 20px;
+  vertical-align: -4px;
 }
 
 #hud {
@@ -1032,7 +1059,9 @@ button.active {
   max-width: 780px;
   width: 100%;
   max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
   overflow-y: auto;
+  overscroll-behavior: contain;
   text-align: center;
 }
 
@@ -1325,6 +1354,14 @@ button.active {
   }
 }
 
+/* Cu mouse, butoanele din panoul meciului rămân mai mici decât cele din meniu (44 px): altfel panoul se lungește și
+   ultimul upgrade de la castel nu mai încape pe un laptop. `:where` nu schimbă ordinea cu regulile lor proprii. */
+@media (pointer: fine) and (hover: hover) {
+  :where(#hud) button {
+    min-height: 0;
+  }
+}
+
 /* ---------------- telefon */
 
 /*
@@ -1342,6 +1379,16 @@ button.active {
     flex: none;
     width: 100%;
     height: 100vw;
+    overflow: clip;
+  }
+
+  /* Anunțurile rămân pe ecran și când pagina e derulată până la magazin (clădirea aleasă aduce panoul ei la vedere). */
+  .map-messages {
+    position: sticky;
+    left: auto;
+    right: auto;
+    height: 0;
+    margin: 0 12px;
   }
 
   #hud {
@@ -1413,8 +1460,9 @@ button.active {
     right: 12px;
   }
 
-  /* Anunțul stă fix exact peste indicația cu clădirile, iar textul ei se vedea prin fundalul lui: o ascundem cele 5 s. */
-  #map-note:not([hidden]) + #map-hint {
+  /* Anunțul stă fix exact peste indicațiile de la primul meci, iar textul lor se vedea prin fundalul lui: le ascundem
+     cele 5 s cât e anunțul pe ecran. */
+  #map-note:not([hidden]) ~ p {
     visibility: hidden;
   }
 }
@@ -1794,6 +1842,24 @@ button.active {
   display: none;
 }
 
+/* Fereastra primește focusul la deschidere (showWindow din dom.ts), dar nu e un buton: fără contur în jurul ei. */
+.overlay-box:focus {
+  outline: none;
+}
+
+/* Butonul de închidere rămâne la vedere, jos în fereastră, și când textul e mai lung decât ecranul. Marginile negative îl
+   duc până în marginea ferestrei, peste cei 24 px ai ei (.overlay-box); umbra stinge rândul care intră sub el. */
+.help-box .overlay-buttons,
+.settings-box .overlay-buttons,
+.credits .overlay-buttons {
+  position: sticky;
+  bottom: -24px;
+  margin: 0 -24px -24px;
+  padding: 12px 24px 24px;
+  background: #14181e;
+  box-shadow: 0 -10px 12px -2px #14181e;
+}
+
 .help-box {
   max-width: 620px;
   text-align: left;
@@ -1828,10 +1894,6 @@ button.active {
   padding-left: 1.2rem;
 }
 
-.help-box .overlay-buttons {
-  margin-top: 1.2rem;
-}
-
 .help-box .overlay-buttons button {
   min-width: 10rem;
   min-height: 48px;
@@ -1855,7 +1917,20 @@ button.active {
 }
 
 .setting > span:first-child {
-  min-width: 110px;
+  flex: 0 1 110px;
+}
+
+.setting button {
+  flex: 1;
+  padding-inline: 0.4rem;
+}
+
+#set-graphics-note {
+  margin: -8px 0 14px;
+}
+
+#set-graphics-note:empty {
+  display: none;
 }
 
 .setting input[type='range'] {
@@ -1878,6 +1953,49 @@ button.active {
   margin-left: auto;
 }
 
+/* Pe telefonul ținut pe lat, rândurile și butonul se strâng: încap toate setările și mai mult text. */
+@media (max-height: 480px) {
+  .setting {
+    margin-block: 4px;
+  }
+
+  .help-box .overlay-buttons,
+  .settings-box .overlay-buttons,
+  .credits .overlay-buttons {
+    padding-block: 8px 12px;
+  }
+}
+
+/* ------------------------------------------------------------------ autorii modelelor 3D */
+
+.credits {
+  width: calc(100% - 32px);
+  max-width: 520px;
+  color: var(--text);
+  text-align: left;
+  line-height: 1.5;
+}
+
+.credits::backdrop {
+  background: rgb(0 0 0 / 0.6);
+}
+
+.credits h2 {
+  text-align: center;
+}
+
+.credits ul {
+  padding-left: 1.2rem;
+}
+
+.credits li {
+  margin: 6px 0;
+}
+
+.credits a {
+  color: var(--accent);
+}
+
 /* ------------------------------------------------------------------ panoul de debug (?debug) */
 
 .debug-gui {
@@ -1887,6 +2005,11 @@ button.active {
   z-index: 40;
   max-height: calc(100vh - 16px);
   overflow-y: auto;
+}
+
+/* Panoul are mărimile lui; regula de 44 px a butoanelor din joc l-ar face mai înalt decât ecranul. */
+.debug-gui button {
+  min-height: 0;
 }
 
 .debug-stats {
@@ -1925,6 +2048,7 @@ button.active {
 @media (pointer: coarse), (hover: none) {
   .hud-buttons button,
   .settings-box .overlay-buttons button,
+  .credits .overlay-buttons button,
   .hud-title .icon-btn {
     min-height: 44px;
   }
@@ -1943,17 +2067,11 @@ button.active {
 
 /* ---------------- meniu pe telefon */
 
-/* Pe telefon cardurile sunt lungi, deci acțiunile stau într-o bară fixă jos: Start e mereu la îndemână,
-   fără derulare până la capăt. Meniul lasă loc sub el, ca ultimul card să nu rămână ascuns sub bară. */
 @media (max-width: 640px) {
   #menu,
   #mp {
     align-items: flex-start;
     padding: 24px 14px 32px;
-  }
-
-  #menu {
-    padding-bottom: 196px;
   }
 
   #menu::before,
@@ -1963,29 +2081,6 @@ button.active {
       center,
       58% 30%,
       center;
-  }
-
-  .menu-actions {
-    position: fixed;
-    left: 12px;
-    right: 12px;
-    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-    z-index: 5;
-    max-width: none;
-    padding: 10px;
-    background: #10141a;
-    border: 1px solid var(--border);
-    border-radius: 18px;
-    box-shadow: 0 14px 40px rgb(0 0 0 / 0.55);
-  }
-
-  .menu-actions-pair button {
-    font-size: 0.98rem;
-    background: var(--panel-2);
-  }
-
-  .menu-actions-ghost button {
-    background: rgb(35 42 52 / 0.55);
   }
 
   .menu-box h1 {
@@ -2008,6 +2103,39 @@ button.active {
   .mp-field input {
     flex: 1;
     min-width: 0;
+  }
+}
+
+/* Cu telefonul în picioare cardurile sunt unul sub altul, deci acțiunile stau într-o bară fixă jos: Start e mereu la
+   îndemână, fără derulare până la capăt. Meniul lasă loc sub el, ca ultimul card să nu rămână ascuns sub bară. Pe lat,
+   bara ar acoperi jumătate din ecran, cu tot cu imperii: acolo acțiunile rămân sub carduri. */
+@media (max-width: 640px) and (orientation: portrait) {
+  #menu {
+    padding-bottom: 196px;
+  }
+
+  .menu-actions {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    z-index: 5;
+    max-width: none;
+    padding: 10px;
+    background: #10141a;
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    box-shadow: 0 14px 40px rgb(0 0 0 / 0.55);
+  }
+
+  .menu-actions-pair button {
+    font-size: 0.98rem;
+    background: var(--panel-2);
+  }
+
+  .menu-actions-ghost button {
+    font-size: 0.94rem;
+    background: rgb(35 42 52 / 0.55);
   }
 }
 
