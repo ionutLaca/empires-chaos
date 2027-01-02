@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { BARRACKS, CASTLE, TOWER } from '../game/config';
 import type { CivId } from '../game/civs';
-import { BACK_WALL, backOf, CENTER, laneName } from '../game/map';
+import { BACK_WALL, backOf, CENTER } from '../game/map';
 import type { Barracks, Building, PlayerState } from '../game/sim';
 import { ARCHITECTURE } from './architecture';
 import { wx, wz } from './coords';
@@ -19,11 +19,10 @@ const COLLAPSE_TIME = 1.5;
 /** Cam cât de lungă e o bucată din zidul istoric. */
 const WALL_PIECE = 62;
 /**
- * Numele de deasupra clădirilor. `letters`: cât din înălțimea lor au literele (restul e margine). Pe ecran, literele au cel
- * puțin `px` pixeli, ca să se citească și pe telefon. Numele unei barăci crește însă pentru asta cel mult de `grow` ori: de
- * mai sus nu mai încape între clădiri, deci dispare.
+ * Numele de deasupra castelelor (celelalte clădiri n-au): cât de înalte sunt și cât din asta au literele (`letters`; restul
+ * e margine). Pe ecran, literele au cel puțin `px` pixeli, ca să se citească și pe telefon. De aproape dispar (Eye.names).
  */
-const NAMES = { letters: 64 / 96, px: 11, grow: 1.7 };
+const NAMES = { height: 28, letters: 64 / 96, px: 11 };
 
 /**
  * Cetatea unui imperiu: castelul, pe fiecare culoar două turnuri și baraca dintre ele, iar în spate zidul.
@@ -38,10 +37,9 @@ export class CastleView {
   /** Monumentul din spatele castelului, când imperiul o ia mult înaintea celorlalți. */
   private readonly monument: MonumentView;
 
-  /** `mine`: cetatea jucătorului din acest browser (are raza de atac și numele barăcilor); `tag` apare lângă nume. */
+  /** `tag` apare lângă numele imperiului. */
   constructor(
     private readonly player: PlayerState,
-    mine: boolean,
     tag: string,
     private readonly eye: Eye,
   ) {
@@ -73,33 +71,14 @@ export class CastleView {
       add(c, style.castle(player.color), front, CASTLE.radius / 50, {
         barW: 130,
         name: tag ? `${player.name} (${tag})` : player.name,
-        nameH: 28,
-        color: player.color,
       }),
       // Turnurile stau câte două la fiecare poartă și privesc, ca ea, spre culoar.
       ...player.towers.map((t, i) => add(t, style.tower(player.color), player.gates[Math.floor(i / 2)].dir, TOWER.radius / 15, { barW: 44 })),
-      ...player.barracks.map((b, i) =>
-        add(b, style.barracks(player.color), player.gates[i].dir, BARRACKS.radius / 26, {
-          barW: 56,
-          // Barăcile tale au numele din panou; pe ruine scrie ce poți face cu ele.
-          ...(mine ? { name: laneName(player.slot, b.lane), nameH: 22, ruinsName: 'Rebuild', siteName: 'Rebuilding' } : {}),
-        }),
-      ),
+      ...player.barracks.map((b, i) => add(b, style.barracks(player.color), player.gates[i].dir, BARRACKS.radius / 26, { barW: 56 })),
     ];
 
     this.monument = new MonumentView(player, player.color);
     this.group.add(this.monument.group);
-
-    // Raza de atac a castelului tău, desenată pe sol.
-    if (mine) {
-      const r = CASTLE.radius;
-      const ring = new THREE.Mesh(
-        new THREE.RingGeometry(CASTLE.range + r - 2, CASTLE.range + r + 2, 128).rotateX(-Math.PI / 2),
-        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.25, depthWrite: false }),
-      );
-      ring.position.y = 1;
-      this.group.add(ring);
-    }
   }
 
   get civ(): CivId {
@@ -130,7 +109,7 @@ export class CastleView {
       const { b } = view;
       const at = b.type === 'barracks' ? (b as Barracks).rebuiltAt : null;
       const rebuilt = at === null ? null : THREE.MathUtils.clamp(1 - (at - time) / BARRACKS.rebuildTime, 0, 1);
-      view.update(dt, this.player.castle.alive, rebuilt);
+      view.update(dt, rebuilt);
     }
     this.monument.update(dt);
   }
@@ -165,19 +144,12 @@ function toCenter(player: PlayerState, dir: { x: number; y: number }): number {
 interface BuildingLook {
   /** Lățimea barei de viață. */
   barW: number;
-  /** Numele de deasupra ei și cât de înalt e scris (fără nume, doar bara de viață, după ce e lovită). */
+  /** Numele de deasupra ei (doar castelul are). */
   name?: string;
-  nameH?: number;
-  /** Culoarea jucătorului, într-un pătrat lângă nume. */
-  color?: number;
-  /** Ce scrie pe ruine, în locul numelui (cât timp castelul e în picioare, deci se mai poate face ceva cu ele). */
-  ruinsName?: string;
-  /** Și ce scrie cât se reclădește. */
-  siteName?: string;
 }
 
 /**
- * O clădire care se poate dărâma (castelul, un turn sau o baracă): modelul, ruinele, bara de viață și (opțional) numele.
+ * O clădire care se poate dărâma (castelul, un turn sau o baracă): modelul, ruinele, bara de viață și, la castel, numele.
  * O baracă reclădită crește la loc din ruine, între schele (BuildingSite).
  */
 class BuildingView {
@@ -186,14 +158,14 @@ class BuildingView {
   private model: THREE.Mesh;
   /** Până unde ajunge vârful acoperișului lui. */
   height = 0;
+  /** Locul clădirii pe hartă (grupul ei e așezat față de castel). */
+  private readonly at: THREE.Vector3;
   private readonly barH: number;
   private readonly rubble: THREE.Mesh;
   private readonly hpBg: THREE.Sprite;
   private readonly hpFill: THREE.Sprite;
   private readonly hpFillMat: THREE.SpriteMaterial;
   private readonly label: THREE.Sprite | null;
-  private readonly ruinsLabel: THREE.Sprite | null;
-  private readonly siteLabel: THREE.Sprite | null;
   /** 0 = în picioare, 1 = dărâmată de tot. */
   private collapse: number;
   /** Cât loc ocupă modelul istoric pe sol. */
@@ -211,6 +183,7 @@ class BuildingView {
     private readonly look: BuildingLook,
     private readonly eye: Eye,
   ) {
+    this.at = new THREE.Vector3(wx(b.x), 0, wz(b.y));
     simple.castShadow = true;
     simple.receiveShadow = true;
     this.model = simple;
@@ -230,20 +203,14 @@ class BuildingView {
     this.hpBg.renderOrder = 10;
     this.hpFill.renderOrder = 11;
     this.group.add(this.hpBg, this.hpFill);
-    const label = (text: string | undefined): THREE.Sprite | null => {
-      if (!text) return null;
-      const sprite = makeLabel(text, look.color);
-      // Peste toate barele: altfel, de sus, ale turnurilor ar tăia literele de la numele castelului.
-      sprite.renderOrder = 12;
-      this.group.add(sprite);
-      return sprite;
-    };
-    this.label = label(look.name);
-    this.ruinsLabel = label(look.ruinsName);
-    this.ruinsLabel?.position.setY(34);
-    this.siteLabel = label(look.siteName);
+    this.label = look.name ? makeLabel(look.name) : null;
+    if (this.label) {
+      // Peste toate barele: altfel, de sus, ale turnurilor ar tăia literele.
+      this.label.renderOrder = 12;
+      this.group.add(this.label);
+    }
     this.setModel(null);
-    this.update(0, true, null);
+    this.update(0, null);
   }
 
   get type(): Building['type'] {
@@ -270,7 +237,7 @@ class BuildingView {
   }
 
   /** `rebuilt`: cât e gata dintr-o baracă pe care o reclădește jucătorul (0–1); null dacă nu se lucrează la ea. */
-  update(dt: number, castleAlive: boolean, rebuilt: number | null): void {
+  update(dt: number, rebuilt: number | null): void {
     const { b, look } = this;
     const { signs } = this.eye;
     if (rebuilt !== null) {
@@ -288,15 +255,11 @@ class BuildingView {
     this.model.rotation.z = rebuilt !== null ? 0 : 0.12 * this.collapse;
     this.rubble.visible = this.collapse > 0;
 
-    // Bara de viață și numele stau deasupra; numele, destul de sus ca bara să nu-i taie literele.
-    const nameH = Math.max((look.nameH ?? 0) * signs, (NAMES.px * this.eye.pixelAt(this.group.position)) / NAMES.letters);
-    const readable = b.type === 'castle' || nameH < (look.nameH ?? 0) * NAMES.grow;
+    // Bara de viață stă deasupra.
     const barY = this.height + (b.type === 'castle' ? 16 : 8) * signs;
     this.hpBg.position.setY(barY);
     this.hpBg.scale.set((look.barW + 3) * signs, (this.barH + 3) * signs, 1);
     this.hpFill.position.setY(barY);
-    for (const s of [this.label, this.siteLabel]) s?.position.setY(barY + this.barH * signs + nameH * 0.85);
-    for (const s of [this.label, this.ruinsLabel, this.siteLabel]) s?.scale.set(nameH * s.userData.aspect, nameH, 1);
 
     const frac = rebuilt ?? Math.max(0, b.hp / b.maxHp);
     // Turnurile și barăcile neatinse nu-și arată bara, ca să nu încarce imaginea.
@@ -307,11 +270,13 @@ class BuildingView {
     this.hpFill.scale.set(look.barW * frac * signs, this.barH * signs, 1);
     this.hpFill.center.set(0.5 / Math.max(frac, 0.005), 0.5);
     this.hpFillMat.color.setHex(rebuilt !== null ? REBUILD_COLOR : frac > 0.6 ? HP_COLORS.good : frac > 0.3 ? HP_COLORS.mid : HP_COLORS.low);
-    if (this.siteLabel) this.siteLabel.visible = readable && rebuilt !== null;
-    if (this.ruinsLabel) this.ruinsLabel.visible = readable && !b.alive && castleAlive && rebuilt === null;
     if (!this.label) return;
-    this.label.visible = readable && (b.alive || !this.ruinsLabel);
-    this.label.material.opacity = b.alive ? 1 : 0.55;
+    // Numele, destul de sus ca bara să nu-i taie literele.
+    const nameH = Math.max(NAMES.height * signs, (NAMES.px * this.eye.pixelAt(this.at)) / NAMES.letters);
+    this.label.position.setY(barY + this.barH * signs + nameH * 0.85);
+    this.label.scale.set(nameH * this.label.userData.aspect, nameH, 1);
+    this.label.material.opacity = this.eye.names * (b.alive ? 1 : 0.55);
+    this.label.visible = this.eye.names > 0;
   }
 
   /** Strânge șantierul, dacă e unul (restul îl eliberează CastleView). */
@@ -435,27 +400,21 @@ function wallPieces(player: PlayerState): WallPiece[] {
   return Array.from({ length: n }, (_, k) => ({ angle: from + (k + 0.5) * step, radius: radius * Math.cos(step / 2), length }));
 }
 
-/** Un text desenat pe un canvas și pus pe un sprite; `color`: un pătrat de culoarea asta înaintea textului. */
-function makeLabel(text: string, color?: number): THREE.Sprite {
+/** Un text desenat pe un canvas și pus pe un sprite. */
+function makeLabel(text: string): THREE.Sprite {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d')!;
   canvas.height = 96;
   const font = `bold ${canvas.height * NAMES.letters}px system-ui, sans-serif`;
   ctx.font = font;
-  const from = color === undefined ? 20 : 84;
-  canvas.width = from + Math.ceil(ctx.measureText(text).width) + 20;
+  canvas.width = Math.ceil(ctx.measureText(text).width) + 40;
   ctx.font = font;
   ctx.textBaseline = 'middle';
   ctx.lineWidth = 12;
   ctx.strokeStyle = '#000';
-  if (color !== undefined) {
-    ctx.strokeRect(20, 24, 46, 46);
-    ctx.fillStyle = new THREE.Color(color).getStyle();
-    ctx.fillRect(20, 24, 46, 46);
-  }
-  ctx.strokeText(text, from, 48);
+  ctx.strokeText(text, 20, 48);
   ctx.fillStyle = '#fff';
-  ctx.fillText(text, from, 48);
+  ctx.fillText(text, 20, 48);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;

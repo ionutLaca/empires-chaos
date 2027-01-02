@@ -583,9 +583,12 @@ cetatea ta: cât mai aproape, ca să se vadă detaliile, dar cu toate barăcile,
 
 Restul hărții se vede cu zoom out și mutând camera. Zoom out se oprește la un nivel de unde încap o cetate întreagă și
 începutul culoarelor ei, cam același pe orice ecran, iar camera nu iese de pe hartă: în jurul ei pădurea continuă, în cerc,
-și se pierde treptat într-un verde închis. Când te apropii, numele și barele clădirilor și inelele de pe sol rămân la fel de mari
-pe ecran, ca să nu acopere clădirile și eroii. Numele castelelor, cu un pătrat în culoarea jucătorului, se citesc și de sus,
-pe telefon; ale barăcilor tale dispar când nu mai au loc.
+și se pierde treptat într-un verde închis.
+
+Când te apropii, barele clădirilor și inelele de pe sol rămân la fel de mari pe ecran, ca să nu acopere clădirile și eroii.
+Numele castelelor se văd doar de sus, unde se citesc și pe telefon: pe măsură ce te apropii devin transparente, iar la
+vederea de început a meciului au dispărut de tot, ca să se vadă ce se întâmplă în cetate. Barăcile nu au nume pe hartă; îl au
+pe filele din panou (Left / Middle / Right).
 
 ## Civilizații
 
