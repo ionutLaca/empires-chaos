@@ -1119,6 +1119,35 @@ button.active {
   flex-wrap: wrap;
 }
 
+/* În multiplayer, revanșa și cine o așteaptă rămân la vedere: pe telefon, tabelul e mult mai lung decât ecranul. */
+#overlay-foot.sticky {
+  position: sticky;
+  bottom: -24px;
+  z-index: 1;
+  margin: 0 -24px -24px;
+  padding: 12px 24px 24px;
+  background: #14181e;
+  box-shadow: 0 -10px 12px -2px #14181e;
+}
+
+/* Loc pentru două rânduri, ca butoanele să nu sară când se schimbă textul. */
+#overlay-room {
+  min-height: 2.8em;
+  line-height: 1.4;
+  margin: 0 0 10px;
+  display: grid;
+  place-items: center;
+  text-wrap: balance;
+}
+
+/* Telefon ținut pe lat: ecranul e scund, iar textul încape pe un rând. */
+@media (max-height: 480px) {
+  #overlay-room {
+    min-height: 0;
+    margin-bottom: 6px;
+  }
+}
+
 /* ---------------- statistici */
 
 .hud-buttons {
@@ -1683,6 +1712,13 @@ button.active {
   color: var(--muted);
 }
 
+/* Cine încă nu s-a întors în cameră după meci. */
+.mp-slots .away {
+  min-height: 1.4em;
+  font-size: 0.8rem;
+  color: var(--accent);
+}
+
 .mp-civs {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1764,6 +1800,19 @@ button.active {
   margin: 0.35rem 0 0;
   font-size: 0.875rem;
   text-align: left;
+}
+
+/* Pe telefon camera e mai lungă decât ecranul, iar după o revanșă ajungi direct aici: cine pornește rămâne la vedere. */
+@media (max-width: 760px) {
+  .mp-foot {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    margin: 0 -14px;
+    padding: 8px 14px 12px;
+    background: #10141a;
+    box-shadow: 0 -10px 12px -2px #10141a;
+  }
 }
 
 .mp-status {

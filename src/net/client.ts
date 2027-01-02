@@ -64,6 +64,11 @@ export class MpClient {
     return this.ws?.readyState === WebSocket.OPEN;
   }
 
+  /** Am cerut ceva serverului și încă se face conexiunea. */
+  get connecting(): boolean {
+    return this.queue.length > 0;
+  }
+
   send(msg: ClientMsg): void {
     if (this.connected) this.ws!.send(JSON.stringify(msg));
     else {

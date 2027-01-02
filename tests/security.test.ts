@@ -696,6 +696,7 @@ describe('what a changed browser can read about the other players', { timeout: 2
 
 describe('server load', { timeout: 20_000 }, () => {
   const errorOf = async (c: TestClient) => ((await c.next('error')) as Extract<ServerMsg, { t: 'error' }>).message;
+  const lobbyOf = async (c: TestClient) => (await c.next('lobby')) as Extract<ServerMsg, { t: 'lobby' }>;
 
   it('serves the files compressed at build time and never makes the running games wait for compression', async () => {
     const port = await start();
@@ -760,6 +761,39 @@ describe('server load', { timeout: 20_000 }, () => {
     server!.rooms.rooms.get(roomA)!.sim!.winner = 0;
     b.send({ t: 'start' });
     await b.next('start');
+  });
+
+  it('refuses a rematch while the server is busy, but keeps the room, and repeated requests change nothing', async () => {
+    const port = await start({ maxGames: 1, maxGamesPerIp: 1 });
+    const a = await client(port);
+    a.send({ t: 'create', name: 'Ana', token: 'token-ana-123' });
+    const { room } = await lobbyOf(a);
+    const b = await client(port);
+    b.send({ t: 'create', name: 'Bogdan', token: 'token-bogdan-1' });
+    await lobbyOf(b);
+    a.send({ t: 'start' });
+    await a.next('start');
+    // În mijlocul meciului, „rematch” nu oprește și nu repornește nimic, oricât ar fi trimis.
+    const r = server!.rooms.rooms.get(room)!;
+    const sim = r.sim!;
+    for (let i = 0; i < 10; i++) a.send({ t: 'rematch' });
+    await sleep(100);
+    expect(r.sim).toBe(sim);
+    expect(a.inbox.filter((m) => m.t === 'start')).toHaveLength(1);
+
+    // Meciul Anei se termină și pornește al lui Bogdan, pe singurul loc al serverului.
+    sim.winner = 0;
+    await vi.waitFor(() => expect(r.started).toBe(false));
+    // De pe ecranul de final nu se poate porni nimic: meciul ar rula fără niciun om în el.
+    a.send({ t: 'start' });
+    await sleep(50);
+    expect(server!.rooms.gamesRunning()).toBe(0);
+    b.send({ t: 'start' });
+    await b.next('start');
+    a.send({ t: 'rematch' });
+    a.send({ t: 'start' });
+    expect(await errorOf(a)).toMatch(/server is busy/);
+    expect(server!.rooms.rooms.get(room)?.connectedCount()).toBe(1);
   });
 
   it('a refused Create or Join leaves the player in the room they were in', async () => {
