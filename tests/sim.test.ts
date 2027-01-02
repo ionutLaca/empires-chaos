@@ -2705,10 +2705,136 @@ describe('evenimentul formațiilor de luptă', () => {
     expect(Math.hypot(f.x - pos.x, f.y - pos.y)).toBeGreaterThan(10);
   });
 
+  /** Formația omului de pe culoarul spre `lane`, singură pe hartă, cu soldații la locurile lor, după `along` pași de la castel. */
+  const aloneOnLane = (pick: FormationId, lane: number, along: number) => {
+    const { sim } = humanWave(pick);
+    // Fără alte valuri și fără calculatoare, care ar trimite întăriri și eroi.
+    sim.nextWaveAt = Infinity;
+    for (const slot of [0, 1, 2]) sim.setHuman(slot, true);
+    const f = sim.formations.find((x) => x.owner === HUMAN && x.targetBase === lane)!;
+    for (const u of sim.units) if (!f.members.includes(u)) u.alive = false;
+    const c = sim.players[HUMAN].castle;
+    const [dx, dy] = [Math.cos(f.heading), Math.sin(f.heading)].map(Math.round);
+    [f.x, f.y] = [c.x + dx * along, c.y + dy * along];
+    for (const m of f.members) [m.x, m.y] = [f.x - dx * m.rank.back - dy * m.rank.side, f.y - dy * m.rank.back + dx * m.rank.side];
+    return { sim, f };
+  };
+  /** Un inamic care stă pe loc, nu lovește și nu moare până nu e scos din joc. */
+  const dummy = (sim: Simulation, x: number, y: number) => {
+    const enemy = sim.spawnUnit(0, 'melee', x, y);
+    enemy.hp = 1e9;
+    enemy.stats = { ...enemy.stats, speed: 0, damage: 0 };
+    return enemy;
+  };
+  /** Cel mai lung drum înapoi făcut de vreun soldat în timpul dat; `along` = cât de departe pe drum e cineva. */
+  const steppedBack = (sim: Simulation, soldiers: Simulation['units'], seconds: number, along: (u: Vec) => number) => {
+    const farthest = soldiers.map(along);
+    let worst = 0;
+    for (let i = 0; i < seconds / SIM_DT; i++) {
+      sim.step(SIM_DT);
+      soldiers.forEach((u, k) => {
+        farthest[k] = Math.max(farthest[k], along(u));
+        worst = Math.max(worst, farthest[k] - along(u));
+      });
+    }
+    return worst;
+  };
+
+  it('după luptă, nimeni nu dă înapoi: primii soldați îi așteaptă pe ceilalți, apoi pleacă toți mai departe', () => {
+    for (const pick of FORMATION_IDS) {
+      const { sim, f } = aloneOnLane(pick, 1, 320);
+      const soldiers = f.members.filter((m) => m.kind !== 'siege');
+      // Lupta îi duce pe pedestrași în față și strică rândurile.
+      const first = dummy(sim, f.x + 140, f.y);
+      run(sim, 5);
+      expect(f.fighting, pick).toBe(true);
+      expect(Math.max(...soldiers.map((m) => m.x)), pick).toBeGreaterThan(f.x + 80);
+      first.alive = false;
+      expect(steppedBack(sim, soldiers, 2, (u) => u.x), pick).toBeLessThan(4);
+      // Alt inamic în față: cei care așteaptă intră în luptă, fără să se fi întors.
+      const second = dummy(sim, Math.max(...soldiers.map((m) => m.x)) + 100, f.y);
+      run(sim, 3);
+      expect(f.fighting, pick).toBe(true);
+      second.alive = false;
+      const from = f.x;
+      expect(steppedBack(sim, soldiers, 7, (u) => u.x), pick).toBeLessThan(4);
+      expect(f.x - from, pick).toBeGreaterThan(60);
+      expect(f.members.filter((m) => m.kind !== 'siege'), pick).toHaveLength(soldiers.length);
+      // Rândurile sunt iar la locul lor (în mers, formația rabdă 25 de pași până să-i aștepte pe cei mai lenți).
+      for (const m of soldiers) expect(Math.hypot(f.x - m.rank.back - m.x, f.y + m.rank.side - m.y), pick).toBeLessThan(26);
+    }
+  });
+
+  it('după o luptă dusă dincolo de colț, soldații nu se mai întorc la colț', () => {
+    const { sim, f } = aloneOnLane('line', 0, 560);
+    // Culoarul urcă până la colțul din stânga-sus (M, M), apoi merge la dreapta, spre castelul de sus.
+    const along = (u: Vec) => (u.x - M > u.y - M ? u.x - M : M - u.y);
+    const soldiers = f.members.filter((m) => m.kind !== 'siege');
+    const enemy = dummy(sim, M + 230, M);
+    // Un tovarăș dă primul de inamic; ceilalți vin pe după colț.
+    [soldiers[0].x, soldiers[0].y] = [M + 150, M];
+    run(sim, 8);
+    expect(f.fighting).toBe(true);
+    const around = soldiers.filter((m) => m.x > M + 60);
+    expect(around.length).toBeGreaterThan(2);
+    enemy.alive = false;
+    expect(steppedBack(sim, around, 6, along)).toBeLessThan(4);
+    expect(f.x).toBeGreaterThan(M + 150);
+    expect(soldiers.every((m) => m.formation === f)).toBe(true);
+  });
+
+  it('un soldat rămas departe de formație luptă cu inamicul de lângă el, nu fuge de el la locul lui', () => {
+    for (const kind of ['melee', 'ranged'] as const) {
+      const { sim, f } = aloneOnLane('line', 1, 600);
+      while (f.x < MID + 150) sim.step(SIM_DT);
+      // A ajuns pe culoarul de sus al centrului, după un inamic; formația a trecut de centru și merge mai departe pe al ei.
+      const u = f.members.find((m) => m.kind === kind)!;
+      [u.x, u.y] = [MID, MID - 170];
+      const enemy = dummy(sim, MID, MID - 170 - u.radius - u.stats.range);
+      u.retargetIn = 0;
+      const from = f.x;
+      let farthest = 0;
+      for (let i = 0; i < 4 / SIM_DT; i++) {
+        sim.step(SIM_DT);
+        farthest = Math.max(farthest, dist2(u, enemy));
+      }
+      expect(u.target, kind).toBe(enemy);
+      expect(farthest, kind).toBeLessThan(u.radius + u.stats.range + enemy.radius + 4);
+      expect(enemy.hp, kind).toBeLessThan(1e9);
+      // Formația nu stă după el, iar după luptă vine și el din urmă, pe drumul ei.
+      expect(f.fighting, kind).toBe(false);
+      enemy.alive = false;
+      run(sim, 5);
+      expect(f.x - from, kind).toBeGreaterThan(150);
+      expect(distToSegment(u, CASTLE_POS[HUMAN], CASTLE_POS[1]), kind).toBeLessThan(40);
+    }
+  });
+
+  it('formația trecută de o răscruce nu pleacă fără soldații care luptă chiar în urma ei', () => {
+    const { sim, f } = aloneOnLane('line', 1, 600);
+    while (f.x < MID + 60) sim.step(SIM_DT);
+    // Toți au rămas dincoace de centru, pe același drum, lângă un inamic.
+    for (const m of f.members) m.x = MID - 140 - m.rank.back;
+    const enemy = dummy(sim, MID - 110, MID);
+    for (const m of f.members) m.retargetIn = 0;
+    run(sim, 1);
+    expect(f.fighting).toBe(true);
+    const x = f.x;
+    run(sim, 8);
+    expect(f.x).toBe(x);
+    // După luptă vin la ea și pleacă toți mai departe.
+    enemy.alive = false;
+    run(sim, 10);
+    expect(f.x).toBeGreaterThan(x + 50);
+    for (const m of f.members) expect(f.x - m.x).toBeLessThan(m.rank.back + 26);
+  });
+
   it('fiecare soldat ține doar de formația lui: oricât s-ar îndepărta, se întoarce la locul lui din ea', () => {
     const { sim } = humanWave('line');
     const f = sim.formations.find((x) => x.owner === HUMAN)!;
     const u = f.members[0];
+    // Fără inamici pe hartă: cu unul lângă el, s-ar lupta întâi cu el.
+    for (const o of sim.units) if (o.owner !== HUMAN) o.alive = false;
     u.x = MID;
     u.y = MID;
     run(sim, 0.5);

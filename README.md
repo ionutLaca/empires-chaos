@@ -423,13 +423,18 @@ Când formația dă de inamici la care se poate ajunge pe jos, se sparge: toți 
 Dacă lupta e după colț, cei care n-au drum drept până la ea (de exemplu arcașii din spate) merg acolo pe culoar, prin colț,
 în loc să aștepte pe loc; dacă e pe alt culoar al cetății lor, cei care n-au ieșit încă din cetate trec prin ea până acolo.
 Un inamic de peste câmp (de pe alt culoar) nu o oprește: arcașii trag în el din mers; nici un soldat
-care a fugărit inamici pe alt culoar nu o ține pe loc. După luptă, formația se reface acolo unde a ajuns lupta, chiar și după colț
-(așteaptă cel mult 5 secunde soldații rămași în urmă), fără mașinile de asediu, care merg de acum pe cont propriu.
+care a fugărit inamici pe alt culoar nu o ține pe loc: el se luptă cu ei până termină, apoi vine după ea.
+
+După luptă, **nimeni nu dă înapoi**: formația se reface în dreptul primilor soldați, acolo unde a ajuns lupta, chiar și după
+colț. Ei stau pe loc (cel mult se mută în lateral, în dreptul rândului lor), iar ceilalți vin din urmă la locurile lor;
+formația îi așteaptă cel mult 5 secunde, apoi pleacă mai departe. Dacă între timp apare un inamic, cei din față intră direct
+în luptă. Mașinile de asediu nu mai fac parte din ea după prima luptă: merg de acum pe cont propriu.
 Formațiile aliate trec una pe lângă alta. La cetatea inamică se desface și fiecare atacă pe cont propriu.
 Fiecare soldat ține doar de formația cu care a ieșit din baracă: oricât s-ar îndepărta în luptă sau oricât s-ar amesteca
-cu alte grupuri, se întoarce la locul lui din ea, prin colțul prin care a trecut formația dacă drumul drept trece peste iarbă.
+cu alte grupuri, își ia iar locul din ea. Cine a rămas în urmă vine prin colțul prin care a trecut formația, dacă drumul drept
+trece peste iarbă.
 Doar pe un culoar al cetății lui cu baraca distrusă rămâne și merge mai departe singur (vezi „Cetatea ta”).
-Dacă nu are drum înapoi (nici până la acel colț) sau stă blocat câteva secunde departe de locul lui, iese din formație și
+Dacă nu are drum până la ea (nici până la acel colț) sau stă blocat câteva secunde departe de locul lui, iese din formație și
 merge mai departe singur, pe culoare, pe drumul formației. Cifrele formațiilor sunt provizorii (fără balansare); doar aurul din
 War Chest și durata șarjei de la Wedge sunt alese din meciuri între calculatoare.
 
