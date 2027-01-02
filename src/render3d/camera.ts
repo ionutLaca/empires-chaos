@@ -69,9 +69,14 @@ function castleView(slot: number, aspect: number): CameraView {
   return {
     x: x - Math.sin(yaw) * CASTLE_VIEW_AHEAD * k,
     z: z - Math.cos(yaw) * CASTLE_VIEW_AHEAD * k,
-    distance: CASTLE_VIEW_DIST * k,
+    distance: homeDistance(aspect),
     yaw,
   };
+}
+
+/** Cât de departe stă camera în vederea castelului propriu, pe o hartă de forma asta (lățime / înălțime). */
+export function homeDistance(aspect: number): number {
+  return CASTLE_VIEW_DIST * Math.max(1, CASTLE_VIEW_ASPECT / aspect);
 }
 
 /**

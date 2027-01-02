@@ -9,6 +9,7 @@ import { Simulation } from '../src/game/sim';
 import { BuildingPicker } from '../src/render3d/buildingPicker';
 import { RtsCamera } from '../src/render3d/camera';
 import { wx, wz } from '../src/render3d/coords';
+import { Eye } from '../src/render3d/models/eye';
 
 const SLOTS = [0, 1, 2, 3];
 /** Lățime / înălțime pentru hartă: pe laptop și pe tabletă panoul stă în dreapta; pe telefon harta e pătrată. */
@@ -42,6 +43,12 @@ const distanceTo = (rts: RtsCamera, p: Vec) => rts.camera.position.distanceTo(ne
 const key = (type: 'keydown' | 'keyup', code: string) => window.dispatchEvent(Object.assign(new Event(type), { code }));
 const pointer = (type: 'pointerdown' | 'pointermove' | 'pointerup', x: number, y: number, on: EventTarget = window) =>
   on.dispatchEvent(Object.assign(new Event(type), { pointerId: 1, button: 0, clientX: x, clientY: y }));
+
+/** Rotița mouse-ului, trasă cât să se depărteze camera de `times` ori. */
+function zoomOut(rts: RtsCamera, times: number): void {
+  dom.dispatchEvent(Object.assign(new Event('wheel'), { deltaY: Math.log(times) / 0.0012 }));
+  rts.update(0);
+}
 
 /** Lasă camerele să meargă `seconds` secunde, câte 60 de cadre pe secundă. */
 function run(seconds: number, ...cameras: RtsCamera[]): void {
@@ -78,6 +85,24 @@ describe('camera la începutul meciului', () => {
         expect(Math.abs(at.y)).toBeLessThan(1);
       }
     });
+  });
+
+  it.each(Object.entries({ ...SCREENS, 'telefon pe lat': 1.8 }))('pe %s, numele castelelor se văd de sus și dispar la castelul tău', (_screen, aspect) => {
+    const names = (rts: RtsCamera): number => {
+      const eye = new Eye();
+      eye.look(rts.camera, 800);
+      return eye.names;
+    };
+    const rts = startCamera(0, aspect, true);
+    expect(names(rts)).toBe(1);
+    run(3, rts);
+    expect(names(rts)).toBe(0);
+    // Puțin mai sus sunt transparente, iar de la 1,3 ori depărtarea de acasă, întregi.
+    zoomOut(rts, 1.2);
+    expect(names(rts)).toBeGreaterThan(0.2);
+    expect(names(rts)).toBeLessThan(0.8);
+    zoomOut(rts, 1.1);
+    expect(names(rts)).toBe(1);
   });
 
   it.each(SLOTS)('de pe poziția %i, barăcile Left / Middle / Right sunt pe ecran unde spune numele', (slot) => {
