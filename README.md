@@ -576,7 +576,7 @@ cetatea ta: cât mai aproape, ca să se vadă detaliile, dar cu toate barăcile,
 Restul hărții se vede cu zoom out. Când te apropii, barele clădirilor și inelele de pe sol rămân la fel de mari pe ecran, ca
 să nu acopere clădirile și eroii. Numele castelelor se văd doar de sus, unde se citesc și pe telefon: pe măsură ce te apropii
 devin transparente, iar la vederea de început a meciului au dispărut de tot, ca să se vadă ce se întâmplă în cetate. Barăcile
-nu au nume pe hartă; cel din panou (Left / Middle / Right) apare când le alegi.
+nu au nume pe hartă; îl au pe filele din panou (Left / Middle / Right).
 
 ## Civilizații
 

@@ -4,8 +4,8 @@ import { homeDistance } from '../camera';
 /** Cât se micșorează cel mult semnele de peste hartă și sub ce depărtare a camerei începe asta (vezi Eye.signs). */
 const SIGNS = { distance: 1150, min: 0.3 };
 /**
- * Numele castelelor: până la de câte ori depărtarea vederii de început nu se văd deloc și de la cât se văd întregi
- * (telefonul ținut pe lat urcă cel mai puțin: de vreo 1,3 ori).
+ * Numele castelelor: până la de câte ori depărtarea vederii de început nu se văd deloc și de la cât se văd întregi. Limita
+ * de zoom out trebuie să rămână mai sus de `full` pe orice ecran, altfel numele nu s-ar vedea niciodată bine.
  */
 const NAMES = { gone: 1.1, full: 1.3 };
 

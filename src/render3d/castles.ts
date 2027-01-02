@@ -158,6 +158,8 @@ class BuildingView {
   private model: THREE.Mesh;
   /** Până unde ajunge vârful acoperișului lui. */
   height = 0;
+  /** Locul clădirii pe hartă (grupul ei e așezat față de castel). */
+  private readonly at: THREE.Vector3;
   private readonly barH: number;
   private readonly rubble: THREE.Mesh;
   private readonly hpBg: THREE.Sprite;
@@ -181,6 +183,7 @@ class BuildingView {
     private readonly look: BuildingLook,
     private readonly eye: Eye,
   ) {
+    this.at = new THREE.Vector3(wx(b.x), 0, wz(b.y));
     simple.castShadow = true;
     simple.receiveShadow = true;
     this.model = simple;
@@ -269,7 +272,7 @@ class BuildingView {
     this.hpFillMat.color.setHex(rebuilt !== null ? REBUILD_COLOR : frac > 0.6 ? HP_COLORS.good : frac > 0.3 ? HP_COLORS.mid : HP_COLORS.low);
     if (!this.label) return;
     // Numele, destul de sus ca bara să nu-i taie literele.
-    const nameH = Math.max(NAMES.height * signs, (NAMES.px * this.eye.pixelAt(this.group.position)) / NAMES.letters);
+    const nameH = Math.max(NAMES.height * signs, (NAMES.px * this.eye.pixelAt(this.at)) / NAMES.letters);
     this.label.position.setY(barY + this.barH * signs + nameH * 0.85);
     this.label.scale.set(nameH * this.label.userData.aspect, nameH, 1);
     this.label.material.opacity = this.eye.names * (b.alive ? 1 : 0.55);
