@@ -52,7 +52,7 @@ export function initSettings(opts: {
   openDebug: (() => void) | null;
   onOpen: () => void;
   onClose: () => void;
-  /** Sunetul a fost oprit / pornit (tasta M, butonul 🔊 sau căsuța din fereastră). */
+  /** Sunetul a fost oprit / pornit (tasta M, butonul 🔊, căsuța sau un volum din fereastră). */
   onMute: (muted: boolean) => void;
 }): { open: () => void; close: () => void; isOpen: () => boolean; toggleMute: () => void } {
   const { audio, graphics } = opts;
@@ -88,10 +88,15 @@ export function initSettings(opts: {
     install.classList.toggle('hidden', !pwa.canInstall);
   };
 
-  music.addEventListener('input', () => audio.update({ music: Number(music.value) / 100, muted: false }));
-  sfx.addEventListener('input', () => audio.update({ sfx: Number(sfx.value) / 100, muted: false }));
-  // Mutând un slider, sunetul pornește din nou: căsuța „Mute” se debifează singură.
-  for (const s of [music, sfx]) s.addEventListener('input', () => (mute.checked = false));
+  // Mutând un slider, sunetul pornește din nou: căsuța „Mute” se debifează singură, iar butonul 🔊 din meci află și el.
+  const setVolume = (patch: { music: number } | { sfx: number }) => {
+    const wasMuted = audio.settings.muted;
+    audio.update({ ...patch, muted: false });
+    mute.checked = false;
+    if (wasMuted) opts.onMute(false);
+  };
+  music.addEventListener('input', () => setVolume({ music: Number(music.value) / 100 }));
+  sfx.addEventListener('input', () => setVolume({ sfx: Number(sfx.value) / 100 }));
   mute.addEventListener('change', () => {
     audio.update({ muted: mute.checked });
     opts.onMute(mute.checked);

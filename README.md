@@ -23,7 +23,7 @@ Alte comenzi:
 |---|---|
 | `npm run build` | Verifică tipurile, creează versiunea finală în `dist/` și o comprimă dinainte (`.br`, `.gz`), ca serverul să nu mai comprime nimic cât rulează meciuri |
 | `npm start` | Pornește serverul de producție: jocul din `dist/` + camerele de multiplayer, pe portul 8787 (sau `PORT`). Pe Render rulează doar camerele |
-| `npm test` | Rulează testele simulării și ale serverului de multiplayer |
+| `npm test` | Rulează testele simulării, ale interfeței și ale serverului de multiplayer |
 | `npx tsx tests/balance.ts 40` | Simulează 40 de meciuri între 4 calculatoare și arată câte victorii are fiecare civilizație, cu fiecare stil de joc (meciurile se împart pe nucleele procesorului) |
 
 ## Joacă online
@@ -728,6 +728,7 @@ tests/
   audio.test.ts        partitura, ce sunet pornește fiecare eveniment, comenzile panoului de debug
   models.test.ts       modelele 3D: fiecare unitate și clădire are unul, pachetele rămân mici și se descarcă o dată,
                        mișcarea e lină, unitățile nu se acoperă
+  ui.test.ts           interfața: meniul, panoul, tastele, ferestrele, statisticile, camera de multiplayer
   balance.ts           scriptul de echilibrare (nu rulează la npm test)
 .github/
   workflows/deploy.yml publică jocul pe GitHub Pages la fiecare push pe main
@@ -741,6 +742,8 @@ tests/
   ux.md                interfața: propuneri pentru funcții noi și review cu jocul pornit (Opus)
 .claude/           agenții și skill-urile Claude Code: ai noștri + Claude Code Game Studios (MIT)
 project.yaml       setările studioului; ghidul lui: docs/WORKFLOW-GUIDE.md
+design/game-brief.md                 jocul pe o pagină, pentru skill-urile studioului
+production/project-stage-report.md   în ce etapă e proiectul și ce mai lipsește
 ```
 
 ## Plan
