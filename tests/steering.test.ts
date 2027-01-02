@@ -322,7 +322,8 @@ describe('lupta corp la corp', () => {
     const f = march(sim, [2, 6, 3]);
     // Formația tocmai a trecut de colț, iar locul lui a rămas în afara culoarului.
     Object.assign(f, { x: 242, y: 1540, heading: -Math.PI / 2, waypoint: 1, segmentStart: NODES[6] });
-    const u = Object.assign(f.members[0], { x: 241, y: 1580, rank: { ...f.members[0].rank, back: 75, side: 39 } });
+    // El vine din urmă, de pe culoarul de dinainte de colț.
+    const u = Object.assign(f.members[0], { x: 340, y: 1580, rank: { ...f.members[0].rank, back: 75, side: 39 } });
     let walked = 0;
     for (let i = 0; i < 4 / SIM_DT; i++) {
       const at = spot(u);
@@ -331,6 +332,19 @@ describe('lupta corp la corp', () => {
     }
     expect(walked).toBeLessThan(1);
     expect(dist(u, { x: 281, y: 1615 })).toBeLessThan(15);
+  });
+
+  it('în formație, cine a ajuns la colț înaintea locului lui nu se întoarce pe culoarul de pe care a venit', () => {
+    const { sim } = field();
+    const f = march(sim, [2, 6, 3]);
+    Object.assign(f, { x: 242, y: 1540, heading: -Math.PI / 2, waypoint: 1, segmentStart: NODES[6] });
+    const u = Object.assign(f.members[0], { x: 241, y: 1580, rank: { ...f.members[0].rank, back: 75, side: 39 } });
+    for (let i = 0; i < 2 / SIM_DT; i++) sim['keepRank'](u, f, SIM_DT);
+    expect(spot(u)).toEqual({ x: 241, y: 1580 });
+    // Formația merge mai departe, iar când locul lui ajunge la el, pleacă și el.
+    f.y = 1440;
+    for (let i = 0; i < 2 / SIM_DT; i++) sim['keepRank'](u, f, SIM_DT);
+    expect(u.y).toBeLessThan(1530);
   });
 
   it('cine își pierde ținta pleacă din loc: nu mai e înfipt din pasul acela', () => {
