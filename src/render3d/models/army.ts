@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { CivId, UnitKind } from '../../game/civs';
+import { heroIndexOf, isHeroKind, type CivId, type UnitKind } from '../../game/civs';
 import type { Simulation, Unit } from '../../game/sim';
 import { wx, wz } from '../coords';
 import type { Eye } from './eye';
@@ -16,6 +16,11 @@ const TROT = 64;
 const GALLOP = 72;
 /** Puțin deasupra solului, ca tălpile să nu clipească prin drum. */
 const FEET = 0.6;
+/**
+ * Al doilea erou al fiecărui imperiu nu are model propriu în pachet: e desenat cu modelul unei unități a imperiului
+ * (`lookLike` din heroes.ts), de atâtea ori mai mare, ca să se deosebească de soldați (are și inelul auriu și eticheta).
+ */
+const LOOK_SCALE = 1.35;
 
 /** Ce ținem minte despre mișcările fiecărei unități. */
 interface Motion {
@@ -57,6 +62,7 @@ export class Army {
   private readonly q = new THREE.Quaternion();
   private readonly p = new THREE.Vector3();
   private readonly pose = new THREE.Vector3();
+  private readonly size = new THREE.Vector3(1, 1, 1);
 
   constructor(
     private readonly sim: Simulation,
@@ -88,7 +94,15 @@ export class Army {
   }
 
   private of(owner: number, kind: UnitKind): Soldiers | undefined {
-    return this.soldiers.get(`${this.sim.players[owner].civ.id}:${kind}`);
+    const civ = this.sim.players[owner].civ;
+    // Eroii fără model propriu (vezi LOOK_SCALE) iau modelul unității pe care o amintesc.
+    const look = isHeroKind(kind) ? civ.heroes[heroIndexOf(kind)].lookLike : undefined;
+    return this.soldiers.get(`${civ.id}:${look ?? kind}`);
+  }
+
+  /** De câte ori e mai mare modelul unității decât cel din pachet (1, în afară de eroii fără model propriu). */
+  scaleOf(owner: number, kind: UnitKind): number {
+    return isHeroKind(kind) && this.sim.players[owner].civ.heroes[heroIndexOf(kind)].lookLike ? LOOK_SCALE : 1;
   }
 
   begin(dt: number): void {
@@ -106,6 +120,7 @@ export class Army {
     const soldiers = this.of(u.owner, u.kind);
     if (!soldiers) return false;
     const { info } = soldiers.model;
+    const scale = this.scaleOf(u.owner, u.kind);
     const usual = u.stats.attackCooldown;
     let m = this.motions.get(u.id);
     if (!m) {
@@ -135,7 +150,7 @@ export class Army {
       m.blend = 0;
     }
     if (stance.moving) {
-      const stride = trot ? info.trot! : info.stride;
+      const stride = (trot ? info.trot! : info.stride) * scale;
       const natural = stride / soldiers.seconds(clip);
       // La viteză mai mică decât cea pentru care e făcută mișcarea, pașii sunt și mai mici, nu doar mai rari.
       m.steps += stance.moved / (stride * Math.sqrt(THREE.MathUtils.clamp(stance.speed / natural, 0.5, 1.5)));
@@ -147,7 +162,7 @@ export class Army {
       m.blend = Math.min(1, m.blend + dt / BLEND);
       this.pose.set(m.from, m.shown, m.blend);
     }
-    this.place(stance.x, stance.y, stance.heading);
+    this.place(stance.x, stance.y, stance.heading, 0, scale);
     soldiers.add(this.m, color, this.pose);
     return true;
   }
@@ -156,7 +171,7 @@ export class Army {
   drawDead(owner: number, kind: UnitKind, x: number, y: number, heading: number, t: number, color: THREE.Color): boolean {
     const soldiers = this.of(owner, kind);
     if (!soldiers) return false;
-    this.place(x, y, heading, Math.max(0, t - REST) * 12);
+    this.place(x, y, heading, Math.max(0, t - REST) * 12, this.scaleOf(owner, kind));
     soldiers.add(this.m, color, soldiers.pose('death', t / Math.min(FALL, soldiers.seconds('death')), this.pose));
     return true;
   }
@@ -179,12 +194,11 @@ export class Army {
   }
 
   /** Modelele privesc spre +Z; `heading` e unghiul din simulare (0 = spre +X). */
-  private place(x: number, y: number, heading: number, sink = 0): void {
+  private place(x: number, y: number, heading: number, sink = 0, scale = 1): void {
     this.p.set(wx(x), FEET - sink, wz(y));
     this.q.setFromAxisAngle(UP, Math.PI / 2 - heading);
-    this.m.compose(this.p, this.q, ONE);
+    this.m.compose(this.p, this.q, this.size.setScalar(scale));
   }
 }
 
 const UP = new THREE.Vector3(0, 1, 0);
-const ONE = new THREE.Vector3(1, 1, 1);

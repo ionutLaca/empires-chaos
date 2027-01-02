@@ -69,12 +69,12 @@ describe('efecte sonore: ce eveniment ce sunet pornește', () => {
     expect(soundsFor({ type: 'upgrade', slot: ME, id: 'attack', level: 1 }, ME).map((c) => c.id)).toEqual(['coin']);
     expect(soundsFor({ type: 'upgrade', slot: ME, id: 'tier', level: 1 }, ME).map((c) => c.id)).toEqual(['levelUp']);
     expect(soundsFor({ type: 'upgrade', slot: 0, id: 'attack', level: 1 }, ME)).toEqual([]);
-    expect(soundsFor({ type: 'heroLevel', slot: 0, level: 5 }, ME)).toEqual([]);
+    expect(soundsFor({ type: 'heroLevel', slot: 0, hero: 0, level: 5 }, ME)).toEqual([]);
     expect(soundsFor({ type: 'reinforcements', slot: 0 }, ME)).toEqual([]);
   });
 
   it('abilitățile eroilor nu au sunet (ar fi prea dese)', () => {
-    expect(soundsFor({ type: 'heroAbility', slot: ME, ability: 0, x: 0, y: 0 }, ME)).toEqual([]);
+    expect(soundsFor({ type: 'heroAbility', slot: ME, hero: 1, ability: 0, x: 0, y: 0 }, ME)).toEqual([]);
   });
 });
 
@@ -96,7 +96,7 @@ describe('panoul de debug: comenzile din simulare', () => {
     const s = sim();
     s.debugFormations();
     expect(s.formationChoice).not.toBeNull();
-    s.debugHeroLevel(2);
-    expect(s.players[2].heroLevel).toBe(2);
+    s.debugHeroLevel(2, 0);
+    expect(s.players[2].heroes[0].level).toBe(2);
   });
 });

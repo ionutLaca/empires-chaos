@@ -217,14 +217,16 @@ describe('multiplayer rooms', { timeout: 15_000 }, () => {
 
     const sim = rooms.rooms.get(room)!.sim!;
     sim.players[0].gold = 1000;
-    a.send({ t: 'hero', lane: 2 });
+    a.send({ t: 'hero', lane: 2, hero: 1 });
     const snap = await a.next('snap', (m) => m.events.some((e) => e.type === 'hero'));
-    expect(snap.events).toContainEqual({ type: 'hero', slot: 0, lane: 2 });
-    expect(snap.players[0].heroes).toBe(1);
+    expect(snap.events).toContainEqual({ type: 'hero', slot: 0, hero: 1, lane: 2 });
+    // Doar al doilea erou a fost cumpărat; fiecare își are starea lui.
+    expect(snap.players[0].heroes.map((h) => h.bought)).toEqual([0, 1]);
     // Așteptarea pornește abia când moare eroul; nivelul ajunge și el la clienți.
-    expect(snap.players[0].hero).toBeLessThanOrEqual(snap.time);
-    expect(snap.players[0].heroLevel).toBe(1);
-    expect(sim.heroOf(0)?.targetBase).toBe(2);
+    expect(snap.players[0].heroes[1].ready).toBeLessThanOrEqual(snap.time);
+    expect(snap.players[0].heroes[1].level).toBe(1);
+    expect(sim.heroOf(0, 1)?.targetBase).toBe(2);
+    expect(sim.heroOf(0, 0)).toBeUndefined();
   });
 
   it('buys at a barracks only for its lane, and ignores a missing or wrong lane', async () => {
@@ -301,9 +303,9 @@ describe('multiplayer rooms', { timeout: 15_000 }, () => {
     await a.next('start');
 
     // Uciderile armatei aduc fracțiuni de punct: cu 29,95 din 30, jucătorul vede încă 29, nu 30.
-    rooms.rooms.get(room)!.sim!.players[0].heroXp = heroXpToNext(1) - 0.05;
-    const snap = await a.next('snap', (m) => m.players[0].heroXp! > 0);
-    expect(snap.players[0].heroXp).toBe(heroXpToNext(1) - 1);
+    rooms.rooms.get(room)!.sim!.players[0].heroes[1].xp = heroXpToNext(1) - 0.05;
+    const snap = await a.next('snap', (m) => m.players[0].heroes[1].xp! > 0);
+    expect(snap.players[0].heroes[1].xp).toBe(heroXpToNext(1) - 1);
   });
 
   it('sends every spell of the priests exactly once', async () => {

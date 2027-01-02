@@ -325,7 +325,7 @@ class Room {
     if (msg.t === 'rebuild' && Number.isInteger(msg.lane)) return sim.rebuild(slot, msg.lane);
     if (msg.t === 'reinforce') return sim.callReinforcements(slot);
     if (msg.t === 'wrath') return sim.castWrath(slot);
-    if (msg.t === 'hero' && Number.isInteger(msg.lane)) return sim.buyHero(slot, msg.lane);
+    if (msg.t === 'hero' && Number.isInteger(msg.lane) && (msg.hero === 0 || msg.hero === 1)) return sim.buyHero(slot, msg.lane, msg.hero);
     if (msg.t === 'formation' && isFormationPick(msg.pick)) return sim.chooseFormation(slot, msg.pick);
     return false;
   }

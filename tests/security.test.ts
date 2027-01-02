@@ -219,7 +219,9 @@ describe('server security', { timeout: 20_000 }, () => {
     const started = (await a.next('start')) as Extract<ServerMsg, { t: 'start' }>;
     expect(started.civs.every((c) => ['romani', 'daci', 'egipteni', 'vikingi'].includes(c))).toBe(true);
     for (const id of ['toString', '__proto__', 'constructor', 'hasOwnProperty', null, 7]) a.send({ t: 'buy', id });
-    for (const lane of [99, -1, 1.5, '2', null]) a.send({ t: 'hero', lane });
+    for (const lane of [99, -1, 1.5, '2', null]) a.send({ t: 'hero', lane, hero: 0 });
+    // Un erou care nu există (al treilea, un text, un obiect) nu se cumpără și nu oprește meciul.
+    for (const hero of [2, -1, 0.5, '1', null, '__proto__', { length: 1 }]) a.send({ t: 'hero', lane: 1, hero });
     a.send({ t: 'formation', pick: '__proto__' });
     await sleep(500);
 
@@ -678,8 +680,9 @@ describe('what a changed browser can read about the other players', { timeout: 2
     expect(last(a).choice!.picks).toEqual(['shieldWall', null, 'hidden', 'hidden']);
 
     for (const snap of [first.snap, last(b)]) {
-      const secrets = snap.players.map((p) => [p.wrath, p.reinfReady, p.hero, p.heroXp].map((x) => typeof x));
-      const [none, own] = [Array(4).fill('undefined'), Array(4).fill('number')];
+      // Așteptarea și experiența fiecăruia dintre cei doi eroi, lângă reîncărcările abilităților.
+      const secrets = snap.players.map((p) => [p.wrath, p.reinfReady, ...p.heroes.flatMap((h) => [h.ready, h.xp])].map((x) => typeof x));
+      const [none, own] = [Array(6).fill('undefined'), Array(6).fill('number')];
       expect(secrets).toEqual([none, own, none, none]);
     }
 
