@@ -259,7 +259,7 @@ class Room {
   /** De ce nu poate intra cineva cu acest token (sau null dacă poate). Nu schimbă nimic. */
   joinProblem(token: string): string | null {
     if (this.slots.some((m) => m?.token === token)) return null;
-    if (this.started) return 'This game has already started.';
+    if (this.started) return 'This game has already started. Try again when it ends.';
     if (!this.slots.includes(null)) return 'This room is full (4 players).';
     return null;
   }
@@ -306,12 +306,13 @@ class Room {
   /**
    * Meciul s-a terminat (sau nu-l mai joacă niciun om): camera redevine lobby, cu același cod, pentru revanșă. Rămâne cine
    * e conectat sau abia i-a căzut conexiunea, cu imperiul ales; fiecare stă la rezultate cât vrea și vine cu `rematch`.
+   * `first`: cine a cerut revanșa înainte de final; el e deja în lobby.
    */
-  reopen(): void {
+  reopen(first: Member | null = null): void {
     this.sim = null;
     this.emptySince = null;
     this.slots.forEach((m, i) => {
-      if (isExpected(m)) m!.results = true;
+      if (isExpected(m)) m!.results = m !== first;
       else this.slots[i] = null;
     });
     this.broadcastLobby();
@@ -330,7 +331,7 @@ class Room {
     const slot = this.slotOf(socket);
     const m = this.slots[slot];
     if (!m) return;
-    if (!m.results && this.sim && this.onlyComputersLeft) this.reopen();
+    if (!m.results && this.sim && this.onlyComputersLeft) return this.reopen(m);
     if (!m.results) return;
     m.results = false;
     if (this.sim) {
@@ -389,7 +390,8 @@ class Room {
 
   command(socket: WebSocket, msg: ClientMsg): void {
     const slot = this.slotOf(socket);
-    if (slot < 0 || !this.sim) return;
+    // Cât e încă la rezultatele meciului dinainte, în acesta joacă AI-ul pentru el.
+    if (!this.sim || !isHere(this.slots[slot] ?? null)) return;
     // O comandă refuzată nu schimbă nimic: cine tot trimite din astea nu primește (și nu costă) stări în plus.
     if (this.obey(this.sim, slot, msg)) this.answer = true;
   }
@@ -612,7 +614,7 @@ export class RoomServer {
         r.running &&
         r.starterIp === ip &&
         !leaving.includes(r) &&
-        (!r.occupied || r.slots.some((m) => m?.socket && m.socket !== ws && this.ipOf.get(m.socket) === ip)),
+        (!r.occupied || r.slots.some((m) => m?.socket && isHere(m) && m.socket !== ws && this.ipOf.get(m.socket) === ip)),
     );
     return mine.length >= this.limits.maxGamesPerIp
       ? 'Someone on your network is already in a game (maybe in another tab), and the server runs one per network. Try again when it ends, or play singleplayer meanwhile.'
@@ -748,7 +750,7 @@ export class RoomServer {
       }
       case 'join': {
         const target = isRoomId(msg.room) ? this.rooms.get(msg.room.toLowerCase()) : undefined;
-        if (!target) return send(ws, { t: 'error', message: 'No room with this code. Check the code and try again.' });
+        if (!target) return send(ws, { t: 'error', message: 'No room with this code: it may have closed. Check the code, or create a new room.' });
         // E deja în ea. Altfel, cu alt token, ar lua mai multe locuri, iar la plecare s-ar elibera doar unul: camera n-ar mai
         // dispărea niciodată.
         if (room === target) return;

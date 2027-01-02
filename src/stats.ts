@@ -41,7 +41,7 @@ const spent = (p: PlayerState) => p.stats.goldOnUpgrades + p.stats.goldOnHeroes;
 /** Nivelurile cumpărate la castel și la toate barăcile. */
 const upgrades = (p: PlayerState) => [p.levels, ...p.barracks.map((b) => b.levels)].flatMap((l) => Object.values(l)).reduce((sum, l) => sum + l, 0);
 
-function rowGroups(sim: Simulation): { title: string; rows: Row[] }[] {
+function rowGroups(sim: Simulation, ended: boolean): { title: string; rows: Row[] }[] {
   // Cât a supraviețuit fiecare; cine e încă în joc are timpul de acum.
   const survived = (p: PlayerState) => p.eliminatedAt ?? sim.time;
   return [
@@ -51,7 +51,7 @@ function rowGroups(sim: Simulation): { title: string; rows: Row[] }[] {
         {
           label: 'Place',
           value: (p) => p.place ?? 0,
-          format: (v) => (v ? ordinal(v) : 'Still fighting'),
+          format: (v) => (v ? ordinal(v) : ended ? 'Unfinished' : 'Still fighting'),
         },
         { label: 'Survived', value: survived, format: (v) => fmtTime(v), best: 'high' },
       ],
@@ -113,7 +113,7 @@ function rowGroups(sim: Simulation): { title: string; rows: Row[] }[] {
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
-function summaryTable(sim: Simulation, tags: (slot: number) => string): string {
+function summaryTable(sim: Simulation, tags: (slot: number) => string, ended: boolean): string {
   const players = sim.players;
   const head = players
     .map((p) => {
@@ -121,7 +121,7 @@ function summaryTable(sim: Simulation, tags: (slot: number) => string): string {
       return `<th style="--civ:${p.css}"><span class="swatch"></span>${p.name}${tag ? ` <small>(${esc(tag)})</small>` : ''}</th>`;
     })
     .join('');
-  const body = rowGroups(sim)
+  const body = rowGroups(sim, ended)
     .map((g) => {
       const rows = g.rows
         .map((r) => {
@@ -270,7 +270,7 @@ function drawChart(root: HTMLElement, sim: Simulation, samples: StatsSample[], m
  * Construiește panoul de statistici (rezumat + grafic) în elementul dat.
  * `tags` dă textul scris lângă numele civilizației (de ex. „You” sau numele jucătorului în multiplayer).
  */
-export function renderStats(root: HTMLElement, sim: Simulation, tags: (slot: number) => string = () => ''): void {
+export function renderStats(root: HTMLElement, sim: Simulation, tags: (slot: number) => string = () => '', ended = false): void {
   // În timpul meciului adăugăm și starea de acum, ca graficul să ajungă până în prezent.
   const samples = sim.isOver ? [...sim.history] : [...sim.history, sim.snapshot()];
   root.innerHTML = `
@@ -278,7 +278,7 @@ export function renderStats(root: HTMLElement, sim: Simulation, tags: (slot: num
       <button class="active" data-tab="summary">Summary</button>
       <button data-tab="chart">Over time</button>
     </div>
-    <div class="stats-pane" data-pane="summary">${summaryTable(sim, tags)}</div>
+    <div class="stats-pane" data-pane="summary">${summaryTable(sim, tags, ended)}</div>
     <div class="stats-pane hidden" data-pane="chart">
       <div class="metric-buttons">${METRICS.map((m, i) => `<button data-metric="${m.id}"${i === 0 ? ' class="active"' : ''}>${m.name}</button>`).join('')}</div>
       <div class="chart-unit"></div>

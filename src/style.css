@@ -1802,6 +1802,19 @@ button.active {
   text-align: left;
 }
 
+/* Pe telefon camera e mai lungă decât ecranul, iar după o revanșă ajungi direct aici: cine pornește rămâne la vedere. */
+@media (max-width: 760px) {
+  .mp-foot {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    margin: 0 -14px;
+    padding: 8px 14px 12px;
+    background: #10141a;
+    box-shadow: 0 -10px 12px -2px #10141a;
+  }
+}
+
 .mp-status {
   min-height: 1.2em;
   color: #ff8a7a;

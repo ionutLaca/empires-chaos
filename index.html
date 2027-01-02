@@ -65,10 +65,12 @@
           <h2>Your empire</h2>
           <div id="mp-civs" class="mp-civs"></div>
           <div id="mp-specialty" class="mp-specialty"></div>
-          <p id="mp-wait" class="hint"></p>
-          <div class="menu-buttons">
-            <button id="mp-start" class="primary">Start game</button>
-            <button id="mp-leave">Leave room</button>
+          <div class="mp-foot">
+            <p id="mp-wait" class="hint"></p>
+            <div class="menu-buttons">
+              <button id="mp-start" class="primary">Start game</button>
+              <button id="mp-leave">Leave room</button>
+            </div>
           </div>
         </div>
 
@@ -146,6 +148,8 @@
               <div id="hud-shop" class="shop"></div>
               <p id="fort-next" class="fort-lane"></p>
               <p id="fort-fallen" class="hint hidden">Your castle has fallen: nothing left to buy.</p>
+              <!-- Multiplayer: au căzut castelele tuturor oamenilor, iar jucătorul a ales să privească mai departe. -->
+              <button id="hud-rematch" class="primary hidden">Rematch</button>
             </div>
           </section>
         </div>

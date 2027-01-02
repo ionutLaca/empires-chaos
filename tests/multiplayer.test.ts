@@ -418,6 +418,12 @@ describe('rematch in the same room', { timeout: 15_000 }, () => {
     await told;
     const snap = await a.next('snap', (s) => s.time > 0.3);
     expect(snap.players[1]).toMatchObject({ human: false, online: false });
+    // Nici nu poate da comenzi în locul AI-ului: tastele merg și sub fereastra de final.
+    const before = game.sim!.players[1].reinforcements;
+    game.sim!.players[1].reinforceReadyAt = 0;
+    b.send({ t: 'reinforce' });
+    await a.next('snap', (s) => s.time > 0.6);
+    expect(game.sim!.players[1].reinforcements).toBe(before);
     // Cine se uită la rezultate nu primește stările meciului nou (ar consuma trafic degeaba).
     expect(got).not.toContain('snap');
 
@@ -446,8 +452,9 @@ describe('rematch in the same room', { timeout: 15_000 }, () => {
     fall(game, 1);
     await a.next('snap', (s) => s.rematch === true);
     a.send({ t: 'rematch' });
-    const lobby = await lobbyWhere(a, (x) => !x.slots[0]?.results);
-    expect(lobby.slots[1]).toMatchObject({ name: 'Bogdan', connected: false, results: true });
+    // Din primul mesaj se vede cine a cerut revanșa: numele lui apare la ceilalți.
+    const lobby = await a.next('lobby');
+    expect(lobby.slots.map((s) => s && [s.name, s.connected, s.results])).toEqual([['Ana', true, false], ['Bogdan', false, true], null, null]);
     expect(game.started).toBe(false);
   });
 

@@ -903,7 +903,7 @@ function showOverlay(title: string, text: string, canSpectate: boolean): void {
   $('btn-again').classList.remove('hidden');
   $('btn-again').textContent = net ? 'Main menu' : 'New game';
   $('btn-close-stats').classList.add('hidden');
-  renderStats($('overlay-stats'), match!.sim, playerTag);
+  renderStats($('overlay-stats'), match!.sim, playerTag, net?.over);
   renderRematch();
   $('overlay').classList.remove('hidden');
 }
@@ -943,6 +943,8 @@ function closeLiveStats(): void {
 let roomId: string | null = null;
 /** Camera în care am jucat deja un meci: în lobby, rândul cu cine lipsește își păstrează locul, ca pagina să nu sară. */
 let playedRoom: string | null = null;
+/** Suntem acum în camera `roomId` (în lobby, în meci sau la rezultate); false după ce cade conexiunea. */
+let inRoom = false;
 let lobby: Extract<ServerMsg, { t: 'lobby' }> | null = null;
 
 const mp = new MpClient(onServerMessage, onServerClosed, () =>
@@ -1001,6 +1003,8 @@ function leaveRoom(): void {
   if (mp.connected) mp.send({ t: 'leave' });
   mp.close();
   lobby = null;
+  inRoom = false;
+  setMpStatus('');
   if (new URLSearchParams(location.search).has('room')) history.replaceState(null, '', location.pathname);
 }
 
@@ -1015,10 +1019,11 @@ function onServerMessage(msg: ServerMsg): void {
       const first = !lobby && !net;
       lobby = msg;
       roomId = msg.room;
+      inRoom = true;
       if (net) {
         // După meci, camera redevine lobby. Cât se uită la rezultate, jucătorul rămâne pe ele; ajunge aici cu „Rematch”.
         if (!msg.slots[msg.you]?.results) showMultiplayer();
-        else if (!net.closed) closeMatch(net);
+        else if (!net.closed) closeMatch(net, msg);
       }
       setMpStatus('');
       // Civilizația aleasă în meniul principal devine alegerea din cameră.
@@ -1031,8 +1036,9 @@ function onServerMessage(msg: ServerMsg): void {
     case 'start':
       lobby = null;
       roomId = playedRoom = msg.room;
-      setMpStatus('');
+      inRoom = true;
       stopMatch();
+      setMpStatus('');
       watchOnly = false;
       net = new NetMatch(msg);
       showMatch(net);
@@ -1044,14 +1050,22 @@ function onServerMessage(msg: ServerMsg): void {
 }
 
 /** Camera s-a redeschis: meciul nu mai merge pe server, chiar dacă nu are un câștigător (l-a oprit cineva, pentru revanșă). */
-function closeMatch(ended: NetMatch): void {
+function closeMatch(ended: NetMatch, { slots }: Extract<ServerMsg, { t: 'lobby' }>): void {
   ended.closed = true;
   // Cu câștigător, fereastra de final apare din evenimentul lui.
-  if (!ended.sim.isOver) showOverlay('Game over', "No player's castle is left standing.", false);
+  if (ended.sim.isOver) return;
+  const by = slots.find((s) => s?.connected && !s.results)?.name;
+  showOverlay('Match ended', `${by ? `${by} chose a rematch. ` : ''}${myPlace()}`, false);
 }
 
+/** „You finished 3rd of 4.”, pentru cine a fost eliminat. */
+const myPlace = () => (me()?.place ? `You finished ${ordinal(me()!.place!)} of 4.` : '');
+
 function onServerClosed(reason: string, canRejoin: boolean): void {
+  // Cui îi cade conexiunea din lobby îi punem codul la îndemână: cine a creat camera nu l-a scris niciodată.
+  if (lobby && !net && canRejoin) $<HTMLInputElement>('mp-code').value = lobby.room;
   lobby = null;
+  inRoom = false;
   if (net?.over && canRejoin) {
     // Meciul s-a terminat: statisticile rămân pe ecran, iar butonul de revanșă reface conexiunea.
     setMpStatus(`${reason} Press Rematch to go back to your room.`);
@@ -1176,7 +1190,7 @@ function offerEarlyRematch(): void {
   rematchShown = net.canRematch;
   if (rematchShown && $('overlay').classList.contains('hidden')) {
     spectating = false;
-    showOverlay('Game over', "No player's castle is left standing.", true);
+    showOverlay('All players are out', `Only computers are still fighting. ${myPlace()}`, true);
   } else renderRematch();
 }
 
@@ -1184,6 +1198,7 @@ function offerEarlyRematch(): void {
 function renderRematch(): void {
   const live = statsPause !== null;
   const offer = !!net && (net.over || net.canRematch);
+  $('hud-rematch').classList.toggle('hidden', !offer);
   // În statisticile din timpul meciului apare doar când revanșa se poate cere.
   const shown = !!net && (!live || offer);
   $('overlay-foot').classList.toggle('sticky', !!net);
@@ -1199,28 +1214,29 @@ function renderRematch(): void {
 }
 
 function rematchNote(net: NetMatch): string {
+  const playedWithOthers = net.names.filter(Boolean).length > 1;
   // Întâi ce nu merge („Connection lost”, „No room with this code”) sau ce așteptăm („Connecting…”).
   const status = $('mp-status').textContent;
   if (status) return status;
   if (!net.over) {
     return net.canRematch
-      ? 'Only computers are left. Rematch ends this match.'
+      ? `Rematch ends this match${playedWithOthers ? ' for everyone' : ''}.`
       : 'Stay until the end for a rematch. Main menu leaves the room.';
   }
   if (lobby?.started) return 'The rematch has started. The computer plays for you until you join.';
   const others = lobby?.slots.filter((s, i) => s && i !== lobby!.you) as LobbySlot[] | undefined;
   const waiting = others?.filter((s) => s.connected && !s.results).map((s) => s.name) ?? [];
   if (waiting.length) return `${listNames(waiting)} ${waiting.length > 1 ? 'are' : 'is'} waiting in the room.`;
-  const playedWithOthers = net.names.filter(Boolean).length > 1;
   if (others?.length === 0 && playedWithOthers) return 'Everyone else left the room. You can invite them again from there.';
   return 'Rematch takes you back to your room.';
 }
 
 /** Înapoi în camera în care am jucat; serverul răspunde cu lobby-ul ei sau, dacă revanșa a pornit, direct cu meciul. */
 function rematch(): void {
-  if (mp.connected) mp.send({ t: 'rematch' });
+  if (inRoom) mp.send({ t: 'rematch' });
   else if (roomId) {
-    joinRoom(roomId); // conexiunea a căzut cât ne uitam la rezultate
+    // Conexiunea a căzut cât ne uitam la rezultate. Dacă serverul refuză (de ex. revanșa a pornit), butonul încearcă din nou.
+    joinRoom(roomId);
     renderRematch();
   }
 }
@@ -1244,7 +1260,6 @@ $('mp-code').addEventListener('keydown', (e) => e.key === 'Enter' && joinRoom($<
 $('mp-start').addEventListener('click', () => mp.send({ t: 'start' }));
 $('mp-leave').addEventListener('click', () => {
   leaveRoom();
-  setMpStatus('');
   renderLobby();
 });
 $('mp-copy-code').addEventListener('click', (e) => copy(lobby?.room ?? '', e.currentTarget as HTMLElement));
@@ -1252,6 +1267,7 @@ $('mp-copy-link').addEventListener('click', (e) => copy(roomLink(), e.currentTar
 $('btn-menu').addEventListener('click', showMenu);
 $('btn-again').addEventListener('click', showMenu);
 $('btn-rematch').addEventListener('click', rematch);
+$('hud-rematch').addEventListener('click', rematch);
 $('btn-stats').addEventListener('click', openLiveStats);
 // Fereastra „How to play”: se deschide din meniu, se închide cu butonul, cu Escape sau apăsând pe fundal;
 // focusul se întoarce pe butonul din meniu, ca navigarea cu tastatura să continue de unde era.
