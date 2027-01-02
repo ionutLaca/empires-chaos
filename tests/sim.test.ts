@@ -2801,11 +2801,11 @@ describe('evenimentul formațiilor de luptă', () => {
       expect(u.target, kind).toBe(enemy);
       expect(farthest, kind).toBeLessThan(u.radius + u.stats.range + enemy.radius + 4);
       expect(enemy.hp, kind).toBeLessThan(1e9);
-      // Formația nu stă după el, iar după luptă vine și el din urmă, pe drumul ei.
+      // Formația nu stă după el (merge tot timpul), iar după luptă vine și el din urmă, pe drumul ei.
       expect(f.fighting, kind).toBe(false);
+      expect(f.x - from, kind).toBeGreaterThan(150);
       enemy.alive = false;
       run(sim, 5);
-      expect(f.x - from, kind).toBeGreaterThan(150);
       expect(distToSegment(u, CASTLE_POS[HUMAN], CASTLE_POS[1]), kind).toBeLessThan(40);
     }
   });
@@ -2827,6 +2827,44 @@ describe('evenimentul formațiilor de luptă', () => {
     run(sim, 10);
     expect(f.x).toBeGreaterThan(x + 50);
     for (const m of f.members) expect(f.x - m.x).toBeLessThan(m.rank.back + 26);
+  });
+
+  it('un soldat rămas mult în urmă nu întoarce formația din drum: se luptă singur, apoi vine după ea', () => {
+    // Pe același culoar, apoi dincoace de răscruce.
+    for (const ahead of [-40, 100]) {
+      const { sim, f } = aloneOnLane('line', 1, 600);
+      while (f.x < MID + ahead) sim.step(SIM_DT);
+      const u = f.members.find((m) => m.kind === 'melee')!;
+      u.x = f.x - 300;
+      const enemy = dummy(sim, u.x - 30, MID);
+      u.retargetIn = 0;
+      const others = f.members.filter((m) => m !== u);
+      const from = f.x;
+      expect(steppedBack(sim, others, 5, (m) => m.x), `${ahead}`).toBeLessThan(4);
+      expect(f.x - from, `${ahead}`).toBeGreaterThan(150);
+      expect(u.target, `${ahead}`).toBe(enemy);
+      expect(enemy.hp, `${ahead}`).toBeLessThan(1e9);
+      enemy.alive = false;
+      const x = u.x;
+      run(sim, 3);
+      expect(u.x - x, `${ahead}`).toBeGreaterThan(100);
+    }
+  });
+
+  it('formația nu pleacă singură cât toți soldații ei se luptă în altă parte', () => {
+    const { sim, f } = aloneOnLane('line', 1, 600);
+    for (const m of f.members) m.x -= 300;
+    const enemy = dummy(sim, f.x - 330, MID);
+    for (const m of f.members) m.retargetIn = 0;
+    sim.step(SIM_DT);
+    const x = f.x;
+    run(sim, 8);
+    expect(f.x).toBe(x);
+    enemy.alive = false;
+    run(sim, 12);
+    // Îi așteaptă cel mult 5 secunde și după luptă, deci cei mai lenți pot fi încă puțin în urmă.
+    expect(f.x).toBeGreaterThan(x + 50);
+    for (const m of f.members) expect(f.x - m.x).toBeLessThan(150);
   });
 
   it('fiecare soldat ține doar de formația lui: oricât s-ar îndepărta, se întoarce la locul lui din ea', () => {

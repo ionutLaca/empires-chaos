@@ -423,7 +423,8 @@ Când formația dă de inamici la care se poate ajunge pe jos, se sparge: toți 
 Dacă lupta e după colț, cei care n-au drum drept până la ea (de exemplu arcașii din spate) merg acolo pe culoar, prin colț,
 în loc să aștepte pe loc; dacă e pe alt culoar al cetății lor, cei care n-au ieșit încă din cetate trec prin ea până acolo.
 Un inamic de peste câmp (de pe alt culoar) nu o oprește: arcașii trag în el din mers; nici un soldat
-care a fugărit inamici pe alt culoar nu o ține pe loc: el se luptă cu ei până termină, apoi vine după ea.
+care a fugărit inamici pe alt culoar sau a rămas mult în urmă (peste 250 de unități) nu o ține pe loc și nu o întoarce din
+drum: el se luptă cu ei până termină, apoi vine după ea. Doar dacă toți soldații ei sunt așa, îi așteaptă.
 
 După luptă, **nimeni nu dă înapoi**: formația se reface în dreptul primilor soldați, acolo unde a ajuns lupta, chiar și după
 colț. Ei stau pe loc (cel mult se mută în lateral, în dreptul rândului lor), iar ceilalți vin din urmă la locurile lor;

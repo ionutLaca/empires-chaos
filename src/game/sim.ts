@@ -493,6 +493,8 @@ const REGROUP_DONE = 8;
 const REGROUP_MAX_WAIT = 5;
 /** Un soldat care e mai în față decât locul lui cu mai mult de atât nu se întoarce la el: stă și îi așteaptă pe ceilalți. */
 const RANK_AHEAD = 2;
+/** Cine e mai în urmă de atât nu mai ține formația pe loc: se luptă singur, ca unul de pe alt culoar, apoi vine după ea. */
+const RANK_LEFT_BEHIND = 250;
 /** Cât de repede se rotește formația la cotituri (radiani pe secundă). */
 const TURN_RATE = 1.5;
 /**
@@ -1743,7 +1745,9 @@ export class Simulation {
     }
     f.fighting = fighting;
     let lag = 0;
-    for (const m of marchers) {
+    // Pe cine se luptă pe alt culoar sau mult în urmă nu îl așteaptă: vine el după ce termină. Doar fără niciun soldat nu pleacă.
+    const present = marchers.filter((m) => !m.target || !this.offFormationRoute(m, f));
+    for (const m of present) {
       const pos = this.rankPosition(f, m.rank);
       const gap = dist(pos, m);
       // Cine s-a oprit la câțiva pași de locul lui are pe altcineva acolo: nu mai ajunge mai aproape până nu pleacă formația.
@@ -1759,7 +1763,7 @@ export class Simulation {
     else if (lag > REGROUP_LAG || f.regroupTime > 0) f.regroupTime += dt;
     const regrouping = f.regroupTime > 0 && f.regroupTime < REGROUP_MAX_WAIT;
 
-    if (!fighting && !regrouping) {
+    if (!fighting && !regrouping && present.length > 0) {
       const before = { x: f.x, y: f.y, start: f.segmentStart };
       const stillSiege = f.members.filter((m) => m.kind === 'siege');
       const pace =
@@ -1899,10 +1903,11 @@ export class Simulation {
   }
 
   /**
-   * True dacă locul e departe de drumul formației (de la segmentul de dinainte până la ținta ei), adică pe alt culoar;
-   * `reach` = de la ce distanță în plus se ajunge la el.
+   * True dacă locul e departe de drumul formației (de la segmentul de dinainte până la ținta ei), adică pe alt culoar,
+   * sau mult în urma ei; `reach` = de la ce distanță în plus se ajunge la el.
    */
   private offFormationRoute(at: Vec, f: Formation, reach = 0): boolean {
+    if (dist(at, f) > RANK_LEFT_BEHIND + reach && this.alongRoute(f, at) < this.alongRoute(f, f)) return true;
     const route = [f.cameFrom, f.segmentStart, ...f.path.slice(f.waypoint)];
     for (let i = 1; i < route.length; i++) if (distToSegment(at, route[i - 1], route[i]) <= OFF_ROUTE + reach) return false;
     return true;
