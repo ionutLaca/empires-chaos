@@ -187,10 +187,15 @@
         <h2 id="overlay-title"></h2>
         <p id="overlay-text"></p>
         <div id="overlay-stats" class="match-stats"></div>
-        <div class="overlay-buttons">
-          <button id="btn-close-stats" class="hidden">Back to game</button>
-          <button id="btn-spectate">Keep watching</button>
-          <button id="btn-again" class="primary">New game</button>
+        <div id="overlay-foot">
+          <!-- Doar în multiplayer: cine așteaptă în cameră, pentru revanșă. -->
+          <p id="overlay-room" class="hidden" role="status"></p>
+          <div class="overlay-buttons">
+            <button id="btn-close-stats" class="hidden">Back to game</button>
+            <button id="btn-spectate">Keep watching</button>
+            <button id="btn-rematch" class="primary hidden">Rematch</button>
+            <button id="btn-again" class="primary">New game</button>
+          </div>
         </div>
       </div>
     </div>

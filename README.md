@@ -48,7 +48,14 @@ castelului lui, cu fața spre centru. Harta fiind rotită altfel pentru fiecare,
 
 În timpul meciului nu există pauză și viteză (meciul e comun). Dacă cineva închide pagina sau pierde conexiunea,
 calculatorul îi preia imperiul până revine: intră din nou în aceeași cameră (același browser) și își primește
-imperiul înapoi. O cameră dispare după 2 minute fără niciun om conectat.
+imperiul înapoi. Un meci se închide după 2 minute fără niciun om conectat.
+
+**Revanșa:** după meci, camera rămâne deschisă, cu același cod. Fiecare se uită la statistici cât vrea, apoi **Rematch** îl
+duce înapoi în cameră, cu imperiul ales data trecută (îl poate schimba). Pe ecranul de final scrie cine așteaptă deja acolo.
+Pornește gazda (★), iar cât ea e încă la rezultate, rolul trece la primul venit. Dacă meciul pornește fără cineva,
+calculatorul joacă pentru el până apasă **Join the rematch**. **Main menu** scoate din cameră; cui i-a căzut conexiunea i se
+păstrează locul 2 minute. Cine e eliminat înainte de final privește până la capăt (**Keep watching**); dacă au căzut
+castelele tuturor oamenilor, oricare poate cere revanșa imediat, iar meciul rămas între calculatoare se oprește.
 
 ### Cum funcționează
 
@@ -748,5 +755,5 @@ project.yaml       setările studioului; ghidul lui: docs/WORKFLOW-GUIDE.md
 4. **Eroii și turnurile**
    - **Cetăți:** câte 2 turnuri de apărare și o baracă pe culoar, care cad pe rând înaintea castelului; clădiri care se apasă, diferite la fiecare imperiu *(gata)*
    - **Eroii:** doi eroi pe imperiu, de feluri diferite, fiecare cu aură, două abilități și nivele fără limită *(gata)*
-5. **Multiplayer:** camere cu cod UUID, 4 jucători, AI pe locurile goale și în locul celor deconectați *(gata)*
+5. **Multiplayer:** camere cu cod UUID, 4 jucători, AI pe locurile goale și în locul celor deconectați, revanșă în aceeași cameră *(gata)*
 6. **Finisare:** grafică, sunete, echilibrare

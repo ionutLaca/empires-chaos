@@ -134,6 +134,9 @@ Pe lângă agenții de mai sus, în `.claude/` e instalat [Claude Code Game Stud
   (de aceea imperiile se împart cu altă sămânță decât stilurile: `pickCivs()` din `civs.ts`). Orice
   schimbare de cifre se judecă pe tabelul imperiu × stil din `tests/balance.ts`.
 - **Mai mulți jucători pot alege aceeași civilizație** în multiplayer.
+- **După un meci de multiplayer, camera redevine lobby** (`Room.reopen()` din `server/rooms.ts`), pentru revanșă: `room.sim` e
+  `null`, iar cine e încă pe ecranul de final are `results: true`. Nu e „aici” (`isHere()`) până apasă **Rematch**: nu poate
+  porni, nu primește stări, iar dacă meciul pornește fără el, îi joacă AI-ul.
 - **Jocul nu se descarcă de pe Render** (planul gratuit are 5 GB pe lună): acolo, `server/app.ts` trimite orice pagină și
   orice fișier spre GitHub Pages; rămân doar camerele, `/health` și un `/sw.js` care șterge jocul păstrat în browser de la
   vizitele vechi. Local, `npm start` servește tot jocul.

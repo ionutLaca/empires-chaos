@@ -26,6 +26,10 @@ export class NetMatch implements MatchLike {
   speed = 1;
   /** Ce oameni sunt conectați acum, pe poziții. */
   online: boolean[] = [];
+  /** Meciul nu mai merge pe server: camera s-a redeschis pentru revanșă. */
+  closed = false;
+  /** Se poate cere revanșa fără să așteptăm finalul (vezi Snapshot.rematch). */
+  canRematch = false;
 
   private snaps: Snapshot[] = [];
   private clock = 0;
@@ -45,6 +49,11 @@ export class NetMatch implements MatchLike {
     this.render(start.snap, start.snap, 0);
   }
 
+  /** Meciul s-a terminat, cu un câștigător sau oprit pentru revanșă. */
+  get over(): boolean {
+    return this.closed || this.sim.isOver;
+  }
+
   /** `render` pune deja unitățile între două stări primite de la server, la momentul de acum. */
   get viewTime(): number {
     return this.sim.time;
@@ -53,6 +62,7 @@ export class NetMatch implements MatchLike {
   receive(snap: Snapshot): void {
     applyPlayers(this.sim, snap);
     this.online = snap.players.map((p) => p.online);
+    this.canRematch = !!snap.rematch;
     this.events.push(...snap.events);
     // Desenul e cu RENDER_DELAY în urma serverului, deci vrăjile rămân în listă cu atât mai mult.
     this.sim.casts = [...this.sim.casts.filter((c) => snap.time - c.time <= CAST_SECONDS + RENDER_DELAY), ...this.newCasts(snap)];
@@ -93,7 +103,7 @@ export class NetMatch implements MatchLike {
     this.lastNow = now;
     const latest = this.snaps[this.snaps.length - 1];
     if (!latest) return;
-    if (latest.winner !== null) {
+    if (this.over) {
       // Meciul s-a terminat: arătăm direct starea finală.
       this.clock = latest.time;
       this.render(latest, latest, 0);

@@ -344,3 +344,142 @@ describe('multiplayer rooms', { timeout: 15_000 }, () => {
     expect((await a.next('error')).message).toMatch(/No room/);
   });
 });
+
+describe('rematch in the same room', { timeout: 15_000 }, () => {
+  type Client = Awaited<ReturnType<typeof client>>;
+  const lobbyWhere = (c: Client, pred: (m: Extract<ServerMsg, { t: 'lobby' }>) => boolean) => c.next('lobby', pred);
+
+  /** Ana (gazda, cu dacii) și Bogdan (la întâmplare) într-un meci pornit. */
+  async function match() {
+    const url = await startServer();
+    const a = await client(url);
+    a.send({ t: 'create', name: 'Ana', token: 'token-ana-123' });
+    const { room } = await a.next('lobby');
+    const b = await client(url);
+    b.send({ t: 'join', room, name: 'Bogdan', token: 'token-bogdan-1' });
+    a.send({ t: 'civ', civ: 'daci' });
+    await lobbyWhere(b, (m) => m.slots[0]?.civ === 'daci' && m.you === 1);
+    a.send({ t: 'start' });
+    await Promise.all([a.next('start'), b.next('start')]);
+    return { url, a, b, room, game: rooms.rooms.get(room)! };
+  }
+  type Match = Awaited<ReturnType<typeof match>>;
+
+  /** Termină meciul și așteaptă ca amândoi să afle că s-a redeschis camera. */
+  async function finish({ a, b, game }: Match) {
+    const both = [a, b].map((c) => lobbyWhere(c, (m) => !!m.slots[m.you]?.results));
+    game.sim!.winner = 0;
+    return Promise.all(both);
+  }
+
+  const fall = (game: Match['game'], slot: number) => (game.sim!.players[slot].castle.alive = false);
+
+  it('opens the room again after the match, and everybody comes back when they are done with the results', async () => {
+    const m = await match();
+    const { a, b, room, game } = m;
+    const last = a.next('snap', (s) => s.winner === 0);
+    const [lobbyA] = await finish(m);
+    expect((await last).winner).toBe(0); // finalul ajunge înaintea lobby-ului
+    expect(lobbyA).toMatchObject({ room, started: false });
+    // Imperiul ales rămâne; cine l-a lăsat la întâmplare primește altul, tot la întâmplare.
+    expect(lobbyA.slots.map((s) => s && [s.name, s.civ, s.results])).toEqual([['Ana', 'daci', true], ['Bogdan', null, true], null, null]);
+    expect(rooms.gamesRunning()).toBe(0);
+
+    // Bogdan vine primul, deci el poate porni: altfel ar aștepta după Ana, care se uită încă la statistici.
+    b.send({ t: 'rematch' });
+    expect(await lobbyWhere(a, (x) => x.slots[1]?.results === false)).toMatchObject({ host: 1 });
+    a.send({ t: 'rematch' });
+    expect(await lobbyWhere(b, (x) => x.slots[0]?.results === false)).toMatchObject({ host: 1 });
+
+    a.send({ t: 'start' }); // nu mai e gazda
+    b.send({ t: 'start' });
+    const [startA, startB] = await Promise.all([a.next('start'), b.next('start')]);
+    expect(startA).toMatchObject({ room, humans: [0, 1] });
+    expect(startA.history.map((h) => h.time)).toEqual([0]);
+    expect(startA.civs[0]).toBe('daci');
+    expect(startB.snap.time).toBe(0);
+    // Meciul nou merge ca primul: stările vin, cu statistici, iar evenimentele lui nu se amestecă cu ale celui vechi.
+    const snap = await a.next('snap', (s) => s.players[0].stats !== undefined);
+    expect(snap.time).toBeLessThan(3);
+    expect(game.running).toBe(true);
+  });
+
+  it('lets the computer play for someone still at the results, until they join the rematch', async () => {
+    const m = await match();
+    const { a, b, game } = m;
+    await finish(m);
+    a.send({ t: 'rematch' });
+    await lobbyWhere(a, (x) => !x.slots[0]?.results);
+    const told = lobbyWhere(b, (x) => x.started);
+    const got: string[] = [];
+    b.ws.on('message', (_d, binary) => got.push(binary ? 'snap' : 'text'));
+    a.send({ t: 'start' });
+    expect((await a.next('start')).humans).toEqual([0]);
+    await told;
+    const snap = await a.next('snap', (s) => s.time > 0.3);
+    expect(snap.players[1]).toMatchObject({ human: false, online: false });
+    // Cine se uită la rezultate nu primește stările meciului nou (ar consuma trafic degeaba).
+    expect(got).not.toContain('snap');
+
+    b.send({ t: 'rematch' });
+    const late = await b.next('start');
+    expect(late.you).toBe(1);
+    expect(late.snap.time).toBeGreaterThan(0);
+    expect(game.sim!.players[1].isHuman).toBe(true);
+    await a.next('snap', (s) => s.players[1].human && s.players[1].online);
+  });
+
+  it('ends a match left only to the computers when someone asks for a rematch, but never one still being played', async () => {
+    const { a, b, game } = await match();
+    fall(game, 0);
+    a.send({ t: 'rematch' });
+    // Bogdan încă joacă: cererea Anei nu oprește nimic.
+    expect((await b.next('snap', (s) => s.time > 0.3)).rematch).toBeUndefined();
+    expect(game.running).toBe(true);
+    // Nici cât poate reveni: i-a căzut doar conexiunea.
+    b.ws.close();
+    await a.next('snap', (s) => !s.players[1].online);
+    a.send({ t: 'rematch' });
+    await a.next('snap', (s) => s.time > 0.6);
+    expect(game.running).toBe(true);
+
+    fall(game, 1);
+    await a.next('snap', (s) => s.rematch === true);
+    a.send({ t: 'rematch' });
+    const lobby = await lobbyWhere(a, (x) => !x.slots[0]?.results);
+    expect(lobby.slots[1]).toMatchObject({ name: 'Bogdan', connected: false, results: true });
+    expect(game.started).toBe(false);
+  });
+
+  it('frees the seat of someone who chose to leave, and keeps the one of a lost connection for two minutes', async () => {
+    const m = await match();
+    const { url, a, b, room, game } = m;
+    await finish(m);
+    // Amândurora li s-a blocat telefonul: camera îi așteaptă.
+    a.ws.terminate();
+    b.ws.terminate();
+    await vi.waitFor(() => expect(game.connectedCount()).toBe(0));
+    await new Promise((r) => setTimeout(r, 150));
+    const back = await client(url);
+    back.send({ t: 'join', room, name: 'Ana', token: 'token-ana-123' });
+    const lobby = await back.next('lobby');
+    expect(lobby).toMatchObject({ you: 0, host: 0 });
+    expect(lobby.slots.map((s) => s && [s.civ, s.connected, s.results])).toEqual([['daci', true, false], [null, false, true], null, null]);
+
+    const gone = lobbyWhere(back, (x) => x.slots[1] === null);
+    game.slots[1]!.droppedAt! -= 2 * 60_000;
+    await gone;
+    // Cine iese singur din cameră nu lasă nimic în urmă.
+    back.send({ t: 'leave' });
+    await vi.waitFor(() => expect(rooms.rooms.size).toBe(0));
+  });
+
+  it('does not wait for someone who left the match from the menu', async () => {
+    const { a, b, game } = await match();
+    b.send({ t: 'leave' });
+    await a.next('snap', (s) => !s.players[1].online);
+    const over = lobbyWhere(a, (x) => x.slots[1] === null && !!x.slots[0]?.results);
+    game.sim!.winner = 0;
+    await over;
+  });
+});
