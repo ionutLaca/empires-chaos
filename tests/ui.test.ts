@@ -7,7 +7,7 @@ import { UPGRADE_BY_ID } from '../src/game/economy';
 import { HERO } from '../src/game/heroes';
 import { Simulation } from '../src/game/sim';
 import type { MatchLike } from '../src/match';
-import type { ClientMsg, LobbySlot, ServerMsg } from '../src/net/protocol';
+import { encodeSnapshot, type ClientMsg, type LobbySlot, type ServerMsg } from '../src/net/protocol';
 import { fmtTime, renderStats } from '../src/stats';
 
 // Interfața adevărată (index.html și src/main.ts), pornită într-o pagină simulată. Lipsesc doar cele patru lucruri care
@@ -491,8 +491,8 @@ describe('aplicația instalabilă', () => {
 describe('camera de multiplayer', () => {
   const ROOM = '12345678-1234-4234-8234-123456789abc';
   const HTML = '<img src=x onerror=alert(1)>';
-  const slot = (name: string, civ: LobbySlot['civ'] = null): LobbySlot => ({ name, civ, connected: true });
-  const lobby = (slots: (LobbySlot | null)[], you = 0, host = 0) => fake.receive({ t: 'lobby', room: ROOM, you, host, slots } satisfies ServerMsg);
+  const slot = (name: string, civ: LobbySlot['civ'] = null): LobbySlot => ({ name, civ, connected: true, results: false });
+  const lobby = (slots: (LobbySlot | null)[], you = 0, host = 0) => fake.receive({ t: 'lobby', room: ROOM, you, host, started: false, slots } satisfies ServerMsg);
   const sent = (t: ClientMsg['t']) => (fake.sent as ClientMsg[]).filter((m) => m.t === t);
 
   beforeEach(() => $('btn-mp').click());
@@ -534,6 +534,95 @@ describe('camera de multiplayer', () => {
       { t: 'civ', civ: 'vikingi' },
       { t: 'civ', civ: null },
     ]);
+  });
+});
+
+describe('revanșa în multiplayer', () => {
+  const ROOM = '12345678-1234-4234-8234-123456789abc';
+  const slot = (name: string, results = true, connected = true): LobbySlot => ({ name, civ: null, connected, results });
+  const lobby = (slots: (LobbySlot | null)[], started = false) => fake.receive({ t: 'lobby', room: ROOM, you: 0, host: 1, started, slots } satisfies ServerMsg);
+  const requests = () => (fake.sent as ClientMsg[]).filter((m) => m.t === 'rematch' || m.t === 'join').map((m) => m.t);
+  const buttons = () => [...$('overlay-foot').querySelectorAll('button')].filter((b) => !b.classList.contains('hidden')).map((b) => b.textContent);
+  let server: Simulation;
+
+  /** Ana (în acest browser) și Bogdan, într-un meci care abia începe. */
+  function start(): void {
+    server = new Simulation({ civs: ['daci', 'romani', 'vikingi', 'egipteni'], humanSlot: -1, humanSlots: [0, 1], seed: 3 });
+    const snap = encodeSnapshot(server, [true, true, false, false], [], []);
+    fake.receive({
+      t: 'start', room: ROOM, you: 0, civs: server.players.map((p) => p.civ.id), humans: [0, 1], names: ['Ana', 'Bogdan', null, null], history: server.history, snap,
+    } satisfies ServerMsg);
+  }
+  /** Cad castelele acestor jucători, iar browserul află. */
+  function fall(slots: number[], rematch = false): void {
+    for (const s of slots) server.debugDestroy(server.players[s].castle, 3);
+    const snap = encodeSnapshot(server, [true, true, false, false], server.takeEvents(), []);
+    fake.receive({ ...snap, ...(rematch ? { rematch } : {}) } satisfies ServerMsg);
+  }
+
+  beforeEach(start);
+
+  it('la final rămâi la rezultate, vezi cine te așteaptă și te întorci în aceeași cameră', () => {
+    fall([2, 1, 0]);
+    lobby([slot('Ana'), slot('Bogdan'), null, null]);
+    tickHud();
+    expect($('overlay-title').textContent).toBe('Game over');
+    expect(buttons()).toEqual(['Rematch', 'Main menu']);
+    lobby([slot('Ana'), slot('Bogdan', false), null, null]);
+    expect($('overlay-room').textContent).toBe('Bogdan is waiting in the room.');
+    lobby([slot('Ana'), slot('Bogdan', false), null, null], true);
+    expect($('overlay-room').textContent).toContain('The rematch has started');
+    expect(buttons()).toEqual(['Join the rematch', 'Main menu']);
+    lobby([slot('Ana'), null, null, null]);
+    expect($('overlay-room').textContent).toContain('Everyone else left the room');
+
+    $('btn-rematch').click();
+    expect(requests()).toEqual(['rematch']);
+    lobby([slot('Ana', false), null, null, null]);
+    expect([hidden('overlay'), hidden('play'), hidden('mp-lobby')]).toEqual([true, true, false]);
+  });
+
+  it('în cameră scrie cine e încă la rezultate și cui i-a căzut conexiunea', () => {
+    fall([2, 1, 0]);
+    lobby([slot('Ana', false), slot('Bogdan'), slot('Dan', true, false), null]);
+    expect($('mp-slots').textContent).toMatch(/Bogdan[^]*Still at the results[^]*Dan[^]*Connection lost/);
+    fake.receive({ t: 'lobby', room: ROOM, you: 0, host: 0, started: false, slots: [slot('Ana', false), slot('Bogdan'), slot('Dan', true, false), null] } satisfies ServerMsg);
+    expect($('mp-wait').textContent).toBe(
+      'Bogdan is still at the results. Dan lost connection. If you start now, the computer plays for them until they join.',
+    );
+  });
+
+  it('eliminat înainte de final, primești revanșa abia când mai joacă doar calculatoarele', () => {
+    fall([0]);
+    tickHud();
+    expect(buttons()).toEqual(['Keep watching', 'Main menu']);
+    $('btn-spectate').click();
+    fall([1], true);
+    tickHud();
+    // Cel care privea e anunțat o dată; dacă privește mai departe, butonul rămâne în panou.
+    expect($('overlay-title').textContent).toBe('All players are out');
+    expect(buttons()).toEqual(['Keep watching', 'Rematch', 'Main menu']);
+    $('btn-spectate').click();
+    tickHud();
+    expect([hidden('overlay'), hidden('hud-rematch')]).toEqual([true, false]);
+    // Bogdan nu mai vrea să privească: meciul se oprește și la Ana, cu numele lui.
+    lobby([slot('Ana'), slot('Bogdan', false), null, null]);
+    expect($('overlay-title').textContent).toBe('Match ended');
+    expect($('overlay-text').textContent).toBe('Bogdan chose a rematch. You finished 4th of 4.');
+    expect($('overlay-stats').textContent).toContain('Unfinished');
+    // Meciul următor începe fără butonul rămas din cel dinainte.
+    start();
+    tickHud();
+    expect(hidden('hud-rematch')).toBe(true);
+  });
+
+  it('în singleplayer, finalul rămâne cu „New game”', () => {
+    play();
+    for (const p of game()!.sim.players) if (p.slot !== HUMAN_SLOT) game()!.sim.debugDestroy(p.castle, HUMAN_SLOT);
+    tickHud();
+    expect($('overlay-title').textContent).toBe('Victory!');
+    expect(buttons()).toEqual(['New game']);
+    expect(hidden('overlay-room')).toBe(true);
   });
 });
 
