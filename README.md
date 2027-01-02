@@ -7,7 +7,8 @@ Ultimul castel rămas în picioare câștigă.
 
 ## Cum rulezi jocul
 
-Ai nevoie de [Node.js](https://nodejs.org/) 20 sau mai nou.
+Ai nevoie de [Node.js](https://nodejs.org/) 22.12 sau mai nou. Serverul și verificările din GitHub folosesc versiunea
+din `.node-version`.
 
 ```bash
 npm install
@@ -95,7 +96,9 @@ exact ce ar trimite cineva rău-intenționat și verifică că serverul rămâne
 
 - **Trișatul în multiplayer**: serverul rulează meciul și verifică fiecare comandă (aur, cooldown, nivel maxim).
   Mesajele cu civilizații, upgrade-uri sau culoare inventate sunt ignorate. Numele jucătorilor sunt curățate
-  (fără `<`, `>`, caractere de control sau invizibile) și afișate ca text.
+  (fără `<`, `>`, caractere de control sau invizibile) și afișate ca text. Reîncărcările și experiența eroilor le
+  primește doar browserul jucătorului lor, iar ce formație au ales ceilalți se trimite abia după ce au ales toți
+  (`snapshotFor()` din `src/net/protocol.ts`).
 - **O eroare nu oprește tot serverul**: un link stricat primește `400`, un mesaj neprevăzut e ignorat, unul prea lung
   sau stricat închide doar conexiunea lui, iar dacă simularea unei camere dă de o eroare, se închide doar camera aceea
   (jucătorii văd un mesaj), celelalte merg mai departe.
@@ -134,7 +137,8 @@ exact ce ar trimite cineva rău-intenționat și verifică că serverul rămâne
   cod strecurat în pagină nu pornește), interzis în iframe pe alte site-uri, `nosniff`, HSTS. GitHub Pages nu poate
   trimite antete, așa că build-ul pentru Pages pune politica direct în pagină (`vite.config.ts`).
 - **Dependențe**: Dependabot (`.github/dependabot.yml`) deschide PR-uri când apar versiuni noi ale pachetelor npm
-  și ale acțiunilor din GitHub Actions.
+  și ale acțiunilor din GitHub Actions. `overrides` din `package.json` cere o versiune reparată de `glob` pentru
+  `workbox-build`, care încă o folosește pe cea veche; se poate scoate când trece și el la una nouă.
 
 Singleplayer-ul rulează în întregime în browser, deci acolo oricine își poate schimba aurul; își strică doar
 propriul joc. Dacă vom avea vreodată clasament, se numără doar meciurile rulate de server.
@@ -160,7 +164,7 @@ propriul joc. Dacă vom avea vreodată clasament, se numără doar meciurile rul
 - **Unitățile nu calcă pe iarbă:** merg doar pe culoare, prin piața din centru și pe terenul din jurul cetăților.
   Un inamic aflat pe alt culoar, peste iarbă, e ignorat (dacă nu e deja în raza de tragere a arcașilor).
 - Valurile cresc puțin cu timpul; diferența dintre imperii o fac upgrade-urile cumpărate cu aur.
-- Când un castel cade, armata lui (și eroul) rămâne pe hartă și luptă mai departe
+- Când un castel cade, armata lui (și eroii) rămâne pe hartă și luptă mai departe
   până moare, la fel ca turnurile rămase; jucătorul eliminat nu mai primește valuri noi și nici aur. Unitățile care mergeau spre castelul căzut
   pornesc spre următorul inamic.
 - Pe un culoar de pe margine spre o bază distrusă, unitățile trec prin ea și merg mai departe pe margine, în același sens,
@@ -183,14 +187,14 @@ vezi luptele și, de acolo de sus, cum te întorci la castel; dispar după ce ai
 | Clădirea | Ce cumperi la ea | Pentru cine |
 |---|---|---|
 | Castelul | Forged Weapons, Tempered Armor, Fortify Castle, Trade Routes | toată armata și toată cetatea |
-| O baracă | Upgrade Barracks (tier), Conscription, eroul; dacă e distrusă, doar reclădirea ei | doar culoarul ei |
+| O baracă | Upgrade Barracks (tier), Conscription, cei doi eroi; dacă e distrusă, doar reclădirea ei | doar culoarul ei |
 
 Barăcile pot fi atacate, dar abia după ce au căzut ambele turnuri de lângă ele:
 
 - O baracă are **1500 de viață** și 4 armură. Cine o dărâmă primește **100 de aur** și poate ataca apoi castelul.
 - **O baracă distrusă trimite valuri mai rar:** pe culoarul ei pleacă doar unul din trei, din castel, cu tot ce s-a
   cumpărat la ea. Reinforcements trimite și acolo, ca pe celelalte culoare.
-- **Eroul nu poate fi trimis pe culoarul ei.** La o baracă distrusă poți face un singur lucru: s-o **reclădești**, cu
+- **Eroii nu pot fi trimiși pe culoarul ei.** La o baracă distrusă poți face un singur lucru: s-o **reclădești**, cu
   **800 de aur**, în **45 de secunde**. Se poate și cu inamici lângă ruine, iar ei n-o pot opri, dar până e gata castelul
   rămâne descoperit. Revine cu toată viața, păstrează tier-ul și soldații cumpărați la ea și apără din nou castelul.
   Cât se lucrează, prin șantier nu se trece: cine lupta pe ruine iese la pas, iar ceilalți îl ocolesc.
@@ -330,15 +334,31 @@ Castle Wrath unui erou e `MAX_UNIT_HP`, în `src/game/civs.ts`.
 
 ### Eroii
 
-- Fiecare imperiu are un erou (Julius Caesar, Decebalus, Ramesses II, Ragnar Lothbrok), cumpărat cu **450 de aur**
-  de la o baracă în picioare și trimis pe culoarul ei. Luptă singur, are o aură (ajută aliații din jur) și două abilități pe care le folosește singur.
-- **Un singur erou odată:** cât e în viață, nu poți cumpăra altul. **Așteptarea pornește când moare:**
+- Fiecare imperiu are **doi eroi, de feluri diferite**, fiecare cumpărat cu **450 de aur** de la o baracă în picioare
+  și trimis pe culoarul ei. Fiecare luptă singur, are o aură (ajută aliații din jur) și două abilități pe care le
+  folosește singur:
+
+  | Imperiu | Primul erou | Al doilea erou |
+  |---|---|---|
+  | Romans | Julius Caesar (cavalerie) | Vitruvius, inginerul lui Cezar (mașină de asediu: trage de la 280, lovește clădirile ×5 și le țintește întâi; *Field Repairs* repară castelul, turnurile și barăcile din jur cu 15% din viața lor) |
+  | Dacians | Decebalus (infanterie) | Burebista, primul rege al dacilor uniți (cavalerie rapidă; *Thundering Charge*, *Call to Arms*) |
+  | Egyptians | Ramesses II (car de luptă) | Imhotep, arhitect și vindecător (atacă de la 150 cu un fulger care sare la încă 2 inamici; vindecă aliații, foc pe un grup de inamici) |
+  | Vikings | Ragnar Lothbrok (infanterie grea) | Ivar the Boneless, fiul lui Ragnar (aruncă sulițe de la 160; ploaie de sulițe, +30% daune pentru aliați) |
+
+- **Amândoi pot fi pe hartă deodată, chiar pe același culoar**, iar aurele lor se adună pentru soldații din jurul
+  amândurora. Fiecare are **nivelul, experiența și așteptarea lui**: moartea unuia nu-l privește pe celălalt.
+- **Un erou e o singură dată pe hartă:** cât e în viață, nu-l poți cumpăra din nou. **Așteptarea pornește când moare:**
   45 s + 5 s × nivelul eroului.
-- Lovește clădirile la fel de tare ca un cavalerist (×3); mașinile de asediu rămân mai bune (×5).
+- **Adus înapoi mai devreme, pe aur:** cât aștepți, îl poți cumpăra oricând, cu **10 aur în plus pentru fiecare
+  secundă rămasă** (un erou de nivel 10 abia căzut: 95 s, deci 450 + 950 = 1.400 de aur; prețul scade apoi cu 10 pe
+  secundă, până la 450). Plata încheie așteptarea, iar la următoarea moarte începe una nouă. E locul unde merge aurul
+  când nu mai ai ce upgrade-uri cumpăra. Pe cardul eroului („Send Caesar”, „Send Vitruvius”), plata peste 450 cere a
+  doua apăsare pe același card în 3 secunde, ca să nu plătești din greșeală.
+- Lovește clădirile la fel de tare ca un cavalerist (×3); mașinile de asediu rămân mai bune (×5), la fel Vitruvius.
 - **Nivele, fără limită:** eroul primește experiență când dă el lovitura de grație (atac sau abilitate), cât aurul
   pe care îl aduce victima: 5–15 pentru unități, 150 pentru un erou, 80 pentru un turn, 100 pentru o baracă, 250 pentru un castel.
   Nivelul 2 cere 30 de experiență, fiecare nivel următor cu 15 mai mult (45, 60, 75...).
-- **Puțină experiență și de la restul armatei:** când altcineva de-ai tăi (soldați, turnuri, castel sau Castle Wrath)
+- **Puțină experiență și de la restul armatei:** când altcineva de-ai tăi (soldați, celălalt erou, turnuri, castel sau Castle Wrath)
   ucide aproape de erou, el primește **10%** din experiența victimei (0,5–1,5 pentru o unitate, 15 pentru un erou,
   8 pentru un turn, 10 pentru o baracă, 25 pentru un castel). „Aproape” înseamnă că victima moare la cel mult 200 de unități de hartă
   (≈ 24 m) de erou, puțin peste cât bat arcașii și turnurile: se pune lupta din jurul lui, nu ce se întâmplă în restul
@@ -349,7 +369,14 @@ Castle Wrath unui erou e `MAX_UNIT_HP`, în `src/game/civs.ts`.
   în viață și trimis unde are ce ucide devine tot mai greu de oprit (dar se și așteaptă mai mult după el).
 - În meciurile între calculatoare, eroii ajung de obicei la nivelul 4–8 până la final, iar cel mai bun la 7–11;
   câștigătorul are de regulă unul dintre cei doi eroi cu cel mai mare nivel.
-- Constantele sunt în `src/game/heroes.ts` (`HERO`, `HERO_LEVELS`).
+- Pe hartă, deasupra eroilor tăi scrie numele și nivelul („Caesar Lv 7”, auriu); deasupra celor ai adversarilor, doar
+  nivelul („Lv 7”, alb). Sus în panou, cardul eroilor are câte un rând pentru fiecare (pe telefon, câte o coloană):
+  nivelul, viața sau cât mai e de așteptat și cât costă să-l aduci înapoi mai devreme. Cât e pe hartă, cardul lui de la
+  barăci scrie „In battle” în loc de preț.
+- Al doilea erou nu are model 3D propriu: e desenat cu modelul unei unități a imperiului lui (onagrul, călărețul dac,
+  preotul lui Sekhmet, aruncătorul de sulițe), de 1,35 ori mai mare, cu inelul auriu și eticheta de erou.
+- Constantele sunt în `src/game/heroes.ts` (`HERO`, cu `revivePerSecond` pentru aducerea mai devreme, și `HERO_LEVELS`);
+  eroii fiecărui imperiu sunt în `HEROES` (primul în `FIRST`, al doilea în `SECOND`).
 
 ### Victory Monument (cel prea bun valorează mai mult)
 
@@ -417,10 +444,13 @@ ca meciurile să nu semene între ele:
   De exemplu, cel economic începe cu Trade Routes, cel agresiv cu Forged Weapons și tier-ul barăcilor, cel defensiv cu
   Fortify Castle, iar cel echilibrat ia pe rând câte un nivel din fiecare upgrade de la castel.
 - **Jocul târziu:** după deschidere, cumpără pe rând dintr-o listă, la nesfârșit, iar când a terminat-o, și upgrade-urile
-  de la castel care nu erau în ea. Când toate ajung la maxim, îi rămâne de cumpărat doar eroul.
+  de la castel care nu erau în ea. Eroul din listă e oricare dintre cei doi care nu e pe hartă (întâi cel gata, cu prețul
+  obișnuit), deci îi cumpără pe amândoi. Când toate upgrade-urile ajung la maxim, îi rămân de cumpărat doar eroii: pe unul
+  mort plătește ca să-l aducă înapoi mai devreme.
 - **Apărare:** când baza e atacată (cel puțin 8 inamici lângă castel sau cetatea, adică castelul plus turnurile și barăcile,
   pierde peste 5% din viață în 10 secunde), cumpără întâi Fortify Castle sau Tempered Armor. La un atac mare (12+ inamici), trimite un val
-  în plus, care se adună lângă castel. După o cumpărătură pentru apărare, revine la plan cel puțin 15 secunde.
+  în plus, care se adună lângă castel, și scoate un erou care nu e deja pe hartă (cel mai ieftin): dacă amândoi sunt
+  morți și are aurul, plătește ca să-l aducă înapoi mai devreme. După o cumpărătură pentru apărare, revine la plan cel puțin 15 secunde.
 - **Barăcile:** un pas din plan cu tier-ul sau cu Conscription înseamnă câte un nivel la fiecare baracă în picioare, pe
   rând: întâi la cea rămasă în urmă, iar la egalitate pe culoarul de unde e atacat sau, dacă nu e, pe cel spre inamicul cu
   cetatea cea mai slăbită. O baracă distrusă o reclădește înaintea planului, dar cât e atacat se apără întâi.
@@ -493,8 +523,8 @@ deschide și din Settings → Debug panel). Se descarcă separat, doar atunci.
 
 - **Performance:** cadre pe secundă, timpul pe procesor și pe placa video, câte desene face placa video pe cadru;
   rezoluția și umbrele, ca să vezi ce costă.
-- **Match** (doar singleplayer): +1000 aur, valul următor acum, viteză până la 32x, abilitățile și eroul gata,
-  eroul +1 nivel, Battle Formations acum, dărâmă un turn, o baracă sau castelul unui adversar, dărâmă o baracă de-a ta
+- **Match** (doar singleplayer): +1000 aur, valul următor acum, viteză până la 32x, abilitățile și eroii gata,
+  primul sau al doilea erou +1 nivel, Battle Formations acum, dărâmă un turn, o baracă sau castelul unui adversar, dărâmă o baracă de-a ta
   (ca să încerci reclădirea), câștigă / pierde pe loc.
 - **Visual effects:** strălucirea, vigneta, saturația și contrastul, reglate pe loc; cutremurul camerei.
 - **Sound:** fiecare efect sonor, ca să-l auzi fără să aștepți evenimentul.
@@ -531,7 +561,7 @@ deci o unitate ≈ 12 cm.
 
 Pe ecranele tactile (telefon, tabletă), explicațiile „i” arată doar gesturile, fără taste, iar butoanele celor două
 abilități sunt mai înalte; pe telefonul ținut vertical stau una lângă alta, în panoul de sub hartă. Tot acolo, întâi vin
-abilitățile, aurul, eroul și cetatea ta, iar titlul, timpul și valul coboară sub ele, ca să vezi ce vinde clădirea pe care
+abilitățile, aurul, eroii și cetatea ta, iar titlul, timpul și valul coboară sub ele, ca să vezi ce vinde clădirea pe care
 o atingi. Pe telefonul ținut pe lat, panoul stă în dreapta hărții, ca pe calculator.
 
 ### Camera
@@ -697,6 +727,7 @@ tests/
   workflows/deploy.yml publică jocul pe GitHub Pages la fiecare push pe main
   workflows/ci.yml     verificările de pe PR: teste, typecheck, build
   dependabot.yml       PR-uri automate pentru versiuni noi ale pachetelor
+.node-version      versiunea de Node, pentru Render și pentru GitHub Actions
 .claude/agents/        agenții pentru Claude Code (vezi CLAUDE.md)
   explorer.md          răspunde la întrebări despre cod (Haiku, doar citește)
   reviewer.md          review înainte de PR, după regulile proiectului (Opus, citește diff-ul și raportează)
@@ -719,6 +750,6 @@ production/project-stage-report.md   în ce etapă e proiectul și ce mai lipse�
      sulițași / spadasini, cumpărarea de unități (ca upgrade)
 4. **Eroii și turnurile**
    - **Cetăți:** câte 2 turnuri de apărare și o baracă pe culoar, care cad pe rând înaintea castelului; clădiri care se apasă, diferite la fiecare imperiu *(gata)*
-   - **Eroii:** un erou pe imperiu, cu aură, două abilități și nivele fără limită *(gata)*
+   - **Eroii:** doi eroi pe imperiu, de feluri diferite, fiecare cu aură, două abilități și nivele fără limită *(gata)*
 5. **Multiplayer:** camere cu cod UUID, 4 jucători, AI pe locurile goale și în locul celor deconectați *(gata)*
 6. **Finisare:** grafică, sunete, echilibrare

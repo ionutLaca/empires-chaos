@@ -1,10 +1,10 @@
 // Mesajele schimbate între browser și serverul de multiplayer, plus „fotografia” stării meciului
 // pe care serverul o trimite de 9 ori pe secundă. Fișierul e folosit și de server, și de client.
 
-import { CIV_BY_ID, UNIT_KINDS, type CivId } from '../game/civs';
+import { CIV_BY_ID, UNIT_KINDS, type CivId, type HeroIndex } from '../game/civs';
 import { UPGRADE_BY_ID, type CastleLevels, type UpgradeId } from '../game/economy';
 import { FORMATION_PICKS, type FormationId, type FormationPick } from '../game/formations';
-import type { Building, FormationChoice, PlayerStats, SimEvent, Simulation, SpellCast, StatsSample } from '../game/sim';
+import type { Building, FormationChoice, HeroState, PlayerStats, SimEvent, Simulation, SpellCast, StatsSample } from '../game/sim';
 
 /** Câți jucători are un meci. */
 export const ROOM_SIZE = 4;
@@ -15,7 +15,7 @@ export const MP_PATH = '/mp';
  * unei unități se trimite ca număr din listă) sau PACE (config.ts): un tab deschis dinainte de publicare ar desena alte
  * unități decât cele trimise ori ar merge în alt ritm, așa că serverul îl roagă să reîncarce pagina.
  */
-export const MP_VERSION = '?v=7';
+export const MP_VERSION = '?v=9';
 /** La câți pași de simulare (1/30 s de joc) trimite serverul o stare nouă: 2 = de 9 ori pe secundă, cu PACE din config.ts. */
 export const SNAPSHOT_EVERY = 2;
 /** La câte secunde (din timpul jocului) se trimit și statisticile jucătorilor (pentru grafice, ecranul final și „i”-ul specialității). */
@@ -65,8 +65,8 @@ export type ClientMsg =
   | { t: 'reinforce' }
   /** Abilitatea castelului („Castle Wrath”). */
   | { t: 'wrath' }
-  /** Cumpără eroul și îl trimite pe culoarul spre baza `lane`. */
-  | { t: 'hero'; lane: number }
+  /** Cumpără eroul `hero` (0 sau 1, din civ.heroes) și îl trimite pe culoarul spre baza `lane`. */
+  | { t: 'hero'; lane: number; hero: HeroIndex }
   /** Alegerea de la evenimentul formațiilor: o formație sau aurul. */
   | { t: 'formation'; pick: FormationPick };
 
@@ -78,6 +78,19 @@ export type ServerMsg =
 
 // ------------------------------------------------------------------ starea meciului
 
+/** Unul dintre cei doi eroi ai unui jucător (vezi HeroState din sim.ts). */
+export interface HeroSnap {
+  /** Când poate fi cumpărat din nou cu prețul obișnuit (timpul jocului). Doar la jucătorul lui (vezi snapshotFor). */
+  ready?: number;
+  /** De câte ori a fost cumpărat. */
+  bought: number;
+  level: number;
+  /** Experiența spre nivelul următor, în puncte întregi, cum se și afișează. Doar la jucătorul lui. */
+  xp?: number;
+}
+
+const heroSnap = (h: HeroState): HeroSnap => ({ ready: r2(h.readyAt), bought: h.bought, level: h.level, xp: Math.floor(h.xp) });
+
 export interface PlayerSnap {
   gold: number;
   /** Upgrade-urile castelului (cele ale barăcilor sunt în `barracks`). */
@@ -85,15 +98,14 @@ export interface PlayerSnap {
   kills: number;
   lost: number;
   reinf: number;
-  /** Când poate fi folosită din nou abilitatea castelului (timpul jocului). */
-  wrath: number;
-  reinfReady: number;
-  /** Când poate fi cumpărat din nou eroul (timpul jocului) și de câte ori a fost cumpărat. */
-  hero: number;
-  heroes: number;
-  /** Nivelul eroului și experiența spre nivelul următor (în puncte întregi, cum se și afișează). */
-  heroLevel: number;
-  heroXp: number;
+  /**
+   * Când pot fi folosite din nou Castle Wrath și Reinforcements (timpul jocului). Le primește doar jucătorul lor, la fel
+   * ca așteptarea și experiența eroilor (vezi snapshotFor).
+   */
+  wrath?: number;
+  reinfReady?: number;
+  /** Cei doi eroi, în ordinea din civ.heroes. */
+  heroes: [HeroSnap, HeroSnap];
   /** Nivelul monumentului (0 = nu are). */
   monument: number;
   /** Formația aleasă la evenimentul formațiilor (null = fără). */
@@ -119,6 +131,9 @@ export interface PlayerSnap {
  */
 export type BarracksSnap = [hp: number, maxHp: number, alive: number, tier: number, levy: number, rebuiltAt?: number, wavesMissed?: number];
 
+/** Evenimentul formațiilor, cum îl vede un jucător: `hidden` = altcineva a ales, dar nu se spune ce (vezi snapshotFor). */
+export type ChoiceSnap = Omit<FormationChoice, 'picks'> & { picks: (FormationPick | 'hidden' | null)[] };
+
 export interface Snapshot {
   t: 'snap';
   time: number;
@@ -126,7 +141,7 @@ export interface Snapshot {
   next: number;
   winner: number | null;
   /** Evenimentul formațiilor, cât timp jucătorii aleg (jocul stă pe loc); null în rest. */
-  choice: FormationChoice | null;
+  choice: ChoiceSnap | null;
   players: PlayerSnap[];
   /** Unitățile, câte UNIT_FIELDS numere la rând (vezi encodeSnapshot). */
   units: number[];
@@ -203,10 +218,7 @@ export function encodeSnapshot(
       reinf: p.reinforcements,
       reinfReady: r2(p.reinforceReadyAt),
       wrath: r2(p.wrathReadyAt),
-      hero: r2(p.heroReadyAt),
-      heroes: p.heroesBought,
-      heroLevel: p.heroLevel,
-      heroXp: Math.floor(p.heroXp),
+      heroes: [heroSnap(p.heroes[0]), heroSnap(p.heroes[1])],
       monument: p.monument,
       formation: p.formation,
       ...(withStats ? { stats: { ...p.stats, unitsTrained: { ...p.stats.unitsTrained } } } : {}),
@@ -230,6 +242,25 @@ export function encodeSnapshot(
 }
 
 /**
+ * Starea pe care o primește jucătorul `slot`, fără reîncărcările și experiența eroului celorlalți și fără ce formație au
+ * ales cât încă se alege: ecranul nu le arată, dar un browser modificat le-ar putea citi din mesaj.
+ */
+const hiddenHero = ({ bought, level }: HeroSnap): HeroSnap => ({ bought, level });
+
+export function snapshotFor(snap: Snapshot, slot: number): Snapshot {
+  return {
+    ...snap,
+    choice: snap.choice && { ...snap.choice, picks: snap.choice.picks.map((pick, i) => (pick === null || i === slot ? pick : 'hidden')) },
+    players: snap.players.map((p, i) => {
+      if (i === slot) return p;
+      const { wrath, reinfReady, ...seen } = p;
+      // Despre eroii celorlalți: doar de câte ori au fost cumpărați și nivelul (cele din lista jucătorilor).
+      return { ...seen, heroes: [hiddenHero(p.heroes[0]), hiddenHero(p.heroes[1])] };
+    }),
+  };
+}
+
+/**
  * Copiază în simularea din browser tot ce nu ține de poziții: aur, upgrade-uri, viața clădirilor, statistici.
  * (Pozițiile unităților și ale proiectilelor le calculează NetMatch, interpolând între două stări.)
  */
@@ -237,7 +268,8 @@ export function applyPlayers(sim: Simulation, snap: Snapshot): void {
   sim.wave = snap.wave;
   sim.nextWaveAt = snap.next;
   sim.winner = snap.winner;
-  sim.formationChoice = snap.choice;
+  // `hidden` apare doar la ceilalți, iar despre ei interfața întreabă doar dacă au ales.
+  sim.formationChoice = snap.choice as FormationChoice | null;
   snap.players.forEach((ps, slot) => {
     const p = sim.players[slot];
     p.gold = ps.gold;
@@ -245,12 +277,12 @@ export function applyPlayers(sim: Simulation, snap: Snapshot): void {
     p.kills = ps.kills;
     p.unitsLost = ps.lost;
     p.reinforcements = ps.reinf;
-    p.reinforceReadyAt = ps.reinfReady;
-    p.wrathReadyAt = ps.wrath;
-    p.heroReadyAt = ps.hero;
-    p.heroesBought = ps.heroes;
-    p.heroLevel = ps.heroLevel;
-    p.heroXp = ps.heroXp;
+    p.reinforceReadyAt = ps.reinfReady ?? p.reinforceReadyAt;
+    p.wrathReadyAt = ps.wrath ?? p.wrathReadyAt;
+    ps.heroes.forEach((h, i) => {
+      const mine = p.heroes[i];
+      Object.assign(mine, { readyAt: h.ready ?? mine.readyAt, bought: h.bought, level: h.level, xp: h.xp ?? mine.xp });
+    });
     p.monument = ps.monument;
     p.formation = ps.formation;
     if (ps.stats) p.stats = ps.stats;
@@ -288,21 +320,28 @@ const PROJ_BYTES = 17;
 const NO_TARGET = -32768;
 const q = (n: number) => Math.max(-32767, Math.min(32767, Math.round(n * 10)));
 
-export function packSnapshot(snap: Snapshot): Uint8Array {
+/** `moving`: partea cu unitățile și proiectilele, la fel pentru toți jucătorii; dată de afară, se face o singură dată. */
+export function packSnapshot(snap: Snapshot, moving = packMoving(snap)): Uint8Array {
   const { units, proj, ...rest } = snap;
   const head = new TextEncoder().encode(JSON.stringify(rest));
+  const buf = new Uint8Array(4 + head.length + moving.length);
+  new DataView(buf.buffer).setUint32(0, head.length);
+  buf.set(head, 4);
+  buf.set(moving, 4 + head.length);
+  return buf;
+}
+
+export function packMoving({ units, proj }: Snapshot): Uint8Array {
   const nUnits = units.length / UNIT_FIELDS;
   const nProj = proj.length / PROJ_FIELDS;
-  const buf = new Uint8Array(4 + head.length + 2 + nUnits * UNIT_BYTES + 2 + nProj * PROJ_BYTES);
+  const buf = new Uint8Array(2 + nUnits * UNIT_BYTES + 2 + nProj * PROJ_BYTES);
   const v = new DataView(buf.buffer);
-  v.setUint32(0, head.length);
-  buf.set(head, 4);
-  let o = 4 + head.length;
-  v.setUint16(o, nUnits);
-  o += 2;
+  v.setUint16(0, nUnits);
+  let o = 2;
   for (let i = 0; i < units.length; i += UNIT_FIELDS) {
     const [id, owner, kind, x, y, hp, flash, tx, ty] = units.slice(i, i + UNIT_FIELDS);
     v.setUint32(o, id);
+    // Tipul unității are 3 biți: încap cel mult 8 tipuri în UNIT_KINDS (azi 7, cu al doilea erou).
     v.setUint8(o + 4, (owner << 4) | (kind << 1) | (flash ? 1 : 0));
     v.setInt16(o + 5, q(x));
     v.setInt16(o + 7, q(y));

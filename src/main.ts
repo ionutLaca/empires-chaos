@@ -1,14 +1,14 @@
 import './style.css';
 import { ACTION_NAMES } from './game/ai';
-import { CIVS, MAX_UNIT_HP, PLAYABLE_CIVS, describeSpell, pickCivs, type CivDef, type CivId } from './game/civs';
+import { CIVS, HERO_INDEXES, MAX_UNIT_HP, PLAYABLE_CIVS, describeSpell, pickCivs, type CivDef, type CivId, type HeroIndex } from './game/civs';
 import { BARRACKS, HUMAN_SLOT, MONUMENT } from './game/config';
 import { CLASS_NAMES, COUNTER_RULES } from './game/counters';
-import { HERO, HERO_LEVELS, heroDamageFactor, heroHpFactor, heroPower, heroRespawnTime, heroXpToNext } from './game/heroes';
+import { HERO, HERO_LEVELS, heroDamageFactor, heroHpFactor, heroPower, heroPrice, heroRespawnTime, heroXpToNext, type HeroDef } from './game/heroes';
 import { infoBody, infoIcon, initInfoTips, refreshInfoTip } from './infoTip';
 import { FORMATIONS, FORMATION_IDS, type FormationPick } from './game/formations';
 import { ECONOMY } from './game/economy';
 import { specialtySummary } from './game/specialties';
-import { Simulation, type SimEvent } from './game/sim';
+import { Simulation, type PlayerState, type SimEvent } from './game/sim';
 import { MatchController, type MatchLike } from './match';
 import { MpClient, playerToken } from './net/client';
 import { NetMatch } from './net/netMatch';
@@ -127,18 +127,20 @@ function specialtyText(civ: CivDef): HTMLElement {
   // Specialitatea e deja pe card; „i”-ul nu o repetă mai amănunțit. Aici sunt doar trupele, cu clasa,
   // vraja preotului și eroul cu aura și abilitățile lui (textele vin din heroes.ts, nu sunt inventate aici).
   const u = civ.units;
-  const h = civ.hero;
+  const hero = (h: HeroDef) =>
+    `<b>${escHtml(h.name)}</b>, ${escHtml(h.title)} (${CLASS_NAMES[h.stats.unitClass].toLowerCase()}). ` +
+    `${escHtml(h.aura.name)} aura: ${escHtml(h.aura.description)}. ` +
+    h.abilities.map((a) => `${escHtml(a.name)}: ${escHtml(a.description)}`).join('. ') +
+    '.';
   const troops =
     `<b>Troops:</b> ${escHtml(u.melee.name)} (${CLASS_NAMES[u.melee.unitClass]}), ` +
     `${escHtml(u.ranged.name)} (${CLASS_NAMES[u.ranged.unitClass]}), ` +
     `${escHtml(u.priest.name)} (priest: ${escHtml(u.priest.spell!.name)} — ${escHtml(describeSpell(u.priest))}), ` +
     `Tier 2 ${escHtml(u.heavy.name)} (${CLASS_NAMES[u.heavy.unitClass]}), ` +
     `Tier 3 ${escHtml(u.siege.name)} (${CLASS_NAMES[u.siege.unitClass]}).` +
-    `<br><br><b>Hero:</b> ${escHtml(h.name)}, ${escHtml(h.title)} (${CLASS_NAMES[h.stats.unitClass]}). ` +
-    `${escHtml(h.aura.name)} aura: ${escHtml(h.aura.description)}. ` +
-    h.abilities.map((a) => `${escHtml(a.name)}: ${escHtml(a.description)}`).join('. ') +
-    '.';
-  p.append(infoIcon(troops, `${civ.name} troops and hero`));
+    `<br><br><b>Heroes:</b><br>` +
+    civ.heroes.map(hero).join('<br>');
+  p.append(infoIcon(troops, `${civ.name} troops and heroes`));
   return p;
 }
 
@@ -346,7 +348,7 @@ function updateHud(): void {
       const tag = playerTag(p.slot);
       return `
         <div class="player ${c.alive ? '' : 'dead'} ${p.slot === match!.localSlot ? 'me' : ''}" style="--civ:${p.css}">
-          <div class="top"><span>${p.name}${tag ? ` (${escHtml(tag)})` : ''}${p.heroesBought > 0 ? `<small class="hero-lv"> · Hero Lv ${p.heroLevel}</small>` : ''}</span><span>${c.alive ? hp + '%' : '✖'}</span></div>
+          <div class="top"><span>${p.name}${tag ? ` (${escHtml(tag)})` : ''}${heroLevels(p)}</span><span>${c.alive ? hp + '%' : '✖'}</span></div>
           ${p.monument > 0 && c.alive ? `<div class="bounty">Victory Monument · units worth +${Math.round((sim.bountyMult(p.slot) - 1) * 100)}% gold</div>` : ''}
           <div class="hpbar"><i style="width:${hp}%"></i></div>
           <div class="meta">Castle: ${status}${c.alive ? `<br>Towers: ${sim.towersAlive(p.slot)} / ${p.towers.length} · Castle ${sim.castleExposed(p.slot) ? 'open to attack' : 'protected'}` : sim.towersAlive(p.slot) > 0 ? `<br>Towers still standing: ${sim.towersAlive(p.slot)} (${ECONOMY.towerBounty} gold each)` : ''}${c.alive ? `<br>Barracks: ${sim.barracksAlive(p.slot)} / ${p.barracks.length} · best Tier ${Math.max(...p.barracks.map((b) => b.levels.tier)) + 1}` : ''}<br>Units: ${sim.unitCount(p.slot)} · Kills: ${p.kills}<br>Attack ${p.levels.attack} · Armor ${p.levels.armor}${p.formation ? ` · ${FORMATIONS[p.formation].name}` : ''}${watchOnly ? aiDetails(p.slot) : ''}</div>
@@ -555,13 +557,13 @@ function buildFortress(): void {
         learn(PICKED);
       },
       rebuild: (lane) => command({ t: 'rebuild', lane }, (sim, slot) => sim.rebuild(slot, lane)),
-      sendHero: (lane) => command({ t: 'hero', lane }, (sim, slot) => sim.buyHero(slot, lane)),
+      sendHero: (lane, hero) => command({ t: 'hero', lane, hero }, (sim, slot) => sim.buyHero(slot, lane, hero)),
       selected: (building) => {
         renderer?.selectBuilding(building);
         learn(PICKED);
       },
     },
-    HERO_RULES,
+    (hero) => heroRules(mine.civ.heroes[hero]),
   );
   renderer?.selectBuilding(fortress.building);
   showHints();
@@ -613,27 +615,75 @@ infoBody($('hud-wrath')).innerHTML =
   `Destroys every regular enemy unit around your fortress and along your lanes near it. Enemy heroes lose ` +
   `${MAX_UNIT_HP} health instead: one with more left survives.<span class="keyboard-only"><br />Shortcut: <b>F</b></span>`;
 
-/** Regulile eroului, la „i”-ul cardului „Send hero” de la fiecare baracă. */
-const HERO_RULES =
-  `He fights on this lane and uses his abilities on his own. A hero costs ${HERO.cost} gold and only one can be on the battlefield at a time. When he falls, you wait ` +
-  `${HERO_LEVELS.respawnBase} s + ${HERO_LEVELS.respawnPerLevel} s per level before you can summon him again. ` +
-  `His own kills, buildings included, give him full experience (XP). Enemies killed near him (about archer range) ` +
-  `by your soldiers, towers, castle or Castle Wrath give him ${Math.round(HERO_LEVELS.allyXpShare * 100)}%. No level cap: each level gives ` +
-  `+${HERO_LEVELS.hpPerLevel * 100}% health and damage and +${HERO_LEVELS.powerPerLevel * 100}% ability and aura strength. ` +
-  `He keeps his level when he dies. Heroes hit buildings as hard as cavalry.`;
+/**
+ * „i”-ul cardului „Send X” de la barăci, unde alegi pe care erou îl trimiți: întâi ce face el, apoi regulile comune, scurt.
+ * Text simplu: cardul nu-l citește ca HTML.
+ */
+function heroRules(hero: HeroDef): string {
+  // Eroul-mașină (Vitruvius) lovește clădirile ca o mașină de asediu; ceilalți, ca un călăreț.
+  const buildings = (hero.stats.buildingMult ?? HERO.buildingMult) > HERO.buildingMult ? 'as hard as a siege engine' : 'as hard as cavalry';
+  return (
+    `${hero.name}, ${hero.title} (${CLASS_NAMES[hero.stats.unitClass].toLowerCase()}). ` +
+    `Aura: ${hero.aura.name}. Abilities: ${hero.abilities.map((a) => `"${a.name}"`).join(' and ')}. He hits buildings ${buildings}. ` +
+    `He fights on this lane and uses his abilities on his own; your two heroes can fight at once, even on the same lane. ` +
+    `Costs ${HERO.cost} gold. When he falls: wait ${HERO_LEVELS.respawnBase} s + ${HERO_LEVELS.respawnPerLevel} s per level, ` +
+    `or pay ${HERO.cost} g + ${HERO.revivePerSecond} g per second left to bring him back now. ` +
+    `He gains experience (XP) from his kills, and ${Math.round(HERO_LEVELS.allyXpShare * 100)}% from your army's kills near him. ` +
+    `Each level: +${HERO_LEVELS.hpPerLevel * 100}% health and damage, +${HERO_LEVELS.powerPerLevel * 100}% ability and aura strength. ` +
+    `He keeps his level when he dies.`
+  );
+}
 
-/** Rândul eroului, sub abilități: cine e și ce face acum. De trimis se trimite de la o baracă (panoul cetății). */
+/** În lista jucătorilor: nivelurile eroilor cumpărați măcar o dată, în ordinea lor („· Heroes Lv 7 · 3”; „/” ar citi „din”). */
+function heroLevels(p: PlayerState): string {
+  const bought = p.heroes.filter((h) => h.bought > 0);
+  if (bought.length === 0) return '';
+  const levels = p.heroes.map((h) => (h.bought > 0 ? h.level : '–')).join(' · ');
+  return `<small class="hero-lv"> · Hero${bought.length > 1 ? 'es' : ''} Lv ${bought.length > 1 ? levels : bought[0].level}</small>`;
+}
+
+/** Rândurile eroilor din cardul de sus: numele, nivelul, starea și bara de viață, câte unul pentru fiecare erou. */
+interface HeroRow {
+  row: HTMLElement;
+  level: HTMLElement;
+  status: HTMLElement;
+  hp: HTMLElement;
+  power: HTMLElement;
+}
+let heroRows: HeroRow[] = [];
+
+/** Cardul eroilor, sub abilități: cine sunt și ce fac acum. De trimis se trimit de la o baracă (panoul cetății). */
 function buildHero(): void {
   const mine = me();
+  const box = $('hud-hero');
+  box.innerHTML = '';
+  heroRows = [];
   if (!mine) return;
-  const hero = mine.civ.hero;
-  $('hud-hero-name').textContent = `Hero: ${hero.name}`;
   const ability = (name: string, text: string) => `<br><b>${escHtml(name)}</b>: ${escHtml(text)}`;
-  $('hud-hero-desc').innerHTML =
-    `${escHtml(hero.title)}. Send him from any standing barracks (${HERO.cost} gold): he fights on that lane and uses his abilities on his own.` +
-    ability(`${hero.aura.name} (aura)`, hero.aura.description) +
-    hero.abilities.map((a) => ability(a.name, `${a.description} (every ${a.cooldown} s)`)).join('') +
-    '<br><span id="hud-hero-power"></span>';
+  for (const hero of mine.civ.heroes) {
+    const row = document.createElement('div');
+    row.className = 'hero-row';
+    row.innerHTML =
+      `<span class="up-top"><span class="up-name"><b></b> <small class="hero-lvl"></small></span>` +
+      `<span class="up-level hero-status"></span></span><span class="hpbar"><i></i></span>`;
+    setText(row.querySelector('b')!, hero.short);
+    const desc =
+      `<b>${escHtml(hero.name)}</b>, ${escHtml(hero.title)} (${CLASS_NAMES[hero.stats.unitClass].toLowerCase()}). ` +
+      `Send him from any standing barracks (${HERO.cost} gold): he fights on that lane and uses his abilities on his own.` +
+      ability(`${hero.aura.name} (aura)`, hero.aura.description) +
+      hero.abilities.map((a) => ability(a.name, `${a.description} (every ${a.cooldown} s)`)).join('') +
+      '<br><span class="hero-power"></span>';
+    const icon = infoIcon(desc, `About ${hero.short}`);
+    row.querySelector('.up-top')!.append(icon);
+    box.append(row);
+    heroRows.push({
+      row,
+      level: row.querySelector<HTMLElement>('.hero-lvl')!,
+      status: row.querySelector<HTMLElement>('.hero-status')!,
+      hp: row.querySelector<HTMLElement>('.hpbar i')!,
+      power: icon.querySelector<HTMLElement>('.hero-power')!,
+    });
+  }
   updateHero();
 }
 
@@ -641,31 +691,35 @@ function updateHero(): void {
   const mine = me();
   if (!match || !mine) return;
   const sim = match.sim;
-  const cd = sim.heroCooldown(mine.slot);
-  const alive = sim.heroOf(mine.slot);
-  const level = mine.heroLevel;
-  const xp = `${Math.floor(mine.heroXp)} / ${heroXpToNext(level)} XP`;
-  // Pe un singur rând și pe telefon, altfel tot ce e sub el ar sări: experiența scrie aici doar cât e pe hartă (mereu, la „i”).
-  // Fără nimic după nivel, dacă meciul s-a terminat cu castelul tău în picioare.
-  const status = [`Lv ${level}`];
-  if (alive) status.push(xp, `${Math.ceil(alive.hp)} HP`);
-  else if (!mine.castle.alive) status.push('gone with your castle');
-  else if (cd) status.push(`back in ${Math.ceil(cd)}s`);
-  else if (cd === 0 && sim.barracksAlive(mine.slot) === 0) status.push('needs a standing barracks');
-  else if (cd === 0) status.push(mine.gold >= HERO.cost ? 'ready at a barracks' : `${HERO.cost} g at a barracks`);
-  setText($('hud-hero-status'), status.join(' · '));
-  $('hud-hero').classList.toggle('away', !alive);
-  $('hud-hero-hp').querySelector('i')!.style.width = `${alive ? (alive.hp / alive.maxHp) * 100 : 0}%`;
-  const power = heroPower(level);
-  const powerEl = document.getElementById('hud-hero-power');
-  if (powerEl)
+  for (const i of HERO_INDEXES) {
+    const row = heroRows[i];
+    if (!row) continue;
+    const state = mine.heroes[i];
+    const cd = sim.heroCooldown(mine.slot, i);
+    const alive = sim.heroOf(mine.slot, i);
+    const { level } = state;
+    const xp = `${Math.floor(state.xp)} / ${heroXpToNext(level)} XP`;
+    // Pe un singur rând și pe telefon, altfel tot ce e sub el ar sări: experiența stă la „i”, iar nivelurile noi apar și în jurnal.
+    // Fără nimic după nivel, dacă meciul s-a terminat cu castelul tău în picioare.
+    let status = '';
+    if (alive) status = `${Math.ceil(alive.hp)} HP`;
+    else if (!mine.castle.alive) status = 'Gone with castle';
+    else if (cd) status = sim.barracksAlive(mine.slot) > 0 ? `${Math.ceil(cd)}s or ${sim.heroCost(mine.slot, i)} g` : `back in ${Math.ceil(cd)}s`;
+    else if (cd === 0 && sim.barracksAlive(mine.slot) === 0) status = 'Needs a barracks';
+    else if (cd === 0) status = mine.gold >= HERO.cost ? 'Send at barracks' : `Needs ${HERO.cost} g`;
+    setText(row.level, `Lv ${level}`);
+    setText(row.status, status);
+    row.row.classList.toggle('away', !alive);
+    row.hp.style.width = `${alive ? (alive.hp / alive.maxHp) * 100 : 0}%`;
+    const power = heroPower(level);
     setText(
-      powerEl,
+      row.power,
       level > 1
         ? `Level ${level} (${xp}): +${Math.round((heroHpFactor(level) - 1) * 100)}% health, +${Math.round((heroDamageFactor(level) - 1) * 100)}% damage, ` +
-            `+${Math.round((power - 1) * 100)}% ability and aura strength. If he falls: ${heroRespawnTime(level)} s wait.`
-        : `Level 1 (${xp}). He gains experience from his kills, and a little from your army's kills near him. If he falls: ${heroRespawnTime(level)} s wait.`,
+            `+${Math.round((power - 1) * 100)}% ability and aura strength. If he falls: ${heroRespawnTime(level)} s wait, or skip it for up to ${heroPrice(heroRespawnTime(level))} g.`
+        : `Level 1 (${xp}). He gains experience from his kills, and a little from your army's kills near him. If he falls: ${heroRespawnTime(level)} s wait, or skip it for up to ${heroPrice(heroRespawnTime(level))} g.`,
     );
+  }
 }
 
 /** Sub aur: cine are acum monumentul (și cât valorează în plus unitățile lui). */
@@ -726,7 +780,7 @@ function handleEvents(events: SimEvent[]): void {
       // Castelul rămâne fără apărare la prima baracă pierdută; la următoarele n-o mai spunem.
       const opened = sim.castleExposed(e.slot) && sim.barracksAlive(e.slot) === sim.players[e.slot].barracks.length - 1;
       const next = mine
-        ? ` Until you rebuild it, that lane gets fewer waves and no hero${opened ? ', and your castle can be attacked' : ''}.`
+        ? ` Until you rebuild it, that lane gets fewer waves and no heroes${opened ? ', and your castle can be attacked' : ''}.`
         : opened
           ? ' Their castle can be attacked now!'
           : '';
@@ -758,7 +812,10 @@ function handleEvents(events: SimEvent[]): void {
       const p = sim.players[e.slot];
       // e.lane e baza spre care merge eroul: poate fi chiar a ta, și atunci rândul e un avertisment.
       const target = e.lane === local ? 'you' : `the ${sim.players[e.lane].name}`;
-      pushLog(`${fmtTime(sim.time)} – ${actor(p.slot)} sent ${p.civ.hero.name} towards ${target}.`);
+      // Cu opt nume de eroi, la ceilalți jurnalul spune că e un erou.
+      const who = p.slot === local ? `You sent ${p.civ.heroes[e.hero].short}` : `The ${p.name} sent their hero ${p.civ.heroes[e.hero].short}`;
+      pushLog(`${fmtTime(sim.time)} – ${who} towards ${target}.`);
+      if (p.slot === local) fortress?.heroSent(e.hero, e.lane);
     } else if (e.type === 'monument') {
       const p = sim.players[e.slot];
       const mineMon = p.slot === match.localSlot;
@@ -773,29 +830,38 @@ function handleEvents(events: SimEvent[]): void {
     } else if (e.type === 'heroLevel') {
       const p = sim.players[e.slot];
       // Nivelele propriului erou le vedem pe toate; ale celorlalți, din 5 în 5.
-      if (p.slot === match.localSlot) pushLog(`${fmtTime(sim.time)} – Your hero ${p.civ.hero.name} reached level ${e.level}.`);
-      else if (e.level % 5 === 0) pushLog(`${fmtTime(sim.time)} – ${p.civ.hero.name} (${p.name}) reached level ${e.level}.`);
+      const name = p.civ.heroes[e.hero].short;
+      if (p.slot === match.localSlot) pushLog(`${fmtTime(sim.time)} – Your hero ${name} reached level ${e.level}.`);
+      else if (e.level % 5 === 0) pushLog(`${fmtTime(sim.time)} – ${name} (${p.name}) reached level ${e.level}.`);
     } else if (e.type === 'heroDied') {
       const p = sim.players[e.slot];
-      const hero = p.slot === local ? `Your hero ${p.civ.hero.name}` : `${p.civ.hero.name} (${p.name})`;
+      const name = p.civ.heroes[e.hero].short;
+      const hero = p.slot === local ? `Your hero ${name}` : `${name} (${p.name})`;
       pushLog(`${fmtTime(sim.time)} – ${hero} was slain by ${byWhom(e.by)}.`);
     } else if (e.type === 'heroAbility') {
-      renderer?.showHeroAbility(civOf(e.slot).hero.abilities[e.ability], e.x, e.y);
+      renderer?.showHeroAbility(civOf(e.slot).heroes[e.hero].abilities[e.ability], e.x, e.y);
     } else if (e.type === 'wrath') {
       renderer?.showWrath(e.slot);
       // Eroii care au scăpat (aveau mai multă viață decât MAX_UNIT_HP): fără rândul acesta, jucătorul vede doar
       // „N enemies destroyed” și nu înțelege de ce eroul e încă în picioare.
-      const heroes = e.survivors.map((s) => (s === local ? `your hero ${civOf(s).hero.name}` : `${civOf(s).hero.name} (${sim.players[s].name})`));
+      // Eroii tăi, împreună („your heroes Caesar and Vitruvius”), apoi ai celorlalți, fiecare cu imperiul lui.
+      const name = (s: { slot: number; hero: HeroIndex }) => civOf(s.slot).heroes[s.hero].short;
+      const mineSurvived = e.survivors.filter((s) => s.slot === local).map(name);
+      const heroes = [
+        ...(mineSurvived.length > 0 ? [`your hero${mineSurvived.length > 1 ? 'es' : ''} ${mineSurvived.join(' and ')}`] : []),
+        ...e.survivors.filter((s) => s.slot !== local).map((s) => `${name(s)} (${sim.players[s.slot].name})`),
+      ];
+      const count = e.survivors.length;
       const list = heroes.length > 1 ? `${heroes.slice(0, -1).join(', ')} and ${heroes[heroes.length - 1]}` : heroes[0];
       const names = list ? `${list[0].toUpperCase()}${list.slice(1)}` : '';
-      const survived = names ? ` ${names} survived, ${heroes.length > 1 ? 'each ' : ''}losing ${MAX_UNIT_HP} health.` : '';
+      const survived = names ? ` ${names} survived, ${count > 1 ? 'each ' : ''}losing ${MAX_UNIT_HP} health.` : '';
       // „0 enemies destroyed” lângă un erou care a scăpat sună ciudat: atunci spunem doar cine a scăpat.
       const killed = e.killed === 0 && names ? '' : `: ${e.killed} enem${e.killed === 1 ? 'y' : 'ies'} destroyed`;
       pushLog(`${fmtTime(sim.time)} – ${actor(e.slot)} unleashed Castle Wrath${killed}.${survived}`);
       // Când apeși F, jurnalul e de obicei sub marginea ecranului (pe telefon cu mult), deci cine a scăpat de Wrath-ul
       // tău apare și peste hartă. Când te lovește Wrath-ul altuia, cardul eroului tău arată deja viața scăzută.
       if (e.slot === local && names) {
-        mapNote(`${names} survived your Castle Wrath${heroes.length > 1 ? '' : `, losing ${MAX_UNIT_HP} health`}.`);
+        mapNote(`${names} survived your Castle Wrath${count > 1 ? '' : `, losing ${MAX_UNIT_HP} health`}.`);
       }
     } else if (e.type === 'formationChoice') {
       pushLog(`${fmtTime(sim.time)} – Battle Formations! Every empire chooses a formation or ${e.gold} gold.`);

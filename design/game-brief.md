@@ -1,7 +1,7 @@
 # Game Brief: Empires Chaos
 
-> **Reverse-documented from implementation**: scris din `README.md`, `CLAUDE.md` și `src/`, pe 2027-01-01, la commitul
-> `f9f7f1e`. Spune ce face jocul acum. Unde nu se potrivește cu codul sau cu `README.md`, brief-ul e cel de corectat.
+> **Reverse-documented from implementation**: scris din `README.md`, `CLAUDE.md` și `src/`, pe 2027-01-02, la commitul
+> `ee3cb13`. Spune ce face jocul acum. Unde nu se potrivește cu codul sau cu `README.md`, brief-ul e cel de corectat.
 > Ce e marcat *(inferred (strong))* e dedus din joc, nu spus de autor. Cifrele stau doar în `README.md` și în `src/game/`.
 
 ## In your words
@@ -27,11 +27,11 @@
 Alegi un imperiu și apeși „Start game”. Camera arată toată harta, apoi coboară la castelul tău. Un text de pe hartă îți spune să apeși castelul sau o baracă; cumperi primul upgrade din aurul de început. Primul val iese din barăci, iar dacă te depărtezi vezi prima ciocnire de pe culoare. *(inferred (strong))*
 
 ## Challenge
-Trei adversari cu aceleași prețuri și aceleași reguli ca tine, fiecare cu stilul lui; calculatorul nu trișează. Un culoar pierdut se plătește: fără baracă, acolo pleacă mai puține valuri, eroul nu mai poate fi trimis, iar castelul rămâne descoperit până o reclădești, scump și în timp. Cine fuge prea departe cu aurul primește un Victory Monument, care îi face unitățile mai valoroase pentru ceilalți.
+Trei adversari cu aceleași prețuri și aceleași reguli ca tine, fiecare cu stilul lui; calculatorul nu trișează. Un culoar pierdut se plătește: fără baracă, acolo pleacă mai puține valuri, eroii nu mai pot fi trimiși, iar castelul rămâne descoperit până o reclădești, scump și în timp. Cine fuge prea departe cu aurul primește un Victory Monument, care îi face unitățile mai valoroase pentru ceilalți.
 
 ## Core loop
 - Aurul vine în timp și din fiecare inamic ucis.
-- Îl cheltui pe toată armata, pe un singur culoar, pe erou sau pe economie.
+- Îl cheltui pe toată armata, pe un singur culoar, pe eroi sau pe economie.
 - Valul următor arată dacă ai ales bine, iar counter-ele (infanterie, arcași, cavalerie, asediu) îți spun ce lipsește.
 - Abilitățile gratuite, folosite la momentul potrivit, întorc o luptă pierdută.
 
@@ -42,7 +42,7 @@ Trei adversari cu aceleași prețuri și aceleași reguli ca tine, fiecare cu st
 ## Features
 - [x] Valuri automate pe trei culoare, cu lupte în care nimeni nu împinge pe nimeni
 - [x] Economia și upgrade-urile, la castel și la fiecare baracă
-- [x] Patru imperii cu unități, preot, erou și specialitate proprii
+- [x] Patru imperii cu unități, preot, doi eroi și specialitate proprii
 - [x] Castle Wrath, Reinforcements și evenimentul Battle Formations
 - [x] Calculatorul cu patru stiluri de joc și modul spectator
 - [x] Multiplayer de 4, cu serverul care rulează meciul

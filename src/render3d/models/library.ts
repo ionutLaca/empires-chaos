@@ -123,6 +123,8 @@ export interface CivModels {
 }
 
 export async function readCiv(pack: Pack): Promise<CivModels> {
-  const [buildings, soldiers] = await Promise.all([readBuildings(pack), Promise.all(UNIT_KINDS.map((kind) => readSoldier(pack, kind)))]);
+  // Al doilea erou nu are model propriu în pachet: se desenează cu modelul altei unități (vezi LOOK_SCALE din army.ts).
+  const kinds = UNIT_KINDS.filter((kind) => pack.head.soldiers[kind]);
+  const [buildings, soldiers] = await Promise.all([readBuildings(pack), Promise.all(kinds.map((kind) => readSoldier(pack, kind)))]);
   return { buildings, soldiers };
 }

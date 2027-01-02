@@ -219,7 +219,9 @@ describe('server security', { timeout: 20_000 }, () => {
     const started = (await a.next('start')) as Extract<ServerMsg, { t: 'start' }>;
     expect(started.civs.every((c) => ['romani', 'daci', 'egipteni', 'vikingi'].includes(c))).toBe(true);
     for (const id of ['toString', '__proto__', 'constructor', 'hasOwnProperty', null, 7]) a.send({ t: 'buy', id });
-    for (const lane of [99, -1, 1.5, '2', null]) a.send({ t: 'hero', lane });
+    for (const lane of [99, -1, 1.5, '2', null]) a.send({ t: 'hero', lane, hero: 0 });
+    // Un erou care nu există (al treilea, un text, un obiect) nu se cumpără și nu oprește meciul.
+    for (const hero of [2, -1, 0.5, '1', null, '__proto__', { length: 1 }]) a.send({ t: 'hero', lane: 1, hero });
     a.send({ t: 'formation', pick: '__proto__' });
     await sleep(500);
 
@@ -652,6 +654,43 @@ describe('one person cannot stop multiplayer for everybody', { timeout: 20_000 }
     const other = await client(port, from('203.0.113.2'));
     other.send({ t: 'create', name: 'Bogdan', token: 'token-bogdan-1' });
     await lobbyOf(other);
+  });
+});
+
+describe('what a changed browser can read about the other players', { timeout: 20_000 }, () => {
+  it('does not get the recharge times and hero experience of the other players, nor the formation they chose while others still choose', async () => {
+    const port = await start();
+    const a = await client(port);
+    a.send({ t: 'create', name: 'Ana', token: 'token-ana-123' });
+    const { room } = (await a.next('lobby')) as Extract<ServerMsg, { t: 'lobby' }>;
+    const b = await client(port);
+    b.send({ t: 'join', room, name: 'Bogdan', token: 'token-bogdan-1' });
+    await b.next('lobby');
+    a.send({ t: 'start' });
+    const first = (await b.next('start')) as Extract<ServerMsg, { t: 'start' }>;
+    const sim = server!.rooms.rooms.get(room)!.sim!;
+    sim.debugFormations();
+    a.send({ t: 'formation', pick: 'shieldWall' });
+    await sleep(400);
+    const last = (c: TestClient) => c.inbox.filter((m) => m.t === 'snap').at(-1) as Extract<ServerMsg, { t: 'snap' }>;
+
+    // Ana și cele două calculatoare au ales, Bogdan nu: el vede doar că sunt gata, ca pe ecran.
+    expect(sim.formationChoice!.picks[0]).toBe('shieldWall');
+    expect(last(b).choice!.picks).toEqual(['hidden', null, 'hidden', 'hidden']);
+    expect(last(a).choice!.picks).toEqual(['shieldWall', null, 'hidden', 'hidden']);
+
+    for (const snap of [first.snap, last(b)]) {
+      // Așteptarea și experiența fiecăruia dintre cei doi eroi, lângă reîncărcările abilităților.
+      const secrets = snap.players.map((p) => [p.wrath, p.reinfReady, ...p.heroes.flatMap((h) => [h.ready, h.xp])].map((x) => typeof x));
+      const [none, own] = [Array(6).fill('undefined'), Array(6).fill('number')];
+      expect(secrets).toEqual([none, own, none, none]);
+    }
+
+    // După ce au ales toți, alegerile se văd, ca în jurnal.
+    b.send({ t: 'formation', pick: 'wedge' });
+    await sleep(400);
+    const chosen = b.inbox.flatMap((m) => (m.t === 'snap' ? m.events : [])).find((e) => e.type === 'formationsChosen')!;
+    expect(chosen.picks.slice(0, 2)).toEqual(['shieldWall', 'wedge']);
   });
 });
 

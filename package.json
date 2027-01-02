@@ -12,7 +12,7 @@
     "start": "tsx server/index.ts"
   },
   "devDependencies": {
-    "@types/node": "22.20.8",
+    "@types/node": "24.19.5",
     "@types/three": "0.188.0",
     "@types/ws": "8.18.2",
     "happy-dom": "21.0.4",
@@ -23,9 +23,14 @@
     "vite-plugin-pwa": "2.0.0",
     "vitest": "5.1.2"
   },
+  "overrides": {
+    "workbox-build": {
+      "glob": "15.0.14"
+    }
+  },
   "dependencies": {
     "three": "0.188.0",
-    "tsx": "4.23.16",
+    "tsx": "4.23.18",
     "ws": "8.23.4"
   }
 }

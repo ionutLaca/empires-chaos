@@ -6,12 +6,24 @@ export type CivId = 'romani' | 'daci' | 'egipteni' | 'vikingi' | 'atlanti';
 
 /**
  * Tipurile de unități. melee, ranged și priest (preotul) apar de la început; heavy se deblochează la Tier 2,
- * siege (mașini de asediu) la Tier 3. hero e eroul imperiului, cumpărat separat (vezi heroes.ts).
+ * siege (mașini de asediu) la Tier 3. hero și hero2 sunt cei doi eroi ai imperiului, cumpărați separat (vezi heroes.ts).
  */
-export type UnitKind = 'melee' | 'ranged' | 'priest' | 'heavy' | 'siege' | 'hero';
-export const UNIT_KINDS: UnitKind[] = ['melee', 'ranged', 'priest', 'heavy', 'siege', 'hero'];
-/** Unitățile care vin cu valurile (fără erou). */
-export type WaveKind = Exclude<UnitKind, 'hero'>;
+export type UnitKind = 'melee' | 'ranged' | 'priest' | 'heavy' | 'siege' | 'hero' | 'hero2';
+export const UNIT_KINDS: UnitKind[] = ['melee', 'ranged', 'priest', 'heavy', 'siege', 'hero', 'hero2'];
+/** Cei doi eroi ai fiecărui imperiu: primul (HERO_KINDS[0]) și al doilea. Indicele lor e „eroul” din comenzi și evenimente. */
+export const HERO_KINDS = ['hero', 'hero2'] as const;
+export type HeroKind = (typeof HERO_KINDS)[number];
+/** 0 sau 1: care dintre cei doi eroi ai imperiului. */
+export type HeroIndex = 0 | 1;
+export const HERO_INDEXES: HeroIndex[] = [0, 1];
+export function isHeroKind(kind: UnitKind): kind is HeroKind {
+  return kind === 'hero' || kind === 'hero2';
+}
+export function heroIndexOf(kind: HeroKind): HeroIndex {
+  return kind === 'hero' ? 0 : 1;
+}
+/** Unitățile care vin cu valurile (fără eroi). */
+export type WaveKind = Exclude<UnitKind, HeroKind>;
 export const WAVE_KINDS: WaveKind[] = ['melee', 'ranged', 'priest', 'heavy', 'siege'];
 
 /** Ce model 3D folosește unitatea (doar pentru grafică). */
@@ -67,8 +79,8 @@ export interface CivDef {
   /** Ce are aparte armata lui, pe scurt (rândul gri de pe cardul din meniu). */
   bonus: string;
   units: Record<UnitKind, UnitStats>;
-  /** Eroul imperiului (statisticile lui sunt și în `units.hero`). */
-  hero: HeroDef;
+  /** Cei doi eroi ai imperiului (statisticile lor sunt și în `units.hero` și `units.hero2`). */
+  heroes: [HeroDef, HeroDef];
   /** Ce primește în plus, doar el, de la un upgrade de la castel (vezi specialties.ts); civilizația de test nu are. */
   specialty?: Specialty;
   /** Civilizație doar pentru testare: jucătorul o poate alege, dar calculatorul niciodată. */
@@ -78,6 +90,14 @@ export interface CivDef {
 /** Unitățile care stau în spate și ating ținta de la distanță: cu proiectile sau, preoții, cu vraja lor. */
 export function isRangedKind(kind: UnitKind): boolean {
   return kind === 'ranged' || kind === 'siege' || kind === 'priest';
+}
+
+/** De la ce rază de atac un erou luptă de la distanță (corp la corp au 6–7, cei care trag au peste 100). */
+const HERO_RANGED_FROM = 50;
+
+/** Ca isRangedKind, dar și pentru eroi: unii lovesc de aproape, alții trag de departe (vezi heroes.ts). */
+export function isRangedUnit(u: { kind: UnitKind; stats: UnitStats }): boolean {
+  return isHeroKind(u.kind) ? u.stats.range >= HERO_RANGED_FROM : isRangedKind(u.kind);
 }
 
 /** Ce face vraja unui preot, pentru jucător (în meniu și în magazin), cu cifrele de mai jos. */
@@ -164,8 +184,8 @@ const siege = (name: string, extra: Partial<Base> = {}): UnitStats => ({
   bounty: 15,
 });
 
-/** Ce scriem pentru fiecare civilizație; eroul se adaugă automat, din heroes.ts. */
-type CivInput = Omit<CivDef, 'units' | 'hero'> & { units: Record<WaveKind, UnitStats> };
+/** Ce scriem pentru fiecare civilizație; eroii se adaugă automat, din heroes.ts. */
+type CivInput = Omit<CivDef, 'units' | 'heroes'> & { units: Record<WaveKind, UnitStats> };
 
 const CIV_INPUTS: CivInput[] = [
   {
@@ -303,7 +323,10 @@ CIV_INPUTS.push({
   },
 });
 
-export const CIVS: CivDef[] = CIV_INPUTS.map((c) => ({ ...c, units: { ...c.units, hero: HEROES[c.id].stats }, hero: HEROES[c.id] }));
+export const CIVS: CivDef[] = CIV_INPUTS.map((c) => {
+  const heroes = HEROES[c.id];
+  return { ...c, units: { ...c.units, hero: heroes[0].stats, hero2: heroes[1].stats }, heroes };
+});
 
 /** Civilizațiile adevărate, pe care le poate primi și calculatorul. */
 export const PLAYABLE_CIVS: CivDef[] = CIVS.filter((c) => !c.testOnly);

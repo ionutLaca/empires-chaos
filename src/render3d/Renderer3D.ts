@@ -88,7 +88,7 @@ export class Renderer3D {
     this.scene.add(this.terrain.group);
     this.castles = match.sim.players.map((p) => new CastleView(p, p.slot === match.localSlot, tag(p.slot), this.eye));
     for (const c of this.castles) this.scene.add(c.group);
-    this.units = new UnitsView(match.sim, this.eye);
+    this.units = new UnitsView(match.sim, this.eye, match.localSlot);
     this.scene.add(this.units.group);
     this.wrath = match.sim.players.map((p) => new WrathEffect(p));
     for (const w of this.wrath) this.scene.add(w.group);

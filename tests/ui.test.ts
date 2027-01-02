@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { readFileSync } from 'node:fs';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PLAYABLE_CIVS } from '../src/game/civs';
+import { PLAYABLE_CIVS, type HeroIndex } from '../src/game/civs';
 import { HUMAN_SLOT } from '../src/game/config';
 import { UPGRADE_BY_ID } from '../src/game/economy';
 import { HERO } from '../src/game/heroes';
@@ -90,6 +90,8 @@ const scene = () => fake.scenes[fake.scenes.length - 1];
 /** HUD-ul se actualizează singur de 5 ori pe secundă; aici trecem timpul cu mâna. */
 const tickHud = () => vi.advanceTimersByTime(200);
 const card = (name: string) => [...$('hud-shop').querySelectorAll<HTMLElement>('.upgrade')].find((c) => c.querySelector('.up-name b')!.textContent === name)!;
+/** Cardul unuia dintre cei doi eroi ai jucătorului, la baraca aleasă. */
+const heroCard = (hero: HeroIndex = 0) => card(`Send ${me().civ.heroes[hero].short}`);
 const speedOn = () => document.querySelector('.speed .active')!.textContent;
 /** Alege o clădire cu tasta ei și așteaptă cât panoul, care poate aluneca spre ea, nu primește apăsări. */
 const pickBuilding = (code: string) => {
@@ -111,7 +113,9 @@ beforeAll(async () => {
   vi.useFakeTimers();
   // Calea pornește din rădăcina repo-ului, de unde rulează vitest: în pagina simulată, import.meta.url nu e un fișier.
   const html = readFileSync('index.html', 'utf8');
-  document.body.innerHTML = html.slice(html.indexOf('<body>') + 6, html.indexOf('</body>')).replace(/<script[\s\S]*?<\/script>/g, '');
+  const page = new DOMParser().parseFromString(html, 'text/html');
+  page.querySelectorAll('script').forEach((script) => script.remove()); // main.ts se pornește mai jos, după ce e gata pagina
+  document.body.replaceChildren(...page.body.childNodes);
   Object.defineProperty(window.navigator, 'serviceWorker', { value: {}, configurable: true });
   // Pagina simulată nu măsoară nimic; cu mărimea 0, o iconiță „i” ar părea dispărută de pe ecran.
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 10, 10));
@@ -258,7 +262,7 @@ describe('panoul meciului', () => {
     expect(chosen()).toBe('Castle');
   });
 
-  it('ce cumperi la o baracă rămâne la ea, iar eroul pleacă pe culoarul ei', () => {
+  it('ce cumperi la o baracă rămâne la ea, iar eroul ales pleacă pe culoarul ei', () => {
     me().gold = 5000;
     pickBuilding('KeyC');
     card(UPGRADE_BY_ID.tier.name).click();
@@ -266,11 +270,34 @@ describe('panoul meciului', () => {
     expect(me().barracks.filter((b) => b.levels.tier === 1).map((b) => b.lane)).toEqual([lane]);
 
     const gold = me().gold;
-    card('Send hero').click();
-    expect(me().gold).toBe(gold - HERO.cost);
-    expect(card('Send hero').querySelector('.up-level')!.textContent).toBe('Already on the battlefield');
+    heroCard(1).click();
     tickHud();
-    expect(logLines()).toContain(`You sent ${me().civ.hero.name} towards the ${game()!.sim.players[lane].name}.`);
+    expect(me().gold).toBe(gold - HERO.cost);
+    expect(me().heroes.map((h) => h.bought)).toEqual([0, 1]);
+    expect(heroCard(1).querySelector('.up-cost')!.textContent).toBe('In battle');
+    expect(heroCard(1).querySelector('.up-level')!.textContent).toContain('on the left lane');
+    expect(logLines()).toContain(`You sent ${me().civ.heroes[1].short} towards the ${game()!.sim.players[lane].name}.`);
+  });
+
+  it('un erou adus înapoi înainte de vreme, pe mai mult aur, cere a doua apăsare; un dublu tap nu ajunge', () => {
+    pickBuilding('KeyC');
+    me().gold = 5000;
+    me().heroes[0].readyAt = game()!.sim.time + 60; // a murit: mai sunt 60 s de așteptat
+    tickHud();
+    const price = HERO.cost + 60 * HERO.revivePerSecond;
+    expect(heroCard().querySelector('.up-cost')!.textContent).toBe(`${price} g`);
+
+    heroCard().click();
+    heroCard().click();
+    expect(me().gold).toBe(5000);
+    expect(heroCard().querySelector('.up-level')!.textContent).toBe(`Press again to pay ${price} g`);
+    vi.advanceTimersByTime(400);
+    heroCard().click();
+    expect(me().gold).toBe(5000 - price);
+
+    // Celălalt erou e gata, la prețul obișnuit: pleacă din prima.
+    heroCard(1).click();
+    expect(me().gold).toBe(5000 - price - HERO.cost);
   });
 
   it('o baracă distrusă vinde doar reclădirea, și abia după o clipă, ca un click pornit înainte să nu cumpere altceva', () => {
@@ -279,7 +306,7 @@ describe('panoul meciului', () => {
     me().gold = 5000;
     tickHud();
     expect($('fort-health').textContent).toBe('Destroyed');
-    expect(card('Send hero').classList.contains('hidden')).toBe(true);
+    expect([0, 1].map((i) => heroCard(i as HeroIndex).classList.contains('hidden'))).toEqual([true, true]);
     const rebuild = card('Rebuild Barracks');
     expect(rebuild.classList.contains('hidden')).toBe(false);
     expect($('map-note').textContent).toContain('destroyed your left barracks');

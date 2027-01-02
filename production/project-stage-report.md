@@ -1,6 +1,6 @@
 # Analiza etapei proiectului
 
-**Data**: 2027-01-01, adusă la zi după reparații (`main` la commitul `f9f7f1e`, plus branch-ul acestui raport)
+**Data**: 2027-01-01, adusă la zi pe 2027-01-02 (`main` la commitul `ee3cb13`, plus branch-ul acestui raport)
 **Etapa**: Production
 **Încredere**: PASS, semnalele sunt clare
 **Ce acoperă**: tot proiectul
@@ -13,10 +13,10 @@ Am trecut numărători în loc de procente, pentru că la nivelul `minimal` nu e
 | Zonă | Stare |
 |---|---|
 | Design | 1 din 1 documente cerute: `design/game-brief.md`. Regulile complete sunt în `README.md`. |
-| Cod | 55 de fișiere TypeScript în `src/` (13.867 de linii) și 5 în `server/`. |
+| Cod | 55 de fișiere TypeScript în `src/` (14.445 de linii) și 5 în `server/`. |
 | Arhitectură | 0 ADR-uri, care nu sunt cerute la `minimal`. Regulile și harta fișierelor sunt în `CLAUDE.md`. |
 | Producție | În „Plan” din `README.md`, pașii 1–5 sunt gata (la pasul 3 au rămas idei pentru mai târziu) și mai e pasul 6, finisarea. |
-| Teste | 390 de teste în 11 fișiere, toate trecute. |
+| Teste | 406 teste în 11 fișiere, toate trecute. |
 
 ## De ce Production
 
