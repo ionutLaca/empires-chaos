@@ -15,6 +15,7 @@
     "@types/node": "24.19.5",
     "@types/three": "0.188.0",
     "@types/ws": "8.18.2",
+    "happy-dom": "21.0.4",
     "lil-gui": "0.21.0",
     "stats-gl": "4.2.3",
     "typescript": "7.1.2",
