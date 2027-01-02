@@ -7,6 +7,7 @@ import { CastleView } from './castles';
 import { Eye } from './models/eye';
 import { readCiv, withModels } from './models/library';
 import { readNature } from './models/nature';
+import { FOREST } from './materials';
 import { PRANK_TEXT, PrankText } from './prank';
 import { TerrainView } from './terrain';
 import { UnitsView } from './units';
@@ -66,8 +67,7 @@ export class Renderer3D {
     this.renderer.domElement.classList.add('game-canvas');
     container.appendChild(this.renderer.domElement);
 
-    this.scene.background = new THREE.Color(0x9cc3e0);
-    this.scene.fog = new THREE.Fog(0x9cc3e0, 3200, 6000);
+    this.scene.background = new THREE.Color(FOREST.color);
 
     const hemi = new THREE.HemisphereLight(0xe8f2ff, 0x4d5a33, 1.6);
     const sun = new THREE.DirectionalLight(0xfff1d6, 2.4);

@@ -1,12 +1,25 @@
 import * as THREE from 'three';
 import { CASTLE_POS } from '../game/map';
-import { HALF, wx, wz } from './coords';
+import { wx, wz } from './coords';
 
 const PITCH = THREE.MathUtils.degToRad(56);
 /** Până unde urcă ce e pe hartă (acoperișurile și vrăjile care cad pe ele): nimic nu e mai aproape de cameră. */
 const TALLEST = 200;
 const MIN_DIST = 110;
-const MAX_DIST = 2600;
+/**
+ * Cât de sus se urcă cel mult când harta e pătrată pe ecran (telefonul ținut în picioare) și cât scade pe o hartă mai
+ * lată. Ambele sunt potrivite după cele două capturi alese de utilizator (930 pe telefonul ținut pe lat): pe orice ecran
+ * se vede cam la fel de mult pământ.
+ */
+const MAX_DIST = 1180;
+const MAX_DIST_FALL = 0.4;
+/** De la forma asta (lățime / înălțime) în sus, limita nu mai scade: cetatea trebuie să încapă cu loc în jur. */
+const WIDEST_ASPECT = 1.8;
+/**
+ * Mijlocul ecranului rămâne într-un cerc cu raza asta, în jurul centrului hărții. De aproape cuprinde și culoarele din
+ * colțuri; de sus e mai mic, ca ecranul să nu se umple cu pădurea din afara hărții.
+ */
+const PAN_RADIUS = { near: 950, far: 700 };
 const ROTATE_SPEED = 1.6;
 /** Câți pixeli se poate mișca mouse-ul sau degetul între apăsare și ridicare ca să fie tot un click, nu o tragere a hărții. */
 const CLICK_SLOP = { mouse: 6, touch: 10 };
@@ -26,7 +39,10 @@ const CASTLE_VIEW_ASPECT = 0.75;
 const INTRO_DIST = 2400;
 /** Pe o hartă mai îngustă de atât (lățime / înălțime; de ex. jocul pe jumătate de ecran) pornește de și mai sus... */
 const INTRO_ASPECT = 0.87;
-/** ...dar nu din ceață. Pe o tabletă ținută în picioare, castelele din lateral rămân deci în afara ecranului. */
+/**
+ * ...dar nu de unde cetățile ar fi doar niște puncte. Pe o tabletă ținută în picioare, castelele din lateral rămân deci
+ * în afara ecranului.
+ */
 const INTRO_MAX_DIST = 3200;
 /**
  * Cât stă camera sus, ca să vezi unde sunt ceilalți (secunde). Pe ecran se văd cam 0,5: primele două cadre, cât se
@@ -36,10 +52,11 @@ const INTRO_HOLD = 0.7;
 /** Cât ține apoi coborârea până la castelul tău (secunde). */
 const INTRO_DESCENT = 1.2;
 
-/** De la de câte ori depărtarea de „acasă” se văd și luptele de pe culoare, nu doar cetatea. */
-const ABOVE = 2;
+/** De la de câte ori depărtarea de „acasă” se văd și luptele din piață, nu doar cetatea, și sub cât te-ai întors la ea. */
+const ABOVE = 1.25;
+const BACK = 1.05;
 
-/** Un castel desenat, nu un caracter ca ⟲: arată la fel pe orice telefon. (O casă ar părea butonul de meniu.) */
+/** Un castel desenat, nu un caracter: arată la fel pe orice telefon. (O casă ar părea butonul de meniu.) */
 export const CASTLE_ICON =
   '<svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor" aria-hidden="true">' +
   '<path d="M3 21V4h4v3h3V4h4v3h3V4h4v17h-6.5v-4a2.5 2.5 0 0 0-5 0v4z"/></svg>';
@@ -52,8 +69,18 @@ interface CameraView {
   yaw: number;
 }
 
-/** Toată harta, cu sudul jos: vederea celui care doar privește un meci între calculatoare. */
-const MAP_VIEW: CameraView = { x: 0, z: 100, distance: 2200, yaw: 0 };
+/** La coborârea de la început, cât de mult spre castelul tău e mijlocul ecranului: așa încape harta întreagă. */
+const INTRO_BEHIND = 100;
+
+/** Cât de sus se urcă cel mult pe o hartă de forma asta (lățime / înălțime). */
+export function maxDistance(aspect: number): number {
+  return MAX_DIST * Math.min(aspect, WIDEST_ASPECT) ** -MAX_DIST_FALL;
+}
+
+/** Piața din mijlocul hărții, de cât mai sus, cu sudul jos: vederea celui care doar privește un meci între calculatoare. */
+function plazaView(aspect: number): CameraView {
+  return { x: 0, z: 0, distance: maxDistance(aspect), yaw: 0 };
+}
 
 /**
  * Castelul de pe poziția `slot` în prim plan: camera stă în spatele lui, cu fața spre centrul hărții, deci pe ecran
@@ -79,7 +106,6 @@ function castleView(slot: number, aspect: number): CameraView {
  * - mutare: tragi cu mouse-ul (click stânga) sau cu un deget, WASD / săgeți
  * - zoom: rotița mouse-ului (pe telefon: ciupit cu două degete)
  * - rotire: Q / E, tragi cu click dreapta, iar pe telefon rotești două degete
- *   sau ții apăsat butoanele ⟲ / ⟳ de pe hartă
  * - H: revine „acasă” (la castelul tău, unde te duce și butonul cu castelul, pe telefon)
  * O apăsare scurtă, fără mișcare, nu e un gest al camerei (`dragged`): cu ea se aleg clădirile (Renderer3D).
  */
@@ -101,8 +127,6 @@ export class RtsCamera {
   zoomedOut = false;
   /** ...apoi s-a întors la castelul lui sau s-a apropiat iar. */
   cameBack = false;
-  /** Rotire din butoanele de pe ecran (telefon): -1, 0 sau 1. */
-  private buttonSpin = 0;
   /** Cutremurul camerei (castel prăbușit, Castle Wrath): cât de tare (unități de lume) și cât mai ține (secunde). */
   private shakeAmount = 0;
   private shakeLeft = 0;
@@ -111,7 +135,7 @@ export class RtsCamera {
   private readonly abort = new AbortController();
 
   /**
-   * `homeSlot`: poziția castelului tău, la care pornește camera și revine tasta H (-1 = doar privești: toată harta).
+   * `homeSlot`: poziția castelului tău, la care pornește camera și revine tasta H (-1 = doar privești: piața).
    * `intro`: camera pornește în schimb de la toată harta, cu castelul tău jos, și coboară singură la el.
    */
   constructor(
@@ -129,7 +153,7 @@ export class RtsCamera {
     window.addEventListener('keydown', this.onKeyDown, opts);
     window.addEventListener('keyup', (e) => this.keys.delete(e.code), opts);
     window.addEventListener('blur', () => this.keys.clear(), opts);
-    this.addButtons(opts);
+    this.addCastleButton(opts);
     this.reset();
     if (intro) this.introTime = 0;
     this.update(0);
@@ -142,6 +166,7 @@ export class RtsCamera {
     this.camera.updateProjectionMatrix();
     // Cât timp nu ai mișcat camera, vederea se potrivește cu noua formă a hărții (de ex. ai întors telefonul).
     if (untouched) this.reset();
+    else if (this.introTime === null) this.zoom(1);
   }
 
   reset(): void {
@@ -154,9 +179,10 @@ export class RtsCamera {
     this.yaw = yaw;
   }
 
-  /** „Acasă”, pe harta de acum: castelul tău sau, dacă doar privești, toată harta. */
+  /** „Acasă”, pe harta de acum: castelul tău sau, dacă doar privești, piața. */
   private get home(): CameraView {
-    return this.homeSlot < 0 ? MAP_VIEW : castleView(this.homeSlot, this.camera.aspect);
+    const { aspect } = this.camera;
+    return this.homeSlot < 0 ? plazaView(aspect) : castleView(this.homeSlot, aspect);
   }
 
   /**
@@ -178,7 +204,7 @@ export class RtsCamera {
     if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) fwd -= 1;
     if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) side += 1;
     if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) side -= 1;
-    let spin = this.buttonSpin;
+    let spin = 0;
     if (this.keys.has('KeyQ')) spin += 1;
     if (this.keys.has('KeyE')) spin -= 1;
     if (fwd || side || spin) this.skipIntro();
@@ -200,8 +226,8 @@ export class RtsCamera {
     const { x, z, distance, yaw } = this.home;
     const top = Math.min(INTRO_MAX_DIST, INTRO_DIST * Math.max(1, INTRO_ASPECT / this.camera.aspect));
     const k = THREE.MathUtils.smoothstep(this.introTime, INTRO_HOLD, INTRO_HOLD + INTRO_DESCENT);
-    this.tx = THREE.MathUtils.lerp(Math.sin(yaw) * MAP_VIEW.z, x, k);
-    this.tz = THREE.MathUtils.lerp(Math.cos(yaw) * MAP_VIEW.z, z, k);
+    this.tx = THREE.MathUtils.lerp(Math.sin(yaw) * INTRO_BEHIND, x, k);
+    this.tz = THREE.MathUtils.lerp(Math.cos(yaw) * INTRO_BEHIND, z, k);
     this.distance = THREE.MathUtils.lerp(top, distance, k);
     if (k === 1) this.introTime = null;
   }
@@ -217,9 +243,16 @@ export class RtsCamera {
     const cos = Math.cos(this.yaw);
     this.tx += right * cos - forward * sin;
     this.tz += -right * sin - forward * cos;
-    const lim = HALF + 160;
-    this.tx = THREE.MathUtils.clamp(this.tx, -lim, lim);
-    this.tz = THREE.MathUtils.clamp(this.tz, -lim, lim);
+    this.stayOnMap();
+  }
+
+  /** Oprește camera la marginea hărții; cu cât e mai sus, cu atât mai devreme. */
+  private stayOnMap(): void {
+    const up = THREE.MathUtils.inverseLerp(MIN_DIST, maxDistance(this.camera.aspect), this.distance);
+    const radius = THREE.MathUtils.lerp(PAN_RADIUS.near, PAN_RADIUS.far, up);
+    const k = Math.min(1, radius / Math.max(1, Math.hypot(this.tx, this.tz)));
+    this.tx *= k;
+    this.tz *= k;
   }
 
   private apply(): void {
@@ -250,10 +283,11 @@ export class RtsCamera {
   }
 
   private zoom(factor: number): void {
-    this.distance = THREE.MathUtils.clamp(this.distance * factor, MIN_DIST, MAX_DIST);
+    this.distance = THREE.MathUtils.clamp(this.distance * factor, MIN_DIST, maxDistance(this.camera.aspect));
+    this.stayOnMap();
     const { distance } = this.home;
     if (this.distance > distance * ABOVE) this.zoomedOut = true;
-    else if (this.distance < distance * 1.2) this.cameBack = this.zoomedOut;
+    else if (this.distance < distance * BACK) this.cameBack = this.zoomedOut;
   }
 
   private onWheel = (e: WheelEvent): void => {
@@ -331,54 +365,25 @@ export class RtsCamera {
   }
 
   /**
-   * Butoanele de peste hartă, afișate doar pe ecrane tactile (vezi CSS): ⟲ / ⟳ și, când „acasă” e castelul tău
-   * (deci joci, nu doar privești), cel cu castelul, care ține loc de tasta H.
+   * Butonul cu castelul, peste hartă, doar pe ecrane tactile (vezi CSS): ține loc de tasta H. Cine doar privește n-are
+   * castel, deci nici buton.
    */
-  private addButtons(opts: AddEventListenerOptions): void {
+  private addCastleButton(opts: AddEventListenerOptions): void {
     const host = this.dom.parentElement;
-    if (!host) return;
-    const button = (icon: string, title: string): HTMLButtonElement => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.innerHTML = icon;
-      b.title = title;
-      b.setAttribute('aria-label', title);
-      b.addEventListener('contextmenu', (e) => e.preventDefault(), opts);
-      return b;
-    };
-    const place = (className: string, ...buttons: HTMLButtonElement[]): void => {
-      const box = document.createElement('div');
-      box.className = className;
-      box.append(...buttons);
-      host.append(box);
-      this.abort.signal.addEventListener('abort', () => box.remove());
-    };
-
-    // Se țin apăsate cât vrei să se rotească harta.
-    const rotate = (icon: string, title: string, dir: number): HTMLButtonElement => {
-      const b = button(icon, title);
-      const stop = (): void => {
-        if (this.buttonSpin === dir) this.buttonSpin = 0;
-      };
-      b.addEventListener('pointerdown', (e) => {
-        e.preventDefault();
-        b.setPointerCapture?.(e.pointerId);
-        this.buttonSpin = dir;
-      }, opts);
-      b.addEventListener('pointerup', stop, opts);
-      b.addEventListener('pointercancel', stop, opts);
-      b.addEventListener('lostpointercapture', stop, opts);
-      return b;
-    };
-    place('cam-rotate', rotate('⟲', 'Rotate camera left', 1), rotate('⟳', 'Rotate camera right', -1));
-
-    if (this.homeSlot < 0) return;
-    const castle = button(CASTLE_ICON, 'Move camera to your castle');
+    if (!host || this.homeSlot < 0) return;
+    const castle = document.createElement('button');
+    castle.type = 'button';
+    castle.className = 'cam-castle';
+    castle.innerHTML = CASTLE_ICON;
+    castle.title = 'Move camera to your castle';
+    castle.setAttribute('aria-label', castle.title);
+    castle.addEventListener('contextmenu', (e) => e.preventDefault(), opts);
     castle.addEventListener('click', () => this.reset(), opts);
     // Cu alt deget deja pe hartă, sau când atingerea închide o explicație „i”, `click` nu mai ajunge la buton.
     castle.addEventListener('pointerup', (e) => {
       if (castle.contains(document.elementFromPoint(e.clientX, e.clientY))) this.reset();
     }, opts);
-    place('cam-castle', castle);
+    host.append(castle);
+    this.abort.signal.addEventListener('abort', () => castle.remove());
   }
 }

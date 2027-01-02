@@ -1,6 +1,42 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
+/**
+ * Pădurea din jurul hărții se întunecă treptat, în cerc: la `from` unități de centrul hărții începe, la `to` a ajuns de
+ * culoarea fundalului, deci nu se vede unde se termină terenul.
+ */
+export const FOREST = { color: 0x16260f, from: 1150, to: 1750 };
+
+/** Face un material din decor să se piardă în culoarea pădurii (vezi FOREST). */
+export function fadeIntoForest<M extends THREE.Material>(material: M): M {
+  const before = material.onBeforeCompile;
+  material.onBeforeCompile = (shader, renderer) => {
+    before.call(material, shader, renderer);
+    shader.uniforms.uForest = { value: new THREE.Color(FOREST.color) };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vFromCenter;')
+      .replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
+        vec4 fromCenter = vec4(transformed, 1.);
+        #ifdef USE_INSTANCING
+          fromCenter = instanceMatrix * fromCenter;
+        #endif
+        vFromCenter = (modelMatrix * fromCenter).xz;`,
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vFromCenter;\nuniform vec3 uForest;')
+      .replace(
+        '#include <opaque_fragment>',
+        `#include <opaque_fragment>
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, uForest, smoothstep(${FOREST.from}., ${FOREST.to}., length(vFromCenter)));`,
+      );
+  };
+  // Three.js recunoaște programele după codul funcției de mai sus, care e același la toate; contează și cea dinainte.
+  material.customProgramCacheKey = () => `forest ${before.toString()}`;
+  return material;
+}
+
 /** Colorează toate vârfurile unei geometrii (pentru materiale cu vertexColors). */
 export function paint(geo: THREE.BufferGeometry, color: number): THREE.BufferGeometry {
   const c = new THREE.Color(color);

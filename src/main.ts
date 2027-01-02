@@ -226,7 +226,7 @@ function showMatch(m: MatchLike): void {
   // Pe telefon meniul e lung și pagina rămâne derulată în jos după click pe „Start game”.
   window.scrollTo(0, 0);
 
-  // Textele din ajutor despre cameră: pentru cine joacă, „acasă” e castelul lui; cine doar privește vede toată harta.
+  // Textele din ajutor despre cameră: pentru cine joacă, „acasă” e castelul lui; pentru cine doar privește, piața.
   const playing = m.localSlot >= 0;
   document.querySelectorAll('.play-only').forEach((el) => el.classList.toggle('hidden', !playing));
   document.querySelectorAll('.watch-only').forEach((el) => el.classList.toggle('hidden', playing));

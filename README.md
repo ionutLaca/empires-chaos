@@ -502,8 +502,9 @@ ușoare pentru un telefon slab), oricând, și în timpul meciului. Modelele au 
 meniu; după aceea merg și offline. Până sosesc, sau dacă nu se pot descărca, jocul arată formele simple, iar în Settings
 scrie de ce; apăsat din nou, **Realistic** mai încearcă o dată.
 
-De aproape, clădirile și soldații au culorile lor istorice, iar cea a jucătorului se vede pe steaguri, scuturi și haine. Cu
-cât camera e mai sus, cu atât prind mai mult din ea și acoperișurile, și soldații, ca să știi dintr-o privire ale cui sunt.
+Clădirile și soldații au culorile lor istorice, iar cea a jucătorului se vede pe steaguri, scuturi și haine. Cu cât camera
+e mai sus, cu atât prind mai mult din ea și acoperișurile. Soldații se colorează cu totul doar aproape de zoom out maxim, ca
+să știi dintr-o privire ale cui sunt; puțin mai jos își arată din nou echipamentul.
 
 În simulare unitățile stau foarte aproape una de alta. Pe ecran, cele care s-ar acoperi se depărtează cu câteva
 unități, fără ca lupta să se schimbe. Mersul ține pasul cu drumul făcut, iar lovitura cade când scade viața adversarului.
@@ -551,7 +552,7 @@ deci o unitate ≈ 12 cm.
 |---|---|
 | Mutarea camerei | Tragi cu mouse-ul (click stânga) sau cu un deget, **WASD** / săgeți |
 | Zoom | Rotița mouse-ului (pe telefon: ciupit cu două degete) |
-| Rotirea camerei | **Q / E** sau tragi cu click dreapta; pe telefon rotești două degete sau ții apăsat butoanele ⟲ / ⟳ de pe hartă |
+| Rotirea camerei | **Q / E** sau tragi cu click dreapta; pe telefon rotești două degete |
 | Înapoi la castelul tău | **H**; pe telefon și tabletă, butonul cu un castel din stânga jos a hărții |
 | Pauză / viteză | **Space** = pauză, **1 / 2 / 3** = viteză 1x / 2x / 4x |
 | Clădirile tale | Le apeși pe hartă sau în panou; **X** = castelul, **C / V / B** = baraca din stânga, din mijloc, din dreapta |
@@ -571,9 +572,11 @@ tabletă ținută în picioare încap doar castelul tău și cel din față), ap
 cetatea ta: cât mai aproape, ca să se vadă detaliile, dar cu toate barăcile, turnurile și zidul pe ecran. Dacă miști camera
 în timpul coborârii, sare direct la castel și te ascultă pe tine. Pornește direct pe castel cine reintră într-un meci
 început, are jocul în alt tab când pornește meciul sau și-a setat sistemul pe mișcare redusă. Cine doar privește un meci
-între calculatoare vede toată harta.
+între calculatoare pornește de sus, deasupra pieței din mijloc.
 
-Restul hărții se vede cu zoom out. Când te apropii, numele și barele clădirilor și inelele de pe sol rămân la fel de mari
+Restul hărții se vede cu zoom out și mutând camera. Zoom out se oprește la un nivel de unde încap o cetate întreagă și
+începutul culoarelor ei, cam același pe orice ecran, iar camera nu iese de pe hartă: în jurul ei pădurea continuă, în cerc,
+și se pierde treptat într-un verde închis. Când te apropii, numele și barele clădirilor și inelele de pe sol rămân la fel de mari
 pe ecran, ca să nu acopere clădirile și eroii. Numele castelelor, cu un pătrat în culoarea jucătorului, se citesc și de sus,
 pe telefon; ale barăcilor tale dispar când nu mai au loc.
 
@@ -653,7 +656,7 @@ src/
   render3d/    desenarea 3D cu Three.js (nu conține logică de joc)
     Renderer3D.ts  scena, luminile, umbrele și bucla de desenare
     effects.ts     efectele de după randare: strălucire (bloom), culori, vignetă
-    camera.ts      camera de tip RTS (mutare, zoom, rotire, cutremur), începutul meciului și butoanele de pe hartă
+    camera.ts      camera de tip RTS (mutare, zoom, rotire, cutremur), începutul meciului, limitele ei și butonul cu castelul
     terrain.ts     terenul, dealurile, culoarele, terenul cetăților, copacii și pietrele
     castles.ts     cetățile: castelul, turnurile și barăcile (cu ruine când cad și schele cât se reclădesc), zidul din
                    spate, barele de viață și numele
@@ -714,8 +717,8 @@ tests/
   priests.test.ts      preoții: valuri, vindecare, fulger, grindină, vrăjile trimise în multiplayer
   specialties.test.ts  specialitățile imperiilor: scuturi, aur pentru ucideri, pradă, unire, textele lor
   match.test.ts        ritmul meciului față de ceas, la 1x și 2x
-  camera.test.ts       camera la începutul meciului, pentru fiecare poziție de pe hartă, butonul cu castelul și clădirile
-                       tale apăsate pe hartă
+  camera.test.ts       camera la începutul meciului, pentru fiecare poziție de pe hartă, cât de sus și până unde se duce,
+                       butonul cu castelul și clădirile tale apăsate pe hartă
   multiplayer.test.ts  camerele, cu clienți WebSocket adevărați
   security.test.ts     mesaje falsificate, limite, antete
   audio.test.ts        partitura, ce sunet pornește fiecare eveniment, comenzile panoului de debug
