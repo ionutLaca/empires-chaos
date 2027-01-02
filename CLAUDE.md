@@ -86,7 +86,9 @@ Pe lângă agenții de mai sus, în `.claude/` e instalat [Claude Code Game Stud
 | „Your fortress” din panou: filele castelului și ale barăcilor, magazinul lor | `src/fortress.ts` (ajutoare de HTML: `src/dom.ts`) |
 | Pauza și viteza (ritmul la 1x: `PACE` din `config.ts`) | `src/match.ts` |
 | Ecranul de statistici / iconițele „i” | `src/stats.ts`, `src/infoTip.ts` |
-| Scena 3D și camera | `src/render3d/Renderer3D.ts`, `src/render3d/camera.ts` |
+| Scena 3D / camera: cât de sus urcă (`MAX_DIST`) și până unde se duce (`PAN_RADIUS`) | `src/render3d/Renderer3D.ts` / `src/render3d/camera.ts` |
+| Pădurea din jurul hărții și culoarea în care se pierde | `FOREST` din `src/render3d/materials.ts`, `OUTSKIRTS` din `terrain.ts` |
+| De la ce înălțime iau soldații culoarea jucătorului | `TINT` din `src/render3d/models/eye.ts` |
 | Strălucire, culori, vignetă (postprocessing) | `src/render3d/effects.ts` (`glowColor` pentru efecte care strălucesc) |
 | Muzica (partitura / redarea) și efectele sonore | `src/audio/score.ts`, `music.ts`, `sfx.ts` (ce eveniment ce sunet), `synth.ts` (instrumentele), `audio.ts` (volume) |
 | Fereastra Settings / jocul offline și instalabil | `src/settings.ts`, `src/pwa.ts`, `offlineApp()` în `vite.config.ts`, iconițele în `public/icons/` |
@@ -135,6 +137,9 @@ Pe lângă agenții de mai sus, în `.claude/` e instalat [Claude Code Game Stud
   (de aceea imperiile se împart cu altă sămânță decât stilurile: `pickCivs()` din `civs.ts`). Orice
   schimbare de cifre se judecă pe tabelul imperiu × stil din `tests/balance.ts`.
 - **Mai mulți jucători pot alege aceeași civilizație** în multiplayer.
+- **După un meci de multiplayer, camera redevine lobby** (`Room.reopen()` din `server/rooms.ts`), pentru revanșă: `room.sim` e
+  `null`, iar cine e încă pe ecranul de final are `results: true`. Nu e „aici” (`isHere()`) până apasă **Rematch**: nu poate
+  porni, nu primește stări, iar dacă meciul pornește fără el, îi joacă AI-ul.
 - **Jocul nu se descarcă de pe Render** (planul gratuit are 5 GB pe lună): acolo, `server/app.ts` trimite orice pagină și
   orice fișier spre GitHub Pages; rămân doar camerele, `/health` și un `/sw.js` care șterge jocul păstrat în browser de la
   vizitele vechi. Local, `npm start` servește tot jocul.
