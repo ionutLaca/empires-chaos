@@ -108,16 +108,22 @@ describe('camera la începutul meciului', () => {
     expect(rts.camera.position.distanceTo(zoomed)).toBeCloseTo(0);
   });
 
-  it('ține minte că ai văzut luptele de sus și că te-ai întors, cu H sau cu zoomul, pentru indicațiile de pe hartă', () => {
-    for (const comeBack of [() => key('keydown', 'KeyH'), () => wheel(-800)]) {
+  it('ține minte că ai dus camera la lupte și că te-ai întors, cu H sau trăgând harta, pentru indicațiile de pe hartă', () => {
+    const go = (rts: RtsCamera, code: string, seconds: number) => {
+      key('keydown', code);
+      run(seconds, rts);
+      key('keyup', code);
+    };
+    for (const comeBack of [() => key('keydown', 'KeyH'), (rts: RtsCamera) => go(rts, 'KeyS', 0.9)]) {
       const rts = startCamera(1);
-      const learned = () => [rts.zoomedOut, rts.cameBack];
-      wheel(100);
-      comeBack();
+      const learned = () => [rts.wentAway, rts.cameBack];
+      wheel(9999); // de sus, dar tot deasupra castelului
+      wheel(-9999);
       expect(learned()).toEqual([false, false]);
-      wheel(1000);
+      rts.reset();
+      go(rts, 'KeyW', 0.9);
       expect(learned()).toEqual([true, false]);
-      comeBack();
+      comeBack(rts);
       expect(learned()).toEqual([true, true]);
       rts.dispose();
     }

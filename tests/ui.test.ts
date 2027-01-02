@@ -31,7 +31,7 @@ vi.mock('../src/render3d/Renderer3D', () => ({
     selected: unknown[] = [];
     disposed = false;
     effects = { enabled: false };
-    zoomedOut = false;
+    wentAway = false;
     cameBack = false;
     constructor() {
       fake.scenes.push(this);

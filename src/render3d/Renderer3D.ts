@@ -132,9 +132,9 @@ export class Renderer3D {
     }
   }
 
-  /** Ce a făcut deja jucătorul cu zoomul (vezi RtsCamera): pentru indicațiile de pe hartă. */
-  get zoomedOut(): boolean {
-    return this.rts.zoomedOut;
+  /** Pe unde a dus deja jucătorul camera (vezi RtsCamera): pentru indicațiile de pe hartă. */
+  get wentAway(): boolean {
+    return this.rts.wentAway;
   }
 
   get cameBack(): boolean {

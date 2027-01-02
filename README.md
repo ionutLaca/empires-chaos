@@ -181,8 +181,8 @@ propriul joc. Dacă vom avea vreodată clasament, se numără doar meciurile rul
 
 Apeși castelul sau o baracă **pe hartă**, fila ei din panou ori tasta ei (**X** = castelul, **C / V / B** = barăcile din
 stânga, din mijloc și din dreapta), iar panoul arată ce se cumpără acolo. Pe hartă, clădirea aleasă are un inel alb.
-La primul meci, un text de pe hartă îți spune asta, iar după ce alegi o clădire, altul îți spune cum te depărtezi ca să
-vezi luptele și, de acolo de sus, cum te întorci la castel; dispar după ce ai făcut-o o dată.
+La primul meci, un text de pe hartă îți spune asta, iar după ce alegi o clădire, altul îți spune cum ajungi cu camera la
+lupte și, de acolo, cum te întorci la castel; dispar după ce ai făcut-o o dată.
 
 | Clădirea | Ce cumperi la ea | Pentru cine |
 |---|---|---|

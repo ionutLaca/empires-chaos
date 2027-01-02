@@ -33,7 +33,7 @@ const CASTLE_VIEW_AHEAD = 80;
 /** Pe o hartă mai îngustă de atât (lățime / înălțime) camera stă mai sus, ca să încapă și turnurile din lateral. */
 const CASTLE_VIEW_ASPECT = 0.75;
 /**
- * Coborârea de la începutul meciului pornește puțin mai de sus decât MAP_VIEW, ca pe harta pătrată de pe telefon să
+ * Coborârea de la începutul meciului pornește de mult mai sus decât limita de zoom, ca pe harta pătrată de pe telefon să
  * încapă întregi și castelele din lateral.
  */
 const INTRO_DIST = 2400;
@@ -52,9 +52,8 @@ const INTRO_HOLD = 0.7;
 /** Cât ține apoi coborârea până la castelul tău (secunde). */
 const INTRO_DESCENT = 1.2;
 
-/** De la de câte ori depărtarea de „acasă” se văd și luptele din piață, nu doar cetatea, și sub cât te-ai întors la ea. */
-const ABOVE = 1.25;
-const BACK = 1.05;
+/** Cât de departe de „acasă” (pe sol) trebuie dus mijlocul ecranului ca să se vadă luptele și de la cât te-ai întors. */
+const AWAY = { gone: 400, back: 150 };
 
 /** Un castel desenat, nu un caracter: arată la fel pe orice telefon. (O casă ar părea butonul de meniu.) */
 export const CASTLE_ICON =
@@ -123,9 +122,9 @@ export class RtsCamera {
   private pressedAt = { x: 0, y: 0 };
   /** True dacă apăsarea de acum (sau ultima) a mișcat camera: ai tras sau ai folosit două degete, deci nu e un click. */
   dragged = false;
-  /** Jucătorul s-a uitat deja de sus, de unde se văd luptele (nu se mai schimbă la întoarcerea „acasă”)... */
-  zoomedOut = false;
-  /** ...apoi s-a întors la castelul lui sau s-a apropiat iar. */
+  /** Jucătorul a dus deja camera departe de castelul lui, la lupte (nu se mai schimbă la întoarcerea „acasă”)... */
+  wentAway = false;
+  /** ...apoi s-a întors. */
   cameBack = false;
   /** Cutremurul camerei (castel prăbușit, Castle Wrath): cât de tare (unități de lume) și cât mai ține (secunde). */
   private shakeAmount = 0;
@@ -172,7 +171,7 @@ export class RtsCamera {
   reset(): void {
     const { x, z, distance, yaw } = this.home;
     this.introTime = null;
-    this.cameBack = this.zoomedOut;
+    this.cameBack = this.wentAway;
     this.tx = x;
     this.tz = z;
     this.distance = distance;
@@ -246,13 +245,17 @@ export class RtsCamera {
     this.stayOnMap();
   }
 
-  /** Oprește camera la marginea hărții; cu cât e mai sus, cu atât mai devreme. */
+  /** Oprește camera la marginea hărții (cu cât e mai sus, cu atât mai devreme) și ține minte dacă ai plecat de acasă. */
   private stayOnMap(): void {
     const up = THREE.MathUtils.inverseLerp(MIN_DIST, maxDistance(this.camera.aspect), this.distance);
     const radius = THREE.MathUtils.lerp(PAN_RADIUS.near, PAN_RADIUS.far, up);
     const k = Math.min(1, radius / Math.max(1, Math.hypot(this.tx, this.tz)));
     this.tx *= k;
     this.tz *= k;
+    const { x, z } = this.home;
+    const away = Math.hypot(this.tx - x, this.tz - z);
+    if (away > AWAY.gone) this.wentAway = true;
+    else if (away < AWAY.back) this.cameBack = this.wentAway;
   }
 
   private apply(): void {
@@ -285,9 +288,6 @@ export class RtsCamera {
   private zoom(factor: number): void {
     this.distance = THREE.MathUtils.clamp(this.distance * factor, MIN_DIST, maxDistance(this.camera.aspect));
     this.stayOnMap();
-    const { distance } = this.home;
-    if (this.distance > distance * ABOVE) this.zoomedOut = true;
-    else if (this.distance < distance * BACK) this.cameBack = this.zoomedOut;
   }
 
   private onWheel = (e: WheelEvent): void => {

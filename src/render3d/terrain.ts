@@ -67,7 +67,7 @@ export class TerrainView {
   private readonly ground = buildGround();
   private readonly simpleGround = this.ground.material;
   /** Culoarele și copacii desenați din cod; modelele hărții îi înlocuiesc. */
-  private readonly simple = new THREE.Group().add(buildLanes(), buildTrees());
+  private readonly simple = new THREE.Group().add(buildLanes(), buildTrees(mapTrees(), true), buildTrees(outskirts(), false));
   private groves: Grove[] = [];
 
   constructor(private readonly eye: Eye) {
@@ -99,7 +99,6 @@ const TREE_SCALE = 0.85;
 const TREE_ORDER = [0, 0, 1];
 
 function plantTrees(trees: TreeModel[], eye: Eye): Grove[] {
-  // Pădurea din jur e prea departe de lumina care face umbrele, deci nu cere plăcii video să i le calculeze.
   return [...grow(trees, mapTrees(), eye, true), ...grow(trees, outskirts(), eye, false)];
 }
 
@@ -192,7 +191,7 @@ interface Spot {
 
 const mapTrees = (): Spot[] => decorPositions(2600, 7, 30);
 
-/** Copacii din jurul pătratului cu decorul hărții. */
+/** Copacii din jurul pătratului cu decorul hărții. Nu fac umbră: se pierd în întuneric, deci n-ar merita cât costă. */
 function outskirts(): Spot[] {
   const rng = new Rng(13);
   const out: Spot[] = [];
@@ -225,8 +224,7 @@ function decorPositions(count: number, seed: number, clearance: number): Spot[] 
   return out;
 }
 
-function buildTrees(): THREE.Group {
-  const spots = [...mapTrees(), ...outskirts()];
+function buildTrees(spots: Spot[], shadows: boolean): THREE.Group {
   // Copacii au cam 50-80 de unități (6-10 m), adică de 3-5 ori cât un om.
   const trunkGeo = new THREE.CylinderGeometry(2.4, 3.3, 14, 6).translate(0, 7, 0);
   const foliageGeo = merge([
@@ -247,7 +245,7 @@ function buildTrees(): THREE.Group {
     foliage.setColorAt(i, c.setHex(greens[i % greens.length]));
   });
   for (const mesh of [trunks, foliage]) {
-    mesh.castShadow = true;
+    mesh.castShadow = shadows;
     mesh.receiveShadow = true;
   }
   const group = new THREE.Group();
