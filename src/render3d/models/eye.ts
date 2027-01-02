@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { homeDistance } from '../camera';
+import { homeDistance, maxDistance } from '../camera';
 
 /** Cât se micșorează cel mult semnele de peste hartă și sub ce depărtare a camerei începe asta (vezi Eye.signs). */
 const SIGNS = { distance: 1150, min: 0.3 };
@@ -9,17 +9,20 @@ const SIGNS = { distance: 1150, min: 0.3 };
  */
 const NAMES = { gone: 1.1, full: 1.3 };
 
+/**
+ * Cât de tare prind soldații culoarea echipei când camera e sus de tot și de la ce parte din înălțimea aceea începe.
+ * Mai aproape își păstrează culorile istorice (cerut de utilizator); și vederea castelului, la 0,75, e mai aproape.
+ */
+const TINT = { max: 0.72, from: 0.8 };
+
 /** Ce vede camera în cadrul acesta: de aici află unitățile și copacii ce să deseneze și cât de detaliat. */
 export class Eye {
   readonly frustum = new THREE.Frustum();
   /** Cât de departe e camera de locul de pe sol spre care privește. */
   distance = 0;
-  /**
-   * Cât de tare bate culoarea echipei: 0 aproape (se văd culorile istorice), mai mult când camera e sus, de unde
-   * altfel armatele nu s-ar mai deosebi.
-   */
+  /** Cât de tare bate culoarea echipei pe soldați: doar când camera e sus de tot, de unde altfel nu s-ar mai deosebi. */
   readonly tint = { value: 0 };
-  /** La fel, pe acoperișuri. Acolo crește mai mult abia de sus: la începutul meciului se văd întâi țigla și paiele. */
+  /** La fel, pe acoperișuri. Acolo crește încet: la începutul meciului se văd întâi țigla și paiele. */
   readonly roofs = { value: 0 };
   /**
    * Cât din mărimea lor întreagă au semnele de peste hartă (barele clădirilor, numele castelelor, inelele de pe sol). Când
@@ -67,8 +70,9 @@ export class Eye {
     this.distance = camera.position.y / Math.max(0.1, -camera.getWorldDirection(this.ahead).y);
     this.signs = THREE.MathUtils.clamp(this.distance / SIGNS.distance, SIGNS.min, 1);
     this.names = THREE.MathUtils.smoothstep(this.distance / homeDistance(camera.aspect), NAMES.gone, NAMES.full);
-    this.tint.value = THREE.MathUtils.clamp((this.distance - 260) / 630, 0, 0.72);
-    this.roofs.value = this.tint.value * THREE.MathUtils.lerp(0.5, 0.85, THREE.MathUtils.smoothstep(this.distance, 700, 1600));
+    const highest = maxDistance(camera.aspect);
+    this.tint.value = TINT.max * THREE.MathUtils.smoothstep(this.distance, highest * TINT.from, highest);
+    this.roofs.value = THREE.MathUtils.clamp((this.distance - 260) / 630, 0, 0.72) * THREE.MathUtils.lerp(0.5, 0.85, THREE.MathUtils.smoothstep(this.distance, 700, 1600));
     for (const fn of this.watchers) fn();
   }
 }

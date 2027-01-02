@@ -41,8 +41,11 @@ import {
 } from '../src/net/protocol';
 import { LoadMeter, cpuLimit, gamesFor } from './load';
 
-/** După cât timp fără niciun om conectat se închide o cameră (meci început sau terminat). */
-const EMPTY_ROOM_TTL_MS = 2 * 60_000;
+/**
+ * Cât așteptăm pe cineva căruia i-a căzut conexiunea (de ex. i s-a blocat telefonul): atât rămâne deschis un meci fără
+ * niciun om în el și atât își păstrează locul în cameră, pentru revanșă, cine a jucat în meciul dinainte.
+ */
+const AWAY_MS = 2 * 60_000;
 /** Cât ține un pas de simulare, în milisecunde adevărate. */
 const TICK_MS = (SIM_DT / PACE) * 1000;
 /** Câți octeți netrimiși pot aștepta pentru un jucător: peste atât nu mai citește sau e cu mult în urmă. */
@@ -176,9 +179,19 @@ function countIp(counts: Map<string, number>, ip: string, by: 1 | -1): void {
 interface Member {
   name: string;
   token: string;
+  /** Imperiul ales (null = la întâmplare). Rămâne și pentru revanșă. */
   civ: CivId | null;
   socket: WebSocket | null;
+  /** Când i-a căzut conexiunea; null cât e conectat și dacă a ieșit el („Main menu”). */
+  droppedAt: number | null;
+  /** E încă pe ecranul de final al meciului dinainte. Dacă revanșa pornește fără el, joacă AI-ul până vine. */
+  results: boolean;
 }
+
+/** E acum în lobby sau în meci: conectat și plecat de pe ecranul de final al meciului dinainte. */
+const isHere = (m: Member | null): boolean => !!m?.socket && !m.results;
+/** E conectat sau i-a căzut conexiunea de curând, deci poate reveni. */
+const isExpected = (m: Member | null): boolean => !!m && (!!m.socket || (m.droppedAt !== null && Date.now() - m.droppedAt < AWAY_MS));
 
 class Room {
   readonly slots: (Member | null)[] = Array(ROOM_SIZE).fill(null);
@@ -186,8 +199,12 @@ class Room {
   creatorIp = '';
   /** Adresa celui care a pornit meciul (pentru limita de meciuri pe IP). */
   starterIp = '';
+  /** Cine pornește meciul: cine a creat camera; dacă iese sau e încă la rezultate, primul din lobby (vezi checkHost). */
   host = 0;
+  /** Meciul; null în lobby, adică și după ce s-a terminat (vezi reopen). */
   sim: Simulation | null = null;
+  /** A avut deja un meci: cui îi cade conexiunea în lobby i se păstrează locul un timp, pentru revanșă. */
+  private played = false;
   private acc = 0;
   /** Pașii făcuți de la ultima stare trimisă. */
   private ticks = 0;
@@ -218,7 +235,17 @@ class Room {
   }
 
   online(): boolean[] {
-    return this.slots.map((m) => !!m?.socket);
+    return this.slots.map(isHere);
+  }
+
+  /** E cineva în lobby sau în meci? (Cine e încă la rezultatele meciului dinainte nu se pune.) */
+  get occupied(): boolean {
+    return this.slots.some(isHere);
+  }
+
+  /** Câte locuri sunt ale unor oameni, conectați sau nu. */
+  get members(): number {
+    return this.slots.filter(Boolean).length;
   }
 
   connectedCount(): number {
@@ -232,7 +259,7 @@ class Room {
   /** De ce nu poate intra cineva cu acest token (sau null dacă poate). Nu schimbă nimic. */
   joinProblem(token: string): string | null {
     if (this.slots.some((m) => m?.token === token)) return null;
-    if (this.started) return 'This game has already started.';
+    if (this.started) return 'This game has already started. Try again when it ends.';
     if (!this.slots.includes(null)) return 'This room is full (4 players).';
     return null;
   }
@@ -246,32 +273,70 @@ class Room {
     if (back >= 0) {
       const m = this.slots[back]!;
       if (m.socket && m.socket !== socket) m.socket.close(CLOSE_OTHER_TAB, 'Joined from another tab');
-      m.socket = socket;
+      Object.assign(m, { socket, droppedAt: null, results: false });
       if (!this.started) m.name = name;
       this.sim?.setHuman(back, true);
       return back;
     }
     const free = this.slots.findIndex((m) => m === null);
-    this.slots[free] = { name, token, civ: null, socket };
-    if (!this.slots[this.host]) this.host = free;
+    this.slots[free] = { name, token, civ: null, socket, droppedAt: null, results: false };
     return free;
   }
 
-  /** Un om iese (a închis pagina sau a apăsat „Leave”). */
-  leave(socket: WebSocket): void {
+  /** Un om iese: a apăsat „Leave room” sau „Main menu” ori, cu `dropped`, a închis pagina sau i-a căzut conexiunea. */
+  leave(socket: WebSocket, dropped: boolean): void {
     const slot = this.slotOf(socket);
     if (slot < 0) return;
     const m = this.slots[slot]!;
     m.socket = null;
-    if (this.started) {
-      // În timpul meciului locul rămâne al lui (poate reveni), dar până atunci joacă AI-ul.
-      this.sim!.setHuman(slot, false);
-    } else {
-      this.slots[slot] = null;
-      if (slot === this.host) {
-        const next = this.slots.findIndex((x) => x?.socket);
-        this.host = next >= 0 ? next : 0;
-      }
+    m.droppedAt = dropped ? Date.now() : null;
+    // În timpul meciului locul rămâne al lui (poate reveni), dar până atunci joacă AI-ul.
+    if (this.sim) this.sim.setHuman(slot, false);
+    else if (!dropped || !this.played) this.slots[slot] = null;
+    this.broadcastLobby();
+  }
+
+  /** În lobby, eliberează locurile celor cărora le-a căzut conexiunea de prea mult timp. */
+  dropAbsent(): void {
+    if (this.slots.every((m) => !m || isExpected(m))) return;
+    this.slots.forEach((m, i) => !isExpected(m) && (this.slots[i] = null));
+    this.broadcastLobby();
+  }
+
+  /**
+   * Meciul s-a terminat (sau nu-l mai joacă niciun om): camera redevine lobby, cu același cod, pentru revanșă. Rămâne cine
+   * e conectat sau abia i-a căzut conexiunea, cu imperiul ales; fiecare stă la rezultate cât vrea și vine cu `rematch`.
+   * `first`: cine a cerut revanșa înainte de final; el e deja în lobby.
+   */
+  reopen(first: Member | null = null): void {
+    this.sim = null;
+    this.emptySince = null;
+    this.slots.forEach((m, i) => {
+      if (isExpected(m)) m!.results = m !== first;
+      else this.slots[i] = null;
+    });
+    this.broadcastLobby();
+  }
+
+  /**
+   * Meciul a rămas doar între calculatoare: castelele celor din el au căzut toate (se pune și cine poate încă reveni).
+   * Atunci oricine din cameră poate cere revanșa fără să aștepte finalul.
+   */
+  get onlyComputersLeft(): boolean {
+    return !this.slots.some((m, i) => isExpected(m) && !m!.results && this.sim!.players[i].castle.alive);
+  }
+
+  /** Cineva apasă „Rematch”: intră în lobby sau, dacă revanșa a pornit fără el, direct în meci. */
+  rematch(socket: WebSocket): void {
+    const slot = this.slotOf(socket);
+    const m = this.slots[slot];
+    if (!m) return;
+    if (!m.results && this.sim && this.onlyComputersLeft) return this.reopen(m);
+    if (!m.results) return;
+    m.results = false;
+    if (this.sim) {
+      this.sim.setHuman(slot, true);
+      this.sendStart(slot);
     }
     this.broadcastLobby();
   }
@@ -284,16 +349,27 @@ class Room {
     this.broadcastLobby();
   }
 
+  canStart(socket: WebSocket): boolean {
+    return !this.started && this.slotOf(socket) === this.host && isHere(this.slots[this.host]);
+  }
+
   start(socket: WebSocket): void {
-    if (this.started || this.slotOf(socket) !== this.host) return;
+    if (!this.canStart(socket)) return;
     const seed = (Date.now() ^ (Math.random() * 0x7fffffff)) >>> 0;
     // Cine n-a ales civilizație primește una la întâmplare dintre cele rămase; la fel și AI-ul.
     const civs = pickCivs(this.slots.map((m) => m?.civ ?? null), seed);
-    this.slots.forEach((m, i) => m && (m.civ = civs[i]));
-    const humans = this.slots.flatMap((m, i) => (m ? [i] : []));
+    const humans = this.slots.flatMap((m, i) => (isHere(m) ? [i] : []));
     this.sim = new Simulation({ civs, humanSlot: -1, humanSlots: humans, seed });
-    for (let i = 0; i < ROOM_SIZE; i++) if (this.slots[i]?.socket) this.sendStart(i);
+    this.played = true;
+    // Camera poate să fi avut deja un meci: nimic din ce s-a trimis atunci nu se numără la acesta.
+    this.acc = this.ticks = this.sentAt = this.choiceMs = 0;
+    this.answer = false;
+    this.statsSentAt = -Infinity;
+    this.pendingEvents = [];
     this.sentHistory = this.sim.history.length;
+    for (const i of humans) this.sendStart(i);
+    // Cine e încă la rezultate află că revanșa a pornit.
+    this.broadcastLobby();
   }
 
   /** Trimite cuiva starea completă a meciului (la start sau când revine în joc). */
@@ -314,7 +390,8 @@ class Room {
 
   command(socket: WebSocket, msg: ClientMsg): void {
     const slot = this.slotOf(socket);
-    if (slot < 0 || !this.sim) return;
+    // Cât e încă la rezultatele meciului dinainte, în acesta joacă AI-ul pentru el.
+    if (!this.sim || !isHere(this.slots[slot] ?? null)) return;
     // O comandă refuzată nu schimbă nimic: cine tot trimite din astea nu primește (și nu costă) stări în plus.
     if (this.obey(this.sim, slot, msg)) this.answer = true;
   }
@@ -333,7 +410,7 @@ class Room {
   /** Avansează meciul cu timpul real scurs și trimite starea tuturor. */
   tick(elapsedMs: number): void {
     const sim = this.sim;
-    if (!sim || sim.isOver) return;
+    if (!sim) return;
     this.timeChoice(sim, elapsedMs);
     this.acc += Math.min(elapsedMs, 250);
     while (this.acc >= TICK_MS) {
@@ -341,7 +418,7 @@ class Room {
       sim.step(SIM_DT);
       this.pendingEvents.push(...sim.takeEvents());
       if (++this.ticks >= SNAPSHOT_EVERY || this.answer || sim.isOver) this.broadcastSnapshot();
-      if (sim.isOver) break;
+      if (sim.isOver) return this.reopen();
     }
   }
 
@@ -365,16 +442,27 @@ class Room {
     const casts = sim.casts.filter((c) => c.time > this.sentAt);
     this.sentAt = sim.time;
     const snap = encodeSnapshot(sim, this.online(), this.pendingEvents, sim.history.slice(this.sentHistory), withStats, casts);
+    if (this.onlyComputersLeft) snap.rematch = true;
     this.pendingEvents = [];
     this.sentHistory = sim.history.length;
     const moving = packMoving(snap);
-    this.slots.forEach((m, slot) => m?.socket && transmit(m.socket, packSnapshot(snapshotFor(snap, slot), moving)));
+    this.slots.forEach((m, slot) => m && isHere(m) && transmit(m.socket, packSnapshot(snapshotFor(snap, slot), moving)));
   }
 
+  /** Gazda e mereu cineva din lobby: altfel ceilalți ar aștepta după un om care a ieșit ori se uită încă la rezultate. */
+  private checkHost(): void {
+    const first = this.slots.findIndex(isHere);
+    if (!isHere(this.slots[this.host]) && first >= 0) this.host = first;
+  }
+
+  /** Cine e în cameră, pentru toți cei din lobby; în timpul meciului, doar pentru cine e încă la rezultatele celui dinainte. */
   broadcastLobby(): void {
-    if (this.started) return;
-    const slots = this.slots.map((m): LobbySlot | null => (m ? { name: m.name, civ: m.civ, connected: !!m.socket } : null));
-    this.slots.forEach((m, you) => send(m?.socket ?? null, { t: 'lobby', room: this.id, you, host: this.host, slots }));
+    const { started } = this;
+    if (!started) this.checkHost();
+    const slots = this.slots.map((m): LobbySlot | null => (m ? { name: m.name, civ: m.civ, connected: !!m.socket, results: m.results } : null));
+    this.slots.forEach((m, you) => {
+      if (m && (!started || m.results)) send(m.socket, { t: 'lobby', room: this.id, you, host: this.host, started, slots });
+    });
   }
 }
 
@@ -456,12 +544,20 @@ export class RoomServer {
         this.closeRoom(room, 'This game ran into an error and was closed. Sorry!');
         continue;
       }
-      // Camerele fără nimeni conectat dispar după un timp (în lobby, imediat).
-      if (room.connectedCount() > 0) room.emptySince = null;
-      else if (!room.started) this.rooms.delete(room.id);
+      // Un meci pe care nu-l mai joacă nimeni se închide după un timp; o cameră de lobby, când nu mai are niciun loc ocupat.
+      if (!room.started) {
+        room.dropAbsent();
+        if (room.members === 0) this.rooms.delete(room.id);
+      } else if (room.occupied) room.emptySince = null;
       else if (room.emptySince === null) room.emptySince = Date.now();
-      else if (Date.now() - room.emptySince > EMPTY_ROOM_TTL_MS) this.rooms.delete(room.id);
+      else if (Date.now() - room.emptySince > AWAY_MS) this.abandonGame(room);
     }
+  }
+
+  /** Închide un meci pe care nu-l mai joacă nimeni. Camera rămâne doar dacă mai e cineva la rezultatele celui dinainte. */
+  private abandonGame(room: Room): void {
+    if (room.connectedCount() > 0) room.reopen();
+    else this.rooms.delete(room.id);
   }
 
   /** Câte meciuri rulează acum (cele terminate nu mai calculează nimic). */
@@ -502,7 +598,7 @@ export class RoomServer {
    */
   private leftBehind(ws: WebSocket, token: string): Room[] {
     return [...this.rooms.values()].filter(
-      (r) => r.running && r.slots.some((m) => m?.token === token) && r.slots.every((m) => !m?.socket || m.socket === ws),
+      (r) => r.running && r.slots.some((m) => m?.token === token) && r.slots.every((m) => !isHere(m) || m!.socket === ws),
     );
   }
 
@@ -518,7 +614,7 @@ export class RoomServer {
         r.running &&
         r.starterIp === ip &&
         !leaving.includes(r) &&
-        (r.connectedCount() === 0 || r.slots.some((m) => m?.socket && m.socket !== ws && this.ipOf.get(m.socket) === ip)),
+        (!r.occupied || r.slots.some((m) => m?.socket && isHere(m) && m.socket !== ws && this.ipOf.get(m.socket) === ip)),
     );
     return mine.length >= this.limits.maxGamesPerIp
       ? 'Someone on your network is already in a game (maybe in another tab), and the server runs one per network. Try again when it ends, or play singleplayer meanwhile.'
@@ -617,7 +713,7 @@ export class RoomServer {
     });
     ws.on('close', () => {
       clearInterval(ping);
-      this.leaveRoom(ws);
+      this.leaveRoom(ws, true);
       countIp(this.connectionsPerIp, ip, -1);
       this.ipOf.delete(ws);
     });
@@ -629,7 +725,7 @@ export class RoomServer {
       case 'create': {
         // Întâi verificăm tot și abia apoi îl scoatem din camera în care e: un refuz nu are voie să-l lase pe dinafară.
         // Dacă iese, camera lui de lobby (unde e singur) dispare, deci nu se mai numără la limite.
-        const vanishing = room && !room.started && room.connectedCount() === 1 ? room : null;
+        const vanishing = room && !room.started && room.members === 1 ? room : null;
         if (this.rooms.size - (vanishing ? 1 : 0) >= this.limits.maxRooms) {
           return send(ws, { t: 'error', message: 'The server is full, try again later.' });
         }
@@ -654,7 +750,7 @@ export class RoomServer {
       }
       case 'join': {
         const target = isRoomId(msg.room) ? this.rooms.get(msg.room.toLowerCase()) : undefined;
-        if (!target) return send(ws, { t: 'error', message: 'No room with this code. Check the code and try again.' });
+        if (!target) return send(ws, { t: 'error', message: 'No room with this code: it may have closed. Check the code, or create a new room.' });
         // E deja în ea. Altfel, cu alt token, ar lua mai multe locuri, iar la plecare s-ar elibera doar unul: camera n-ar mai
         // dispărea niciodată.
         if (room === target) return;
@@ -672,15 +768,17 @@ export class RoomServer {
         if (msg.civ === null || isCivId(msg.civ)) room?.setCiv(ws, msg.civ);
         return;
       case 'start': {
-        if (!room || room.started || room.slotOf(ws) !== room.host) return;
+        if (!room?.canStart(ws)) return;
         // Între timp s-ar fi putut ocupa locurile (de ex. altă cameră a pornit înaintea noastră): camera rămâne deschisă.
         const leaving = this.leftBehind(ws, room.slots[room.host]!.token);
         const busy = this.busyReason(leaving) ?? this.tooManyGames(ws, leaving);
         if (busy) return send(ws, { t: 'error', message: busy });
-        for (const old of leaving) this.rooms.delete(old.id);
+        for (const old of leaving) this.abandonGame(old);
         room.starterIp = this.ipOf.get(ws) ?? 'unknown';
         return room.start(ws);
       }
+      case 'rematch':
+        return room?.rematch(ws);
       case 'buy':
       case 'rebuild':
       case 'reinforce':
@@ -716,12 +814,13 @@ export class RoomServer {
     else room.broadcastLobby();
   }
 
-  private leaveRoom(ws: WebSocket): void {
+  /** `dropped`: i s-a închis conexiunea, fără să fi cerut să iasă. */
+  private leaveRoom(ws: WebSocket, dropped = false): void {
     const room = this.roomOf.get(ws);
     if (!room) return;
     this.roomOf.delete(ws);
-    room.leave(ws);
+    room.leave(ws, dropped);
     // O cameră de lobby rămasă goală dispare pe loc (nu mai ocupă un loc din limite).
-    if (!room.started && room.connectedCount() === 0) this.rooms.delete(room.id);
+    if (!room.started && room.members === 0) this.rooms.delete(room.id);
   }
 }

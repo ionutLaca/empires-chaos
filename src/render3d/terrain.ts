@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { BASE, LANE_WIDTH, PLAZA_RADIUS, WORLD_SIZE } from '../game/config';
+import { BASE, LANE_WIDTH, PLAZA_RADIUS } from '../game/config';
 import { CASTLE_POS, CENTER, LANE_EDGES, NODES } from '../game/map';
 import { Rng } from '../game/rng';
 import { HALF, wx, wz } from './coords';
-import { merge, paint, place } from './materials';
+import { fadeIntoForest, FOREST, merge, paint, place } from './materials';
 import type { Eye } from './models/eye';
 import { groundMaterial, Grove, type NatureModels, type TreeModel } from './models/nature';
 
@@ -19,8 +19,12 @@ const COLORS = {
 };
 
 const PLAZA_R = PLAZA_RADIUS;
-/** Cât se întinde terenul dincolo de marginea hărții (dealuri decorative). */
-const OUTSIDE = 420;
+/** Până aici, de la centrul hărții, solul e plat (încap și culoarele din colțuri); mai departe, în cerc, sunt dealuri. */
+const FLAT_RADIUS = 1000;
+/** Copacii și pietrele de pe hartă stau într-un pătrat cu latura de două ori atât. */
+const DECOR_HALF = HALF + 380;
+/** Pădurea din jurul acelui pătrat: câți copaci se încearcă și până la ce rază (mai departe nu s-ar mai vedea). */
+const OUTSKIRTS = { count: 2600, radius: FOREST.to - 50 };
 
 /** Zgomot simplu și determinist, pentru variații de culoare și înălțime. */
 function noise(x: number, z: number): number {
@@ -31,9 +35,9 @@ function noise(x: number, z: number): number {
   );
 }
 
-/** Înălțimea solului: plat în interiorul hărții, dealuri în afara ei. */
+/** Înălțimea solului: plat pe hartă, dealuri în jurul ei. */
 export function groundHeight(x: number, z: number): number {
-  const out = Math.max(Math.abs(x), Math.abs(z)) - (HALF + 10);
+  const out = Math.hypot(x, z) - FLAT_RADIUS;
   if (out <= 0) return 0;
   const t = Math.min(1, out / 220);
   return t * t * (3 - 2 * t) * (70 + noise(x * 2, z * 2) * 40) + Math.max(0, out - 220) * 0.15;
@@ -63,7 +67,7 @@ export class TerrainView {
   private readonly ground = buildGround();
   private readonly simpleGround = this.ground.material;
   /** Culoarele și copacii desenați din cod; modelele hărții îi înlocuiesc. */
-  private readonly simple = new THREE.Group().add(buildLanes(), buildTrees());
+  private readonly simple = new THREE.Group().add(buildLanes(), buildTrees(mapTrees(), true), buildTrees(outskirts(), false));
   private groves: Grove[] = [];
 
   constructor(private readonly eye: Eye) {
@@ -95,7 +99,10 @@ const TREE_SCALE = 0.85;
 const TREE_ORDER = [0, 0, 1];
 
 function plantTrees(trees: TreeModel[], eye: Eye): Grove[] {
-  const spots = decorPositions(2600, 7, 30);
+  return [...grow(trees, mapTrees(), eye, true), ...grow(trees, outskirts(), eye, false)];
+}
+
+function grow(trees: TreeModel[], spots: Spot[], eye: Eye, shadows: boolean): Grove[] {
   const o = new THREE.Object3D();
   return trees.map((tree, kind) => {
     const mine = spots.filter((_, i) => TREE_ORDER[i % TREE_ORDER.length] === kind);
@@ -108,12 +115,12 @@ function plantTrees(trees: TreeModel[], eye: Eye): Grove[] {
     });
     // Frunzișul are nuanțe puțin diferite de la un copac la altul.
     const tints = mine.map((_, i) => new THREE.Color().setHSL(0.22 + 0.08 * Math.sin(i), 0.25, 0.72 + 0.12 * Math.cos(i * 3)));
-    return new Grove(tree, places, tints, eye);
+    return new Grove(tree, places, tints, eye, shadows);
   });
 }
 
 function buildGround(): THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial> {
-  const size = WORLD_SIZE + OUTSIDE * 2;
+  const size = FOREST.to * 2;
   const geo = new THREE.PlaneGeometry(size, size, 160, 160);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.getAttribute('position');
@@ -134,7 +141,7 @@ function buildGround(): THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMateri
   }
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geo.computeVertexNormals();
-  const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }));
+  const mesh = new THREE.Mesh(geo, fadeIntoForest(new THREE.MeshLambertMaterial({ vertexColors: true })));
   mesh.receiveShadow = true;
   return mesh;
 }
@@ -174,14 +181,39 @@ function buildLanes(): THREE.Group {
   return group;
 }
 
-/** Pozițiile decorului: nu pe culoare și nu lângă castele. */
-function decorPositions(count: number, seed: number, clearance: number): { x: number; z: number; s: number; r: number }[] {
+/** Locul unui copac sau al unei pietre, mărimea și rotirea. */
+interface Spot {
+  x: number;
+  z: number;
+  s: number;
+  r: number;
+}
+
+const mapTrees = (): Spot[] => decorPositions(2600, 7, 30);
+
+/** Copacii din jurul pătratului cu decorul hărții. Nu fac umbră: se pierd în întuneric, deci n-ar merita cât costă. */
+function outskirts(): Spot[] {
+  const rng = new Rng(13);
+  const out: Spot[] = [];
+  for (let i = 0; i < OUTSKIRTS.count; i++) {
+    const a = rng.range(0, Math.PI * 2);
+    const d = rng.range(DECOR_HALF, OUTSKIRTS.radius);
+    const x = Math.cos(a) * d;
+    const z = Math.sin(a) * d;
+    const s = rng.range(0.75, 1.45);
+    const r = rng.range(0, Math.PI * 2);
+    if (Math.max(Math.abs(x), Math.abs(z)) > DECOR_HALF) out.push({ x, z, s, r });
+  }
+  return out;
+}
+
+/** Pozițiile decorului de pe hartă: nu pe culoare și nu lângă castele. */
+function decorPositions(count: number, seed: number, clearance: number): Spot[] {
   const rng = new Rng(seed);
-  const out: { x: number; z: number; s: number; r: number }[] = [];
-  const extent = HALF + OUTSIDE - 40;
+  const out: Spot[] = [];
   for (let i = 0; i < count; i++) {
-    const x = rng.range(-extent, extent);
-    const z = rng.range(-extent, extent);
+    const x = rng.range(-DECOR_HALF, DECOR_HALF);
+    const z = rng.range(-DECOR_HALF, DECOR_HALF);
     const sx = x + HALF;
     const sy = z + HALF;
     const s = rng.range(0.75, 1.45);
@@ -192,16 +224,15 @@ function decorPositions(count: number, seed: number, clearance: number): { x: nu
   return out;
 }
 
-function buildTrees(): THREE.Group {
-  const spots = decorPositions(2600, 7, 30);
+function buildTrees(spots: Spot[], shadows: boolean): THREE.Group {
   // Copacii au cam 50-80 de unități (6-10 m), adică de 3-5 ori cât un om.
   const trunkGeo = new THREE.CylinderGeometry(2.4, 3.3, 14, 6).translate(0, 7, 0);
   const foliageGeo = merge([
     paint(new THREE.ConeGeometry(15, 27, 7).translate(0, 23, 0), 0xffffff),
     paint(new THREE.ConeGeometry(11, 21, 7).translate(0, 35, 0), 0xe8ffe8),
   ]);
-  const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshLambertMaterial({ color: COLORS.trunk }), spots.length);
-  const foliage = new THREE.InstancedMesh(foliageGeo, new THREE.MeshLambertMaterial({ vertexColors: true }), spots.length);
+  const trunks = new THREE.InstancedMesh(trunkGeo, fadeIntoForest(new THREE.MeshLambertMaterial({ color: COLORS.trunk })), spots.length);
+  const foliage = new THREE.InstancedMesh(foliageGeo, fadeIntoForest(new THREE.MeshLambertMaterial({ vertexColors: true })), spots.length);
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const c = new THREE.Color();
@@ -214,7 +245,7 @@ function buildTrees(): THREE.Group {
     foliage.setColorAt(i, c.setHex(greens[i % greens.length]));
   });
   for (const mesh of [trunks, foliage]) {
-    mesh.castShadow = true;
+    mesh.castShadow = shadows;
     mesh.receiveShadow = true;
   }
   const group = new THREE.Group();
@@ -226,7 +257,7 @@ function buildRocks(): THREE.InstancedMesh {
   const spots = decorPositions(380, 11, 14);
   const rocks = new THREE.InstancedMesh(
     new THREE.DodecahedronGeometry(5, 0),
-    new THREE.MeshLambertMaterial({ color: COLORS.rock, flatShading: true }),
+    fadeIntoForest(new THREE.MeshLambertMaterial({ color: COLORS.rock, flatShading: true })),
     spots.length,
   );
   const m = new THREE.Matrix4();

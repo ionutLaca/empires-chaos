@@ -15,7 +15,7 @@ export const MP_PATH = '/mp';
  * unei unități se trimite ca număr din listă) sau PACE (config.ts): un tab deschis dinainte de publicare ar desena alte
  * unități decât cele trimise ori ar merge în alt ritm, așa că serverul îl roagă să reîncarce pagina.
  */
-export const MP_VERSION = '?v=9';
+export const MP_VERSION = '?v=10';
 /** La câți pași de simulare (1/30 s de joc) trimite serverul o stare nouă: 2 = de 9 ori pe secundă, cu PACE din config.ts. */
 export const SNAPSHOT_EVERY = 2;
 /** La câte secunde (din timpul jocului) se trimit și statisticile jucătorilor (pentru grafice, ecranul final și „i”-ul specialității). */
@@ -49,6 +49,8 @@ export interface LobbySlot {
   name: string;
   civ: CivId | null;
   connected: boolean;
+  /** E încă pe ecranul de final al meciului dinainte (n-a apăsat „Rematch”). */
+  results: boolean;
 }
 
 export type ClientMsg =
@@ -58,6 +60,8 @@ export type ClientMsg =
   | { t: 'civ'; civ: CivId | null }
   | { t: 'start' }
   | { t: 'leave' }
+  /** De pe ecranul de final, înapoi în camera în care a jucat; dacă revanșa a pornit deja, direct în ea. */
+  | { t: 'rematch' }
   /** `lane`: baraca la care cumpără (baza spre care duce culoarul ei); lipsește la upgrade-urile castelului. */
   | { t: 'buy'; id: UpgradeId; lane?: number }
   /** Reclădește baraca distrusă de pe culoarul spre baza `lane`. */
@@ -71,7 +75,8 @@ export type ClientMsg =
   | { t: 'formation'; pick: FormationPick };
 
 export type ServerMsg =
-  | { t: 'lobby'; room: string; you: number; host: number; slots: (LobbySlot | null)[] }
+  /** `started`: revanșa a pornit fără cel care primește mesajul, pentru că e încă la rezultatele meciului dinainte. */
+  | { t: 'lobby'; room: string; you: number; host: number; started: boolean; slots: (LobbySlot | null)[] }
   | { t: 'error'; message: string }
   | { t: 'start'; room: string; you: number; civs: CivId[]; humans: number[]; names: (string | null)[]; history: StatsSample[]; snap: Snapshot }
   | Snapshot;
@@ -152,6 +157,8 @@ export interface Snapshot {
    * O unitate e id-ul ei, o clădire un număr negativ (vezi buildingAt). Lipsește dacă nu e nicio vrajă.
    */
   casts?: number[][];
+  /** Au căzut castelele tuturor oamenilor din meci: oricine poate cere revanșa fără să aștepte finalul. Altfel lipsește. */
+  rematch?: boolean;
   /** Evenimentele noi de la starea trimisă înainte. */
   events: SimEvent[];
   /** „Fotografiile” noi pentru grafice (`sim.history`) de la starea trimisă înainte. */

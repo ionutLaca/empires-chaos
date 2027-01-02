@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { WORLD_SIZE } from '../../game/config';
+import { fadeIntoForest } from '../materials';
 import type { Eye } from './eye';
 import type { Pack, Shape } from './pack';
 
@@ -79,10 +80,10 @@ export function groundMaterial({ grass, mud, dirt }: NatureModels, offPath: (x: 
       );
   };
   material.addEventListener('dispose', () => [grass, mud, dirt, path].forEach((t) => t.dispose()));
-  return material;
+  return fadeIntoForest(material);
 }
 
-/** Aceiași copaci în multe locuri: se desenează doar cei din cadru, dar umbră fac toți. */
+/** Aceiași copaci în multe locuri: se desenează doar cei din cadru, dar umbră (dacă e cazul) fac toți. */
 export class Grove {
   readonly group = new THREE.Group();
   private readonly spheres: THREE.Sphere[];
@@ -95,6 +96,7 @@ export class Grove {
     private readonly places: THREE.Matrix4[],
     private readonly tints: THREE.Color[],
     private readonly eye: Eye,
+    shadows: boolean,
   ) {
     const box = new THREE.Box3();
     this.meshes = tree.map(({ shape, map }) => {
@@ -103,9 +105,9 @@ export class Grove {
       geometry.setIndex(shape.lods[0]);
       geometry.computeBoundingBox();
       box.union(geometry.boundingBox!);
-      const material = new THREE.MeshLambertMaterial({ map, side: THREE.DoubleSide, alphaTest: 0.4 });
+      const material = fadeIntoForest(new THREE.MeshLambertMaterial({ map, side: THREE.DoubleSide, alphaTest: 0.4 }));
       const mesh = new THREE.InstancedMesh(geometry, material, places.length);
-      mesh.castShadow = true;
+      mesh.castShadow = shadows;
       mesh.receiveShadow = true;
       mesh.frustumCulled = false;
       mesh.onBeforeShadow = () => {
