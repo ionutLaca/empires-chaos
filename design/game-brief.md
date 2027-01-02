@@ -21,7 +21,7 @@
 ## Look and references
 - Look: soldați, cetăți și copaci după surse istorice, pe o hartă în cruce, cu iarbă între culoare; culoarea jucătorului pe steaguri, scuturi și haine, iar de departe și pe acoperișuri. Grafica „Classic”, din forme simple, e pentru telefoanele slabe.
 - References: *Survival Chaos* din Warcraft 3 (valurile automate, patru baze, ultimul castel).
-- View: 3D · Camera: de sus, înclinată; pornește aproape de castelul tău, cu harta întreagă la zoom out.
+- View: 3D · Camera: de sus, înclinată; pornește aproape de castelul tău; la zoom out încap o cetate și începutul culoarelor ei.
 
 ## First minute
 Alegi un imperiu și apeși „Start game”. Camera arată toată harta, apoi coboară la castelul tău. Un text de pe hartă îți spune să apeși castelul sau o baracă; cumperi primul upgrade din aurul de început. Primul val iese din barăci, iar dacă te depărtezi vezi prima ciocnire de pe culoare. *(inferred (strong))*

@@ -226,7 +226,7 @@ function showMatch(m: MatchLike): void {
   // Pe telefon meniul e lung și pagina rămâne derulată în jos după click pe „Start game”.
   window.scrollTo(0, 0);
 
-  // Textele din ajutor despre cameră: pentru cine joacă, „acasă” e castelul lui; cine doar privește vede toată harta.
+  // Textele din ajutor despre cameră: pentru cine joacă, „acasă” e castelul lui; pentru cine doar privește, piața.
   const playing = m.localSlot >= 0;
   document.querySelectorAll('.play-only').forEach((el) => el.classList.toggle('hidden', !playing));
   document.querySelectorAll('.watch-only').forEach((el) => el.classList.toggle('hidden', playing));
@@ -337,7 +337,7 @@ function updateHud(): void {
     updateMonumentHint();
     fortress?.update();
     refreshInfoTip();
-    watchZoom();
+    watchTravel();
   }
 
   $('hud-players').innerHTML = sim.players
@@ -469,11 +469,11 @@ function command(msg: ClientMsg, run: (sim: Simulation, slot: number) => boolean
 
 /**
  * Indicațiile de pe hartă de la primul meci, pe rând: întâi că își poate apăsa clădirile (cu câte un inel la ele), apoi
- * cum vede luptele, fiindcă meciul începe aproape, la cetatea lui, și, de acolo de sus, cum se întoarce. Browserul ține
- * minte sub numele astea ce a aflat.
+ * cum ajunge cu camera la lupte, fiindcă meciul începe aproape, la cetatea lui, și, de acolo, cum se întoarce. Browserul
+ * ține minte sub numele astea ce a aflat.
  */
 const PICKED = 'ec-picked-building';
-const ZOOMED = 'ec-zoomed-out';
+const TRAVELED = 'ec-zoomed-out';
 /** Cât (ms) rămâne scris cum te întorci la castel, dacă nu te întorci mai repede. */
 const WAY_BACK_MS = 8000;
 let wayBackTimer: number | undefined;
@@ -503,21 +503,21 @@ function learn(what: string): void {
 
 function showHints(): void {
   const playing = !!me()?.castle.alive;
-  const zoom = playing && !hasLearned(ZOOMED);
-  const above = zoom && !!renderer?.zoomedOut;
-  const pick = playing && !above && !hasLearned(PICKED);
+  const travel = playing && !hasLearned(TRAVELED);
+  const away = travel && !!renderer?.wentAway;
+  const pick = playing && !away && !hasLearned(PICKED);
   $('map-hint').hidden = !pick;
   renderer?.hintBuildings(pick);
-  $('map-hint-zoom').hidden = !zoom || above || pick;
-  $('map-hint-back').hidden = !above;
+  $('map-hint-zoom').hidden = !travel || away || pick;
+  $('map-hint-back').hidden = !away;
 }
 
-/** Cine s-a uitat prima dată de sus află cum se întoarce la castel; cu asta, zoomul e învățat. */
-function watchZoom(): void {
-  if (!renderer?.zoomedOut || hasLearned(ZOOMED)) return;
-  if (renderer.cameBack) return learn(ZOOMED);
+/** Cine a dus prima dată camera la lupte află cum se întoarce la castel; cu asta, drumul e învățat. */
+function watchTravel(): void {
+  if (!renderer?.wentAway || hasLearned(TRAVELED)) return;
+  if (renderer.cameBack) return learn(TRAVELED);
   if (wayBackTimer !== undefined) return;
-  wayBackTimer = window.setTimeout(() => learn(ZOOMED), WAY_BACK_MS);
+  wayBackTimer = window.setTimeout(() => learn(TRAVELED), WAY_BACK_MS);
   showHints();
 }
 

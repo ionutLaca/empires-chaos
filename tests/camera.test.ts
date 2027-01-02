@@ -1,14 +1,16 @@
 // Camera la începutul meciului (fără browser): fiecare jucător își vede cetatea în prim plan, după ce camera coboară de la
-// toată harta. Și clădirile care se aleg apăsându-le pe hartă.
+// toată harta. Cât de sus și până unde se poate duce camera. Și clădirile care se aleg apăsându-le pe hartă.
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FortressBuilding } from '../src/fortress';
 import { BASE, CASTLE, TOWER } from '../src/game/config';
-import { BACK_WALL, CASTLE_POS, CENTER, baseGates, laneName, type Vec } from '../src/game/map';
+import { BACK_WALL, CASTLE_POS, CENTER, CORNER_POS, baseGates, laneName, type Vec } from '../src/game/map';
 import { Simulation } from '../src/game/sim';
 import { BuildingPicker } from '../src/render3d/buildingPicker';
 import { RtsCamera } from '../src/render3d/camera';
 import { wx, wz } from '../src/render3d/coords';
+import { FOREST } from '../src/render3d/materials';
+import { Eye } from '../src/render3d/models/eye';
 
 const SLOTS = [0, 1, 2, 3];
 /** Lățime / înălțime pentru hartă: pe laptop și pe tabletă panoul stă în dreapta; pe telefon harta e pătrată. */
@@ -42,6 +44,9 @@ const distanceTo = (rts: RtsCamera, p: Vec) => rts.camera.position.distanceTo(ne
 const key = (type: 'keydown' | 'keyup', code: string) => window.dispatchEvent(Object.assign(new Event(type), { code }));
 const pointer = (type: 'pointerdown' | 'pointermove' | 'pointerup', x: number, y: number, on: EventTarget = window) =>
   on.dispatchEvent(Object.assign(new Event(type), { pointerId: 1, button: 0, clientX: x, clientY: y }));
+
+/** Rotița mouse-ului: în jos (pozitiv) te depărtezi. */
+const wheel = (deltaY: number) => dom.dispatchEvent(Object.assign(new Event('wheel'), { deltaY }));
 
 /** Lasă camerele să meargă `seconds` secunde, câte 60 de cadre pe secundă. */
 function run(seconds: number, ...cameras: RtsCamera[]): void {
@@ -103,17 +108,22 @@ describe('camera la începutul meciului', () => {
     expect(rts.camera.position.distanceTo(zoomed)).toBeCloseTo(0);
   });
 
-  it('ține minte că ai văzut luptele de sus și că te-ai întors, cu H sau cu zoomul, pentru indicațiile de pe hartă', () => {
-    const wheel = (deltaY: number) => dom.dispatchEvent(Object.assign(new Event('wheel'), { deltaY }));
-    for (const comeBack of [() => key('keydown', 'KeyH'), () => wheel(-800)]) {
+  it('ține minte că ai dus camera la lupte și că te-ai întors, cu H sau trăgând harta, pentru indicațiile de pe hartă', () => {
+    const go = (rts: RtsCamera, code: string, seconds: number) => {
+      key('keydown', code);
+      run(seconds, rts);
+      key('keyup', code);
+    };
+    for (const comeBack of [() => key('keydown', 'KeyH'), (rts: RtsCamera) => go(rts, 'KeyS', 0.9)]) {
       const rts = startCamera(1);
-      const learned = () => [rts.zoomedOut, rts.cameBack];
-      wheel(400);
-      comeBack();
+      const learned = () => [rts.wentAway, rts.cameBack];
+      wheel(9999); // de sus, dar tot deasupra castelului
+      wheel(-9999);
       expect(learned()).toEqual([false, false]);
-      wheel(1000);
+      rts.reset();
+      go(rts, 'KeyW', 0.9);
       expect(learned()).toEqual([true, false]);
-      comeBack();
+      comeBack(rts);
       expect(learned()).toEqual([true, true]);
       rts.dispose();
     }
@@ -138,17 +148,105 @@ describe('camera la începutul meciului', () => {
     expect(rts.camera.quaternion.angleTo(direction)).toBeCloseTo(0);
   });
 
-  it('cine doar privește un meci între calculatoare vede toată harta, cu sudul jos', () => {
+  it('cine doar privește un meci între calculatoare vede piața din mijloc, de cât mai sus, cu sudul jos', () => {
     const rts = startCamera();
-    const [north, east, south, west] = CASTLE_POS.map((p) => onScreen(rts, p));
-    for (const at of [north, east, south, west]) {
-      expect(Math.abs(at.x)).toBeLessThan(1);
-      expect(Math.abs(at.y)).toBeLessThan(1);
+    const center = onScreen(rts, CENTER);
+    expect(center.x).toBeCloseTo(0);
+    expect(center.y).toBeCloseTo(0);
+    expect(onScreen(rts, CASTLE_POS[2]).y).toBeLessThan(center.y);
+    const { y } = rts.camera.position;
+    wheel(9999);
+    rts.update(0);
+    expect(rts.camera.position.y).toBeCloseTo(y);
+  });
+});
+
+describe('cât de sus și până unde se duce camera', () => {
+  const WIDE = { ...SCREENS, 'telefon pe lat': 1260 / 694, 'monitor lat': 2.4 };
+  /** Cât de departe e camera de punctul din mijlocul ecranului. */
+  const distance = (rts: RtsCamera) => rts.camera.position.y / -rts.camera.getWorldDirection(new THREE.Vector3()).y;
+  /** Punctul de pe sol care se vede la (x, y) pe ecran (de la -1 la 1). */
+  function ground(rts: RtsCamera, x: number, y: number): THREE.Vector3 {
+    rts.camera.updateMatrixWorld();
+    const from = rts.camera.position;
+    const ray = new THREE.Vector3(x, y, 0.5).unproject(rts.camera).sub(from);
+    return from.clone().addScaledVector(ray, -from.y / ray.y);
+  }
+  /** O cameră dusă până la capătul hărții, pe direcția tastelor date, după ce s-a rotit `turn` secunde. */
+  function atTheEdge(aspect: number, zoom: number, keys: string[], turn = 0): RtsCamera {
+    const rts = startCamera(undefined, aspect);
+    wheel(zoom);
+    key('keydown', 'KeyQ');
+    rts.update(turn);
+    key('keyup', 'KeyQ');
+    for (const k of keys) key('keydown', k);
+    run(4, rts);
+    for (const k of keys) key('keyup', k);
+    return rts;
+  }
+
+  // Depărtările din capturile trimise de utilizator, cu telefonul ținut în picioare și pe lat.
+  it.each([
+    ['în picioare', SCREENS.telefon, 1180],
+    ['pe lat', WIDE['telefon pe lat'], 930],
+  ])('cu telefonul %s, zoom out se oprește la nivelul ales', (_name, aspect, level) => {
+    const rts = startCamera(2, aspect);
+    wheel(9999);
+    rts.update(0);
+    expect(Math.abs(distance(rts) - level)).toBeLessThan(level * 0.01);
+  });
+
+  it('când întorci telefonul pe lat, camera coboară la limita de acolo', () => {
+    const rts = startCamera(2, SCREENS.telefon);
+    wheel(9999);
+    rts.setAspect(WIDE['telefon pe lat']);
+    rts.update(0);
+    expect(distance(rts)).toBeLessThan(940);
+  });
+
+  // Pe un monitor foarte lat, colțurile ecranului pot ajunge dincolo de capăt: acolo pădurea e deja de culoarea fundalului.
+  it.each(Object.entries(WIDE).filter(([, aspect]) => aspect < 2))('pe %s nu se vede niciodată capătul pădurii, oriunde ai duce și ai roti camera', (_screen, aspect) => {
+    for (const zoom of [9999, 0, -500, -1500, -9999])
+      for (const turn of [0, 0.3, 0.5])
+        for (const keys of [['KeyW'], ['KeyS'], ['KeyA'], ['KeyW', 'KeyD'], ['KeyS', 'KeyA']]) {
+          const rts = atTheEdge(aspect, zoom, keys, turn);
+          for (const x of [-1, 1])
+            for (const y of [-1, 1]) {
+              const p = ground(rts, x, y);
+              expect(Math.hypot(p.x, p.z)).toBeLessThan(FOREST.to);
+            }
+          rts.dispose();
+        }
+  });
+
+  it.each(Object.entries(WIDE))('pe %s, de sus, poți aduce orice castel în mijloc și vezi orice colț al culoarelor', (_screen, aspect) => {
+    const toward = [['KeyW'], ['KeyD'], ['KeyS'], ['KeyA']];
+    for (const slot of SLOTS) {
+      const castle = atTheEdge(aspect, 9999, toward[slot]);
+      expect(onScreen(castle, CASTLE_POS[slot]).length()).toBeLessThan(1.05); // z e adâncimea, aproape 1
+      castle.dispose();
+      const corner = atTheEdge(aspect, 9999, [...toward[slot], ...toward[(slot + 1) % 4]]);
+      const at = onScreen(corner, CORNER_POS[slot]);
+      expect(Math.max(Math.abs(at.x), Math.abs(at.y))).toBeLessThan(0.95);
+      corner.dispose();
     }
-    expect(south.y).toBeLessThan(-0.5);
-    expect(north.y).toBeGreaterThan(0.5);
-    expect(west.x).toBeLessThan(-0.5);
-    expect(east.x).toBeGreaterThan(0.5);
+  });
+
+  it.each(Object.entries(WIDE))('pe %s, soldații au culoarea jucătorului doar de sus de tot, nu și de la castel', (_screen, aspect) => {
+    const rts = startCamera(2, aspect);
+    const eye = new Eye();
+    const tint = (): number => {
+      rts.update(0);
+      eye.look(rts.camera, 700);
+      return eye.tint.value;
+    };
+    expect(tint()).toBe(0);
+    wheel(9999);
+    expect(tint()).toBeCloseTo(0.72);
+    wheel(-130); // puțin mai aproape
+    expect(tint()).toBeLessThan(0.3);
+    wheel(-100);
+    expect(tint()).toBe(0);
   });
 });
 
@@ -305,8 +403,7 @@ describe('butonul cu castelul, de pe hartă (telefon)', () => {
     canvas.parentElement = map;
     dom = canvas;
   });
-  const buttons = () => map.children.flatMap((box) => box.children);
-  const castleButton = () => buttons().find((b) => b.title === 'Move camera to your castle');
+  const castleButton = () => map.children.find((b) => b.title === 'Move camera to your castle');
 
   /** Un meci în care te-ai uitat deja în altă parte a hărții. */
   function lookAway(): RtsCamera {
@@ -342,8 +439,10 @@ describe('butonul cu castelul, de pe hartă (telefon)', () => {
     expect(rts.camera.position.distanceTo(position)).toBeCloseTo(0);
   });
 
-  it('cine doar privește nu are castel, deci vede doar butoanele de rotire', () => {
+  it('e singurul buton de pe hartă, iar cine doar privește nu are castel, deci nici buton', () => {
     startCamera();
-    expect(buttons().map((b) => b.title)).toEqual(['Rotate camera left', 'Rotate camera right']);
+    expect(map.children).toHaveLength(0);
+    startCamera(1);
+    expect(map.children).toEqual([castleButton()]);
   });
 });
